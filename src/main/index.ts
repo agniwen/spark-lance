@@ -10,6 +10,10 @@ function createWindow(): void {
     height: 670,
     show: false,
     autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'darwin'
+      ? { titleBarOverlay: true, trafficLightPosition: { x: 14, y: 14 } }
+      : { titleBarOverlay: { color: '#ffffff', symbolColor: '#181818', height: 40 } }),
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

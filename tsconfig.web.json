@@ -1,5 +1,5 @@
 {
-  "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
+  "extends": ["@electron-toolkit/tsconfig/tsconfig.web.json", "./tsconfig.json"],
   "include": [
     "src/renderer/src/env.d.ts",
     "src/renderer/src/**/*",
@@ -8,11 +8,6 @@
   ],
   "compilerOptions": {
     "composite": true,
-    "jsx": "react-jsx",
-    "paths": {
-      "@renderer/*": [
-        "./src/renderer/src/*"
-      ]
-    }
+    "jsx": "react-jsx"
   }
 }

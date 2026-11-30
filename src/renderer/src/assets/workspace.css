@@ -1,0 +1,193 @@
+:root {
+  --workspace-sidebar: #f4f4f3;
+  --workspace-edge: #e7e7e5;
+  --workspace-muted: #6a6a6a;
+  --workspace-accent: #355e74;
+}
+
+.workspace-shell {
+  --sidebar-column: var(--sidebar-width);
+  --workspace-gutter: 40px;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sidebar-column) minmax(0, 1fr);
+  grid-template-rows: max(40px, env(titlebar-area-height, 0px)) minmax(0, 1fr);
+  block-size: 100dvh;
+  overflow: hidden;
+}
+
+.workspace-shell[data-sidebar-open='false'] {
+  --sidebar-column: 0px;
+}
+
+.workspace-shell[data-sidebar-resizing='true'] {
+  user-select: none;
+}
+
+.workspace-titlebar {
+  --window-controls-left: env(titlebar-area-x, 0px);
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  overflow: hidden;
+  padding-right: calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%));
+  background: var(--background);
+  app-region: drag;
+  user-select: none;
+}
+
+.workspace-titlebar[data-mac-window-controls='true'] {
+  /* macOS reports a temporary smaller left inset while the window is resizing. */
+  --window-controls-left: 88px;
+}
+
+.workspace-titlebar-navigation {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  inline-size: max(var(--sidebar-column), calc(var(--window-controls-left) + 40px));
+  padding-left: calc(var(--window-controls-left) + 8px);
+}
+
+.workspace-shell[data-sidebar-open='true'] .workspace-titlebar-navigation {
+  border-inline-end: 1px solid var(--workspace-edge);
+  background: var(--workspace-sidebar);
+}
+
+.workspace-sidebar-toggle {
+  app-region: no-drag;
+}
+
+.workspace-sidebar {
+  display: flex;
+  grid-column: 1;
+  min-block-size: 0;
+  flex-direction: column;
+  background: var(--workspace-sidebar);
+  border-inline-end: 1px solid var(--workspace-edge);
+}
+
+.workspace-sidebar-resize {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-start: calc(var(--sidebar-column) - 4px);
+  inline-size: 8px;
+  app-region: no-drag;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.workspace-sidebar-resize::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 3px;
+  background: var(--workspace-accent);
+  content: '';
+  opacity: 0;
+}
+
+.workspace-sidebar-resize:focus-visible {
+  outline: none;
+}
+
+.workspace-sidebar-resize:focus-visible::before {
+  opacity: 1;
+}
+
+.workspace-sidebar-resize:hover:not(:focus-visible)::before,
+.workspace-shell[data-sidebar-resizing='true'] .workspace-sidebar-resize::before {
+  background: #acc8dc;
+  opacity: 1;
+}
+
+.workspace-navigation {
+  min-block-size: 0;
+  overflow: auto;
+  padding: 16px 12px;
+}
+
+.workspace-navigation-label {
+  margin: 0 8px 8px;
+  color: var(--workspace-muted);
+  font-size: 14px;
+}
+
+.workspace-session-link {
+  inline-size: 100%;
+  justify-content: flex-start;
+  padding-inline: 8px;
+}
+
+.workspace-session-link[aria-current='page'] .workspace-icon {
+  color: var(--workspace-accent);
+}
+
+.workspace-icon {
+  display: inline-grid;
+  inline-size: 24px;
+  block-size: 24px;
+  flex: none;
+  place-items: center;
+}
+
+.workspace-main {
+  display: grid;
+  grid-column: 2;
+  min-inline-size: 0;
+  min-block-size: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.session-workspace {
+  display: grid;
+  grid-template-rows: minmax(96px, 1fr) auto;
+  min-block-size: 0;
+  overflow: auto;
+  padding: 0 var(--workspace-gutter) 28px;
+}
+
+.session-body {
+  display: grid;
+  place-items: center;
+}
+
+.session-body h1 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.session-composer {
+  display: grid;
+  inline-size: min(100%, 640px);
+  gap: 8px;
+  margin-inline: auto;
+}
+
+.session-composer textarea {
+  max-block-size: 192px;
+  resize: vertical;
+}
+
+.session-composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--workspace-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 720px) {
+  .workspace-shell {
+    --workspace-gutter: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .workspace-shell {
+    --workspace-gutter: 16px;
+  }
+}

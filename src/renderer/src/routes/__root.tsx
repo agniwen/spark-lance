@@ -1,3 +1,4 @@
-import { createRootRoute, Outlet } from '@tanstack/react-router'
+import { createRootRoute } from '@tanstack/react-router'
+import App from '../app'
 
-export const Route = createRootRoute({ component: Outlet })
+export const Route = createRootRoute({ component: App })
