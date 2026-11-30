@@ -15,6 +15,10 @@ bun run dev
 
 Add renderer routes under `src/renderer/src/routes/`. TanStack Router generates `src/renderer/src/route-tree.gen.ts` during development and builds. Run `bun run generate-routes` to regenerate it on demand and include it with route changes.
 
+### UI components
+
+coss ui components live in `src/renderer/src/components/ui/`. Add components from the project root with `bunx --bun shadcn@latest add @coss/<component>`. Keep dependencies used only by the renderer in `devDependencies` so Electron packages them with the renderer bundle.
+
 ### Checks
 
 Use kebab-case for TypeScript filenames. Route files still use TanStack Router's required tokens, such as `__root.tsx`.
