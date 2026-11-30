@@ -1,4 +1,4 @@
+import { WorkspaceLayout } from '@renderer/components/layout/workspace/workspace-layout'
 import { createRootRoute } from '@tanstack/react-router'
-import App from '../app'
 
-export const Route = createRootRoute({ component: App })
+export const Route = createRootRoute({ component: WorkspaceLayout })
