@@ -5,5 +5,13 @@
   "printWidth": 100,
   "trailingComma": "none",
   "sortPackageJson": false,
-  "ignorePatterns": ["out/", "dist/", "bun.lock", "pnpm-lock.yaml", "LICENSE.md", "tsconfig*.json"]
+  "ignorePatterns": [
+    "out/",
+    "dist/",
+    "bun.lock",
+    "pnpm-lock.yaml",
+    "LICENSE.md",
+    "tsconfig*.json",
+    "src/renderer/src/route-tree.gen.ts"
+  ]
 }

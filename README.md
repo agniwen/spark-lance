@@ -11,7 +11,13 @@ bun install
 bun run dev
 ```
 
+### Routing
+
+Add renderer routes under `src/renderer/src/routes/`. TanStack Router generates `src/renderer/src/route-tree.gen.ts` during development and builds. Run `bun run generate-routes` to regenerate it on demand and include it with route changes.
+
 ### Checks
+
+Use kebab-case for TypeScript filenames. Route files still use TanStack Router's required tokens, such as `__root.tsx`.
 
 ```bash
 bun run typecheck

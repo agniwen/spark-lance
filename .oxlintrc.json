@@ -7,7 +7,7 @@
   "env": {
     "node": true
   },
-  "ignorePatterns": ["dist/", "out/"],
+  "ignorePatterns": ["dist/", "out/", "src/renderer/src/route-tree.gen.ts"],
   "rules": {
     "no-array-constructor": "error",
     "no-empty": "error",
@@ -37,6 +37,12 @@
     "typescript/no-empty-object-type": ["error", { "allowInterfaces": "always" }]
   },
   "overrides": [
+    {
+      "files": ["**/*.{ts,tsx,mts,cts}"],
+      "rules": {
+        "unicorn/filename-case": ["error", { "case": "kebabCase", "multipleFileExtensions": false }]
+      }
+    },
     {
       "files": ["**/*.{ts,tsx}"],
       "rules": {
