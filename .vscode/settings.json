@@ -1,8 +1,10 @@
 {
   "js/ts.experimental.useTsgo": true,
   "js/ts.tsdk.path": "./node_modules/tsrs/tsdk",
+  "oxc.enable.oxfmt": true,
   "[css][html][javascript][javascriptreact][json][jsonc][markdown][typescript][typescriptreact][yaml]": {
     "editor.defaultFormatter": "oxc.oxc-vscode",
-    "editor.formatOnSave": true
+    "editor.formatOnSave": true,
+    "editor.formatOnSaveMode": "file"
   }
 }
