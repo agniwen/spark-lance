@@ -18,11 +18,11 @@ export function WorkspaceSidebarLink({
     <Button
       className="workspace-sidebar-link"
       render={<Link to={to} activeOptions={{ exact: true }} />}
-      size="lg"
+      size="sm"
       variant="ghost"
     >
       <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
-        <Icon className="size-4.5" size={18} />
+        <Icon className="size-3.5" size={14} />
       </span>
       <span className="truncate">{children}</span>
     </Button>

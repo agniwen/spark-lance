@@ -1,22 +1,45 @@
 import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/workspace-sidebar-link'
 import { WorkspaceSidebarContent } from '@renderer/components/layout/workspace/workspace-sidebar-portal'
-import { Button } from '@renderer/components/ui/button'
+import { SettingsGroup, SettingsItem } from '@renderer/components/page/settings/settings-card'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
-import { Field, FieldLabel } from '@renderer/components/ui/field'
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
 import { Switch } from '@renderer/components/ui/switch'
-import { sidebarOpenAtom } from '@renderer/state/workspace/sidebar-atoms'
-import { Link } from '@tanstack/react-router'
+import { shortcuts } from '@renderer/lib/shortcuts'
+import { submitWithModEnterAtom, themeAtom } from '@renderer/state/workspace/settings-atoms'
+import type { ThemePreference } from '@renderer/state/workspace/settings-atoms'
+import { useFormatForDisplay } from '@tanstack/react-hotkeys'
 import { useAtom } from 'jotai'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 
+const themeItems: Record<ThemePreference, string> = {
+  system: 'System',
+  light: 'Light',
+  dark: 'Dark'
+}
+
 export function SettingsPage(): React.JSX.Element {
-  const [sidebarOpen, setSidebarOpen] = useAtom(sidebarOpenAtom)
+  const [theme, setTheme] = useAtom(themeAtom)
+  const [submitWithModEnter, setSubmitWithModEnter] = useAtom(submitWithModEnterAtom)
+  const formatForDisplay = useFormatForDisplay()
+  const submitShortcutLabel = formatForDisplay(shortcuts.submitMessage.hotkey, {
+    parts: true
+  }).join(' + ')
+  const submitShortcutInline = formatForDisplay(shortcuts.submitMessage.hotkey)
 
   return (
     <>
       <WorkspaceSidebarContent>
         <nav className="workspace-navigation" aria-label="Settings">
+          <WorkspaceSidebarLink to="/" icon={ArrowLeftIcon}>
+            Back to workspace
+          </WorkspaceSidebarLink>
           <ScrollArea className="min-h-0 flex-1" scrollFade>
             <div>
               <p className="workspace-navigation-label">Settings</p>
@@ -31,21 +54,47 @@ export function SettingsPage(): React.JSX.Element {
       <ScrollArea className="min-h-0" scrollFade>
         <section
           aria-labelledby="settings-title"
-          className="mx-auto grid w-full max-w-2xl content-start gap-6 px-6 pt-4 pb-8"
+          className="mx-auto grid w-full max-w-2xl content-start gap-6 px-6 pt-6 pb-10"
         >
-          <Button className="justify-self-start" render={<Link to="/" />} size="sm" variant="ghost">
-            <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" />
-            Back to workspace
-          </Button>
-
           <h1 className="text-lg font-semibold" id="settings-title">
-            Settings
+            General
           </h1>
 
-          <Field className="flex-row items-center justify-between gap-4">
-            <FieldLabel>Show sidebar</FieldLabel>
-            <Switch checked={sidebarOpen} onCheckedChange={setSidebarOpen} />
-          </Field>
+          <SettingsGroup title="Appearance">
+            <SettingsItem
+              label="Theme"
+              description="Choose light, dark, or match your system appearance."
+            >
+              <Select
+                items={themeItems}
+                value={theme}
+                onValueChange={(value) => {
+                  if (value !== null) {
+                    setTheme(value)
+                  }
+                }}
+              >
+                <SelectTrigger aria-label="Theme" className="w-36" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectPopup>
+                  <SelectItem value="system">System</SelectItem>
+                  <SelectItem value="light">Light</SelectItem>
+                  <SelectItem value="dark">Dark</SelectItem>
+                </SelectPopup>
+              </Select>
+            </SettingsItem>
+          </SettingsGroup>
+
+          <SettingsGroup title="Chat">
+            <SettingsItem
+              clickable
+              label={`Submit with ${submitShortcutLabel}`}
+              description={`When on, ${submitShortcutInline} sends and Enter inserts a new line. When off, Enter sends and ${submitShortcutInline} inserts a new line.`}
+            >
+              <Switch checked={submitWithModEnter} onCheckedChange={setSubmitWithModEnter} />
+            </SettingsItem>
+          </SettingsGroup>
         </section>
       </ScrollArea>
     </>

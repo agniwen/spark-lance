@@ -36,3 +36,7 @@ export const sidebarOpenAtom = atom(
   (get): boolean => get(storedOpen) !== false,
   (_get, set, open: boolean): void => set(storedOpen, open)
 )
+
+export const toggleSidebarAtom = atom(null, (get, set): void => {
+  set(sidebarOpenAtom, !get(sidebarOpenAtom))
+})

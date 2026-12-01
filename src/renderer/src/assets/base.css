@@ -1,6 +1,6 @@
 body {
   background: var(--background);
-  color: #181818;
+  color: var(--foreground);
   font-family: var(--font-sans);
   font-size: 14px;
   user-select: none;

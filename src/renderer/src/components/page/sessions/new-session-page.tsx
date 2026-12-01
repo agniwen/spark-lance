@@ -11,8 +11,14 @@ import {
 } from '@renderer/components/ui/composer'
 import type { ComposerValue } from '@renderer/components/ui/composer'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
+import { insertPlainText } from '@renderer/lib/composer-document'
+import { shortcuts } from '@renderer/lib/shortcuts'
+import { submitWithModEnterAtom } from '@renderer/state/workspace/settings-atoms'
+import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
 import { useQuery } from '@tanstack/react-query'
-import { useState, useSyncExternalStore } from 'react'
+import { useAtomValue } from 'jotai'
+import { useRef, useState, useSyncExternalStore } from 'react'
+import type { KeyboardEvent } from 'react'
 import {
   getAgentStreamSnapshot,
   startAgentStream,
@@ -23,7 +29,42 @@ import { SessionsSidebar } from './sessions-sidebar'
 
 export function NewSessionPage(): React.JSX.Element {
   const [draft, setDraft] = useState<ComposerValue>([])
+  const composerRef = useRef<HTMLFormElement>(null)
+  const submitWithModEnter = useAtomValue(submitWithModEnterAtom)
   const status = useQuery(orpc.session.status.queryOptions())
+
+  const handleComposerKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (
+      event.defaultPrevented ||
+      event.repeat ||
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229
+    ) {
+      return
+    }
+
+    if (!matchesKeyboardEvent(event.nativeEvent, shortcuts.submitMessage.hotkey)) {
+      return
+    }
+
+    event.preventDefault()
+    if (submitWithModEnter) {
+      composerRef.current?.requestSubmit()
+      return
+    }
+
+    const input = event.currentTarget
+    insertPlainText(input, '\n')
+    if (
+      Boolean(input.textContent?.endsWith('\n')) &&
+      !input.querySelector(':scope > br[data-composer-placeholder]:last-child')
+    ) {
+      const placeholder = document.createElement('br')
+      placeholder.dataset.composerPlaceholder = ''
+      input.append(placeholder)
+    }
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertLineBreak' }))
+  }
   const stream = useSyncExternalStore(subscribeAgentStream, getAgentStreamSnapshot)
   const agentConnected = status.data?.agent === 'connected'
   const statusLabel = status.isPending
@@ -53,9 +94,11 @@ export function NewSessionPage(): React.JSX.Element {
           {statusLabel}
         </span>
         <Composer
+          ref={composerRef}
           className="w-full [--composer-min-rows:1] [--composer-padding:--spacing(2)] [--composer-radius:22px]"
           layout="adaptive"
           submitDisabled={!agentConnected || stream.phase === 'streaming'}
+          submitOnEnter={submitWithModEnter ? 'never' : 'always'}
           value={draft}
           onSubmit={(next) => {
             const text = getComposerText(next).trim()
@@ -71,6 +114,7 @@ export function NewSessionPage(): React.JSX.Element {
             aria-describedby="agent-status"
             aria-label="Task prompt"
             className="px-[calc(--spacing(4)-1px)] in-[[data-layout=adaptive]:not([data-multiline])]:px-0 in-[[data-layout=adaptive]:not([data-multiline])]:ps-2 in-[[data-layout=adaptive]:not([data-multiline])]:pe-0"
+            onKeyDown={handleComposerKeyDown}
             placeholder="Describe a task…"
           />
           <ComposerActions>

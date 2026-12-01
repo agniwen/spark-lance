@@ -1,5 +1,8 @@
 import './assets/main.css'
 
+import { TooltipProvider } from '@renderer/components/ui/tooltip'
+import { initTheme } from '@renderer/hooks/use-theme-sync'
+import { HotkeysProvider } from '@tanstack/react-hotkeys'
 import { createHashHistory, createRouter, RouterProvider } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Provider } from 'jotai'
@@ -23,6 +26,8 @@ declare module '@tanstack/react-router' {
   }
 }
 
+initTheme()
+
 const rootElement = document.getElementById('root')
 if (!rootElement) {
   throw new Error('Root element #root was not found')
@@ -32,7 +37,11 @@ createRoot(rootElement).render(
   <StrictMode>
     <Provider>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <HotkeysProvider>
+          <TooltipProvider delay={300}>
+            <RouterProvider router={router} />
+          </TooltipProvider>
+        </HotkeysProvider>
       </QueryClientProvider>
     </Provider>
   </StrictMode>

@@ -1,6 +1,8 @@
-import { sidebarOpenAtom } from '@renderer/state/workspace/sidebar-atoms'
+import { shortcuts } from '@renderer/lib/shortcuts'
+import { sidebarOpenAtom, toggleSidebarAtom } from '@renderer/state/workspace/sidebar-atoms'
+import { useHotkey } from '@tanstack/react-hotkeys'
 import { Outlet } from '@tanstack/react-router'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { useRef } from 'react'
 import { useSidebarResize } from './use-sidebar-resize'
 import { WorkspaceSidebarProvider, WorkspaceSidebarTarget } from './workspace-sidebar-portal'
@@ -9,7 +11,23 @@ import { WorkspaceTitlebar } from './workspace-titlebar'
 export function WorkspaceLayout(): React.JSX.Element {
   const shellRef = useRef<HTMLDivElement>(null)
   const sidebarOpen = useAtomValue(sidebarOpenAtom)
+  const toggleSidebar = useSetAtom(toggleSidebarAtom)
   const sidebar = useSidebarResize(shellRef, sidebarOpen)
+
+  useHotkey(
+    shortcuts.toggleSidebar.hotkey,
+    (event) => {
+      if (event.repeat || event.isComposing) {
+        return
+      }
+      toggleSidebar()
+    },
+    {
+      ignoreInputs: false,
+      preventDefault: true,
+      requireReset: true
+    }
+  )
 
   return (
     <WorkspaceSidebarProvider>

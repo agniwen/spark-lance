@@ -3,6 +3,15 @@
   --workspace-edge: #e7e7e5;
   --workspace-muted: #6a6a6a;
   --workspace-accent: #355e74;
+  --workspace-resize-hover: #acc8dc;
+}
+
+.dark {
+  --workspace-sidebar: #141414;
+  --workspace-edge: rgb(255 255 255 / 8%);
+  --workspace-muted: #9a9a9a;
+  --workspace-accent: #6ea8c7;
+  --workspace-resize-hover: color-mix(in srgb, var(--workspace-accent) 50%, transparent);
 }
 
 .workspace-shell {
@@ -38,7 +47,7 @@
 
 .workspace-titlebar[data-mac-window-controls='true'] {
   /* macOS reports a temporary smaller left inset while the window is resizing. */
-  --window-controls-left: 88px;
+  --window-controls-left: 80px;
 }
 
 .workspace-titlebar-navigation {
@@ -98,7 +107,7 @@
 
 .workspace-sidebar-resize:hover:not(:focus-visible)::before,
 .workspace-shell[data-sidebar-resizing='true'] .workspace-sidebar-resize::before {
-  background: #acc8dc;
+  background: var(--workspace-resize-hover);
   opacity: 1;
 }
 
@@ -114,7 +123,7 @@
 .workspace-navigation-label {
   margin: 0 8px 8px;
   color: var(--workspace-muted);
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .workspace-navigation-footer {
@@ -125,6 +134,13 @@
   inline-size: 100%;
   justify-content: flex-start;
   padding-inline: 8px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.workspace-sidebar-link .workspace-icon {
+  inline-size: 16px;
+  block-size: 16px;
 }
 
 .workspace-sidebar-link[aria-current='page'] {
