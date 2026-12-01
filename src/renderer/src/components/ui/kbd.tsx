@@ -1,4 +1,4 @@
-import type * as React from 'react'
+import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
 export function Kbd({ className, ...props }: React.ComponentProps<'kbd'>): React.ReactElement {

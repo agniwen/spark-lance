@@ -1,8 +1,15 @@
-import { cva, type VariantProps } from 'class-variance-authority'
-import type * as React from 'react'
+import { cva } from 'class-variance-authority'
+import type { VariantProps } from 'class-variance-authority'
+import type React from 'react'
 import { cn } from '@renderer/lib/utils'
-import { Input, type InputProps } from '@renderer/components/ui/input'
-import { Textarea, type TextareaProps } from '@renderer/components/ui/textarea'
+import { Input } from '@renderer/components/ui/input'
+import type { InputProps } from '@renderer/components/ui/input'
+import { Textarea } from '@renderer/components/ui/textarea'
+import type { TextareaProps } from '@renderer/components/ui/textarea'
+
+function isElement(value: EventTarget | null): value is Element {
+  return value !== null && 'closest' in value
+}
 
 const inputGroupAddonVariants = cva(
   "flex h-auto cursor-text select-none items-center justify-center gap-2 [&>kbd]:rounded-[calc(var(--radius)-5px)] in-[[data-slot=input-group]:has([data-slot=input-control],[data-slot=textarea-control])]:[&_svg:not([class*='size-'])]:size-4 [&_svg]:-mx-0.5 not-has-[button]:**:[svg:not([class*='opacity-'])]:opacity-80",
@@ -52,16 +59,20 @@ export function InputGroupAddon({
       className={cn(inputGroupAddonVariants({ align }), className)}
       data-align={align}
       data-slot="input-group-addon"
-      onMouseDown={(e: React.MouseEvent<HTMLDivElement>) => {
-        const target = e.target as Element
-        if (!e.currentTarget.contains(target)) return
+      onMouseDown={(event) => {
+        const target = event.target
+        if (!isElement(target) || !event.currentTarget.contains(target)) {
+          return
+        }
 
         const isInteractive = target.closest(
           "button, a, input, select, textarea, [role='button'], [role='combobox'], [role='listbox'], [data-slot='select-trigger']"
         )
-        if (isInteractive) return
-        e.preventDefault()
-        const parent = e.currentTarget.parentElement
+        if (isInteractive) {
+          return
+        }
+        event.preventDefault()
+        const parent = event.currentTarget.parentElement
         const input = parent?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
           'input, textarea'
         )

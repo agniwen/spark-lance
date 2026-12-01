@@ -1,7 +1,7 @@
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
 import { ChevronExpandY } from 'reicon-react/icons/ChevronExpandY'
 import { X } from 'reicon-react/icons/X'
-import * as React from 'react'
+import React from 'react'
 import { cn } from '@renderer/lib/utils'
 import { Input } from '@renderer/components/ui/input'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
@@ -36,7 +36,7 @@ export function ComboboxChipsInput({
   size?: 'sm' | 'default' | 'lg' | number
   ref?: React.Ref<HTMLInputElement>
 }): React.ReactElement {
-  const sizeValue = (size ?? 'default') as 'sm' | 'default' | 'lg' | number
+  const sizeValue = size ?? 'default'
 
   return (
     <ComboboxPrimitive.Input
@@ -71,7 +71,7 @@ export function ComboboxInput({
   triggerProps?: ComboboxPrimitive.Trigger.Props
   clearProps?: ComboboxPrimitive.Clear.Props
 }): React.ReactElement {
-  const sizeValue = (size ?? 'default') as 'sm' | 'default' | 'lg' | number
+  const sizeValue = size ?? 'default'
 
   return (
     <ComboboxPrimitive.InputGroup
@@ -347,7 +347,11 @@ export function ComboboxChips({
         className
       )}
       data-slot="combobox-chips"
-      ref={chipsRef as React.Ref<HTMLDivElement> | null}
+      ref={(node) => {
+        if (chipsRef) {
+          chipsRef.current = node
+        }
+      }}
       {...props}
     >
       {startAddon && (

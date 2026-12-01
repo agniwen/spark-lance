@@ -2,7 +2,6 @@ import { sidebarOpenAtom } from '@renderer/state/workspace/sidebar-atoms'
 import { Outlet } from '@tanstack/react-router'
 import { useAtomValue } from 'jotai'
 import { useRef } from 'react'
-import type { CSSProperties } from 'react'
 import { useSidebarResize } from './use-sidebar-resize'
 import { WorkspaceSidebarProvider, WorkspaceSidebarTarget } from './workspace-sidebar-portal'
 import { WorkspaceTitlebar } from './workspace-titlebar'
@@ -19,7 +18,7 @@ export function WorkspaceLayout(): React.JSX.Element {
         className="workspace-shell"
         data-sidebar-open={sidebarOpen}
         data-sidebar-resizing="false"
-        style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}
+        style={{ '--sidebar-width': `${sidebar.width}px` }}
       >
         <WorkspaceTitlebar />
 

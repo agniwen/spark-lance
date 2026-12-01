@@ -1,7 +1,7 @@
 import { NumberField as NumberFieldPrimitive } from '@base-ui/react/number-field'
 import { Minus } from 'reicon-react/icons/Minus'
 import { Plus } from 'reicon-react/icons/Plus'
-import * as React from 'react'
+import React from 'react'
 import { cn } from '@renderer/lib/utils'
 import { Label } from '@renderer/components/ui/label'
 

@@ -1,6 +1,6 @@
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { ChevronRight } from 'reicon-react/icons/ChevronRight'
-import type * as React from 'react'
+import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
 export const ContextMenu: typeof ContextMenuPrimitive.Root = ContextMenuPrimitive.Root

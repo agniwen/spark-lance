@@ -1,6 +1,6 @@
 import { Dialog as CommandDialogPrimitive } from '@base-ui/react/dialog'
 import { Search } from 'reicon-react/icons/Search'
-import type * as React from 'react'
+import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 import {
   Autocomplete,

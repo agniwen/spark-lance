@@ -1,5 +1,5 @@
 import { Input as InputPrimitive } from '@base-ui/react/input'
-import type * as React from 'react'
+import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
 export type InputProps = Omit<

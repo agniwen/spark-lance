@@ -1,5 +1,5 @@
 import { Slider as SliderPrimitive } from '@base-ui/react/slider'
-import * as React from 'react'
+import React from 'react'
 import { cn } from '@renderer/lib/utils'
 
 export function Slider({
@@ -13,14 +13,12 @@ export function Slider({
   ...props
 }: SliderPrimitive.Root.Props &
   Pick<SliderPrimitive.Thumb.Props, 'getAriaLabel'>): React.ReactElement {
-  const _values = React.useMemo(() => {
-    if (value !== undefined) {
-      return Array.isArray(value) ? value : [value]
+  const _values = React.useMemo((): Array<number> => {
+    const source = value ?? defaultValue ?? min
+    if (typeof source === 'number') {
+      return [source]
     }
-    if (defaultValue !== undefined) {
-      return Array.isArray(defaultValue) ? defaultValue : [defaultValue]
-    }
-    return [min]
+    return source.flatMap((item) => (typeof item === 'number' ? [item] : []))
   }, [value, defaultValue, min])
 
   return (

@@ -32,9 +32,13 @@ function getViewportWidth(): number {
 }
 
 function clearPreview(drag: SidebarDrag, shell: HTMLDivElement | null, width: number): void {
-  if (drag.frame !== null) cancelAnimationFrame(drag.frame)
+  if (drag.frame !== null) {
+    cancelAnimationFrame(drag.frame)
+  }
   shell?.style.removeProperty('--sidebar-preview-width')
-  if (shell) shell.dataset.sidebarResizing = 'false'
+  if (shell) {
+    shell.dataset.sidebarResizing = 'false'
+  }
   drag.target.setAttribute('aria-valuenow', String(width))
 }
 
@@ -60,13 +64,17 @@ export function useSidebarResize(
   useEffect(() => {
     return () => {
       const frame = drag.current?.frame
-      if (frame != null) cancelAnimationFrame(frame)
+      if (typeof frame === 'number') {
+        cancelAnimationFrame(frame)
+      }
     }
   }, [])
 
   useEffect(() => {
     const active = drag.current
-    if (open || !active) return
+    if (open || !active) {
+      return
+    }
 
     drag.current = null
     clearPreview(active, shellRef.current, width)
@@ -77,7 +85,9 @@ export function useSidebarResize(
 
   function startResize(event: PointerEvent<HTMLDivElement>): void {
     const shell = shellRef.current
-    if (!shell || !event.isPrimary || event.button !== 0 || drag.current) return
+    if (!shell || !event.isPrimary || event.button !== 0 || drag.current) {
+      return
+    }
 
     const target = event.currentTarget
     target.setPointerCapture(event.pointerId)
@@ -94,13 +104,19 @@ export function useSidebarResize(
 
   function resize(event: PointerEvent<HTMLDivElement>): void {
     const active = drag.current
-    if (active?.pointerId !== event.pointerId) return
+    if (active?.pointerId !== event.pointerId) {
+      return
+    }
 
     const nextWidth = clampWidth(Math.round(active.startWidth + event.clientX - active.startX))
-    if (nextWidth === active.pendingWidth) return
+    if (nextWidth === active.pendingWidth) {
+      return
+    }
 
     active.pendingWidth = nextWidth
-    if (active.frame !== null) return
+    if (active.frame !== null) {
+      return
+    }
 
     // Preview the width without rendering the route or writing the preference on every move.
     active.frame = requestAnimationFrame(() => {
@@ -112,24 +128,32 @@ export function useSidebarResize(
 
   function endResize(event: PointerEvent<HTMLDivElement>): void {
     const active = drag.current
-    if (active?.pointerId !== event.pointerId) return
+    if (active?.pointerId !== event.pointerId) {
+      return
+    }
 
     const nextWidth = clampWidth(active.pendingWidth)
     drag.current = null
-    if (nextWidth !== width) setPreferredWidth(nextWidth)
+    if (nextWidth !== width) {
+      setPreferredWidth(nextWidth)
+    }
     clearPreview(active, shellRef.current, nextWidth)
   }
 
   function cancelResize(event: PointerEvent<HTMLDivElement>): void {
     const active = drag.current
-    if (active?.pointerId !== event.pointerId) return
+    if (active?.pointerId !== event.pointerId) {
+      return
+    }
 
     drag.current = null
     clearPreview(active, shellRef.current, width)
   }
 
   function resizeWithKeyboard(event: KeyboardEvent<HTMLDivElement>): void {
-    if (drag.current) return
+    if (drag.current) {
+      return
+    }
 
     let nextWidth: number
 
@@ -152,7 +176,9 @@ export function useSidebarResize(
 
     event.preventDefault()
     const clampedWidth = clampWidth(nextWidth)
-    if (clampedWidth !== width) setPreferredWidth(clampedWidth)
+    if (clampedWidth !== width) {
+      setPreferredWidth(clampedWidth)
+    }
   }
 
   return {

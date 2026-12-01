@@ -1,6 +1,6 @@
 import { mergeProps } from '@base-ui/react/merge-props'
 import { useRender } from '@base-ui/react/use-render'
-import * as React from 'react'
+import React from 'react'
 import { cn } from '@renderer/lib/utils'
 
 export type SegmentedControlSize = 'default' | 'lg' | 'sm'
@@ -76,13 +76,13 @@ export function SegmentedControlItem({
       className
     ),
     'data-size': resolvedSize,
-    'data-slot': 'segmented-control-item',
-    ...(render ? {} : { type: 'button' as const })
+    'data-slot': 'segmented-control-item'
   }
+  const buttonProps = render ? defaultProps : { ...defaultProps, type: 'button' as const }
 
   return useRender({
     defaultTagName: 'button',
-    props: mergeProps<'button'>(defaultProps, props),
+    props: mergeProps<'button'>(buttonProps, props),
     render
   })
 }
@@ -90,7 +90,7 @@ export function SegmentedControlItem({
 const activeItemSelector =
   ':scope > [data-checked], :scope > [aria-current="page"], :scope > [data-pressed]'
 
-const observedAttributes: string[] = ['data-checked', 'aria-current', 'data-pressed']
+const observedAttributes: Array<string> = ['data-checked', 'aria-current', 'data-pressed']
 
 const MAX_LAYOUT_ROUNDING_ERROR = 2
 
@@ -107,7 +107,12 @@ function isSameRect(a: ActiveItemRect | null, b: ActiveItemRect | null): boolean
   )
 }
 
-function getCssSize(element: HTMLElement): { height: number; width: number } {
+interface CssSize {
+  height: number
+  width: number
+}
+
+function getCssSize(element: HTMLElement): CssSize {
   const style = getComputedStyle(element)
   const width = Number.parseFloat(style.width) || 0
   const height = Number.parseFloat(style.height) || 0
@@ -195,14 +200,12 @@ function SegmentedControlIndicator(): React.ReactElement {
       data-slot="segmented-control-indicator"
       hidden={!rect}
       ref={ref}
-      style={
-        {
-          '--active-item-height': `${rect?.height ?? 0}px`,
-          '--active-item-left': `${rect?.left ?? 0}px`,
-          '--active-item-top': `${rect?.top ?? 0}px`,
-          '--active-item-width': `${rect?.width ?? 0}px`
-        } as React.CSSProperties
-      }
+      style={{
+        '--active-item-height': `${rect?.height ?? 0}px`,
+        '--active-item-left': `${rect?.left ?? 0}px`,
+        '--active-item-top': `${rect?.top ?? 0}px`,
+        '--active-item-width': `${rect?.width ?? 0}px`
+      }}
     />
   )
 }

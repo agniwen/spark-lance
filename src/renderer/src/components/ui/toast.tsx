@@ -16,6 +16,25 @@ const TOAST_ICONS = {
   warning: AlertTriangle
 } as const
 
+type ToastType = keyof typeof TOAST_ICONS
+
+function isToastType(type: string): type is ToastType {
+  return (
+    type === 'error' ||
+    type === 'info' ||
+    type === 'loading' ||
+    type === 'success' ||
+    type === 'warning'
+  )
+}
+
+function toastIcon(type: string | undefined): (typeof TOAST_ICONS)[ToastType] | null {
+  if (type !== undefined && isToastType(type)) {
+    return TOAST_ICONS[type]
+  }
+  return null
+}
+
 type SwipeDirection = 'up' | 'down' | 'left' | 'right'
 
 type ToastData = {
@@ -26,7 +45,7 @@ type ToastData = {
   tooltipStyle?: boolean
 }
 
-function getSwipeDirection(position: ToastPosition): SwipeDirection[] {
+function getSwipeDirection(position: ToastPosition): Array<SwipeDirection> {
   const verticalDirection: SwipeDirection = position.startsWith('top') ? 'up' : 'down'
 
   if (position.includes('center')) {
@@ -42,7 +61,9 @@ function getSwipeDirection(position: ToastPosition): SwipeDirection[] {
 
 function upsertReplayClassName(toast: { type?: string; updateKey?: number }): string | undefined {
   const k = toast.updateKey ?? 0
-  if (k <= 0) return undefined
+  if (k <= 0) {
+    return undefined
+  }
   const isEven = k % 2 === 0
   if (toast.type === 'error') {
     return isEven
@@ -61,7 +82,7 @@ function Toasts({
   position: ToastPosition
   portalProps?: React.ComponentProps<typeof Toast.Portal>
 }): React.ReactElement {
-  const { toasts } = Toast.useToastManager()
+  const { toasts } = Toast.useToastManager<ToastData>()
   const swipeDirection = getSwipeDirection(position)
 
   return (
@@ -81,8 +102,8 @@ function Toasts({
         data-slot="toast-viewport"
       >
         {toasts.map((toast) => {
-          const Icon = toast.type ? TOAST_ICONS[toast.type as keyof typeof TOAST_ICONS] : null
-          const toastData = toast.data as ToastData | undefined
+          const Icon = toastIcon(toast.type)
+          const toastData = toast.data
 
           return (
             <Toast.Root
@@ -175,14 +196,14 @@ function AnchoredToasts({
 }: {
   portalProps?: React.ComponentProps<typeof Toast.Portal>
 }): React.ReactElement {
-  const { toasts } = Toast.useToastManager()
+  const { toasts } = Toast.useToastManager<ToastData>()
 
   return (
     <Toast.Portal data-slot="toast-portal-anchored" {...portalProps}>
       <Toast.Viewport className="outline-none" data-slot="toast-viewport-anchored">
         {toasts.map((toast) => {
-          const Icon = toast.type ? TOAST_ICONS[toast.type as keyof typeof TOAST_ICONS] : null
-          const toastData = toast.data as ToastData | undefined
+          const Icon = toastIcon(toast.type)
+          const toastData = toast.data
           const tooltipStyle = toastData?.tooltipStyle ?? false
           const positionerProps = toast.positionerProps
 

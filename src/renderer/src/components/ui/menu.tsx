@@ -1,6 +1,6 @@
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { ChevronRight } from 'reicon-react/icons/ChevronRight'
-import type * as React from 'react'
+import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
 export const MenuCreateHandle: typeof MenuPrimitive.createHandle = MenuPrimitive.createHandle

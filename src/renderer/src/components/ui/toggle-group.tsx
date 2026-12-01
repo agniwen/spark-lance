@@ -1,10 +1,11 @@
 import type { Toggle as TogglePrimitive } from '@base-ui/react/toggle'
 import { ToggleGroup as ToggleGroupPrimitive } from '@base-ui/react/toggle-group'
 import type { VariantProps } from 'class-variance-authority'
-import * as React from 'react'
+import React from 'react'
 import { cn } from '@renderer/lib/utils'
 import { Separator } from '@renderer/components/ui/separator'
-import { Toggle as ToggleComponent, type toggleVariants } from '@renderer/components/ui/toggle'
+import { Toggle as ToggleComponent } from '@renderer/components/ui/toggle'
+import type { toggleVariants } from '@renderer/components/ui/toggle'
 
 export const ToggleGroupContext: React.Context<VariantProps<typeof toggleVariants>> =
   React.createContext<VariantProps<typeof toggleVariants>>({
