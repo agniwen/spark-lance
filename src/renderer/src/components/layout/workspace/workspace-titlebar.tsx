@@ -4,8 +4,9 @@ import { useAtom } from 'jotai'
 import { useSyncExternalStore } from 'react'
 import { Layout } from 'reicon-react/icons/Layout'
 
-const macWindowControls =
-  window.electron?.process.platform === 'darwin' ? navigator.windowControlsOverlay : undefined
+const macWindowControls = navigator.userAgent.includes('Macintosh')
+  ? navigator.windowControlsOverlay
+  : undefined
 
 function subscribeToMacWindowControls(listener: () => void): () => void {
   macWindowControls?.addEventListener('geometrychange', listener)

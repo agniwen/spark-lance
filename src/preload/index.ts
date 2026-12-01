@@ -1,16 +1,15 @@
-import { contextBridge } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import { ipcRenderer } from 'electron'
 
-// Custom APIs for renderer
-const api = {}
+window.addEventListener('message', (event) => {
+  // A child frame can post a port to this window. Only the page itself may open the channel.
+  if (event.source !== window || event.data !== 'start-orpc-client') {
+    return
+  }
 
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
-  contextBridge.exposeInMainWorld('electron', electronAPI)
-  contextBridge.exposeInMainWorld('api', api)
-} else {
-  window.electron = electronAPI
-  window.api = api
-}
+  const [port] = event.ports
+  if (!port) {
+    return
+  }
+
+  ipcRenderer.postMessage('start-orpc-server', null, [port])
+})
