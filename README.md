@@ -1,4 +1,7 @@
-# Spark Lance
+<div align="center">
+  <img src="./build/icon.png" width="104" height="104" alt="" />
+  <h1>Spark Lance</h1>
+</div>
 
 Spark Lance is a desktop developer tool for collaborating with coding agents.
 

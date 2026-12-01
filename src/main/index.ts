@@ -63,6 +63,10 @@ function createWindow(): void {
 async function start(): Promise<void> {
   await app.whenReady()
 
+  if (is.dev && process.platform === 'darwin') {
+    app.dock?.setIcon(icon)
+  }
+
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
 

@@ -1,0 +1,55 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:1.00000,0.95300,0.69000,1.00000",
+      "extended-srgb:0.96500,0.71800,0.20000,1.00000"
+    ],
+    "orientation": {
+      "start": { "x": 0.18, "y": 0 },
+      "stop": { "x": 0.82, "y": 1 }
+    }
+  },
+  "groups": [
+    {
+      "blur-material": null,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "glass": false,
+          "hidden": false,
+          "image-name": "Thinker.png",
+          "name": "Thinker",
+          "position": {
+            "scale": 0.91,
+            "translation-in-points": [4, 60]
+          }
+        }
+      ],
+      "lighting": "individual",
+      "shadow": { "kind": "neutral", "opacity": 0.32 },
+      "specular": false,
+      "translucency": { "enabled": false, "value": 0 }
+    },
+    {
+      "blur-material": null,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "glass": false,
+          "hidden": false,
+          "image-name": "ThinkerShadow.png",
+          "name": "Thinker Shadow",
+          "position": {
+            "scale": 0.91,
+            "translation-in-points": [4, 60]
+          }
+        }
+      ],
+      "lighting": "individual",
+      "shadow": { "kind": "neutral", "opacity": 0 },
+      "specular": false,
+      "translucency": { "enabled": false, "value": 0 }
+    }
+  ],
+  "supported-platforms": { "squares": ["macOS"] }
+}
