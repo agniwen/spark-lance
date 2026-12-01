@@ -279,7 +279,6 @@ export function AutocompleteTrigger({
   )
 }
 
-// oxlint-disable-next-line react/only-export-components -- coss ui exposes this API for composition.
 export const useAutocompleteFilter: typeof AutocompletePrimitive.useFilter =
   AutocompletePrimitive.useFilter
 

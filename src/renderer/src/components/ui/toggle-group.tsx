@@ -6,7 +6,6 @@ import { cn } from '@renderer/lib/utils'
 import { Separator } from '@renderer/components/ui/separator'
 import { Toggle as ToggleComponent, type toggleVariants } from '@renderer/components/ui/toggle'
 
-// oxlint-disable-next-line react/only-export-components -- coss ui exposes this API for composition.
 export const ToggleGroupContext: React.Context<VariantProps<typeof toggleVariants>> =
   React.createContext<VariantProps<typeof toggleVariants>>({
     size: 'default',

@@ -6,7 +6,6 @@ import { cn } from '@renderer/lib/utils'
 import { Input } from '@renderer/components/ui/input'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 
-// oxlint-disable-next-line react/only-export-components -- coss ui exposes this API for composition.
 export const ComboboxContext: React.Context<{
   chipsRef: React.RefObject<Element | null> | null
   multiple: boolean
@@ -396,11 +395,9 @@ export function ComboboxChipRemove(props: ComboboxPrimitive.ChipRemove.Props): R
   )
 }
 
-// oxlint-disable-next-line react/only-export-components -- coss ui exposes this API for composition.
 export const createComboboxItems: typeof ComboboxPrimitive.createItems =
   ComboboxPrimitive.createItems
 
-// oxlint-disable-next-line react/only-export-components -- coss ui exposes this API for composition.
 export const useComboboxFilter: typeof ComboboxPrimitive.useFilter = ComboboxPrimitive.useFilter
 
 export { ComboboxPrimitive }

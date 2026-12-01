@@ -5,7 +5,6 @@ import { cn } from '@renderer/lib/utils'
 
 export type SegmentedControlSize = 'default' | 'lg' | 'sm'
 
-// oxlint-disable-next-line react/only-export-components -- coss ui exposes this API for composition.
 export const segmentedControlItemSizeClassNames: Record<SegmentedControlSize, string> = {
   default: 'px-[calc(--spacing(2.5)-1px)] h-7.5',
   lg: 'px-[calc(--spacing(3)-1px)] h-8.5',

@@ -253,10 +253,8 @@ function AnchoredToasts({
   )
 }
 
-// oxlint-disable-next-line react/only-export-components -- coss ui exposes this API for composition.
 export const toastManager: ReturnType<typeof Toast.createToastManager> = Toast.createToastManager()
 
-// oxlint-disable-next-line react/only-export-components -- coss ui exposes this API for composition.
 export const anchoredToastManager: ReturnType<typeof Toast.createToastManager> =
   Toast.createToastManager()
 

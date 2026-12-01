@@ -5,7 +5,6 @@ import * as React from 'react'
 import { cn } from '@renderer/lib/utils'
 import { Label } from '@renderer/components/ui/label'
 
-// oxlint-disable-next-line react/only-export-components -- coss ui exposes this API for composition.
 export const NumberFieldContext: React.Context<{
   fieldId: string
 } | null> = React.createContext<{
