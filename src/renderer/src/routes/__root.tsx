@@ -1,4 +1,7 @@
-import { WorkspaceLayout } from '@renderer/components/layout/workspace/workspace-layout'
-import { createRootRoute } from '@tanstack/react-router'
+import { Outlet, createRootRoute } from '@tanstack/react-router'
 
-export const Route = createRootRoute({ component: WorkspaceLayout })
+function RootLayout(): React.JSX.Element {
+  return <Outlet />
+}
+
+export const Route = createRootRoute({ component: RootLayout })

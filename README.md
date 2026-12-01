@@ -19,7 +19,7 @@ Add renderer routes under `src/renderer/src/routes/`. TanStack Router generates 
 
 coss ui components live in `src/renderer/src/components/ui/`. Add components from the project root with `bunx --bun shadcn@latest add @coss/<component>`. Keep dependencies used only by the renderer in `devDependencies` so Electron packages them with the renderer bundle.
 
-Keep shared window layout in `components/layout/` and page-specific UI in `components/features/`, relative to `src/renderer/src/`. Routes share the workspace layout and can provide their sidebar navigation through `WorkspaceSidebarContent`. The sidebar width and visibility preferences live in `state/workspace/sidebar-atoms.ts`.
+Keep shared window layout in `components/layout/` and page components in `components/page/`, relative to `src/renderer/src/`. A page that has several pieces gets its own folder there, such as `components/page/sessions/`. The root route only renders an outlet. The sidebar shell is the pathless `_workspace` route beneath it, and those pages provide sidebar navigation through `WorkspaceSidebarContent`. The sidebar width and visibility preferences live in `state/workspace/sidebar-atoms.ts`.
 
 ### Checks
 
