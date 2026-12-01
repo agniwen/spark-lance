@@ -1,6 +1,16 @@
 import { WorkspaceSidebarContent } from '@renderer/components/layout/workspace/workspace-sidebar-portal'
 import { Button } from '@renderer/components/ui/button'
-import { Textarea } from '@renderer/components/ui/textarea'
+import { ScrollArea } from '@renderer/components/ui/scroll-area'
+import {
+  Composer,
+  ComposerActionGroup,
+  ComposerActions,
+  ComposerInput,
+  ComposerSubmit,
+  getComposerText
+} from '@renderer/components/ui/composer'
+import type { ComposerValue } from '@renderer/components/ui/composer'
+import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
 import {
@@ -12,7 +22,7 @@ import { orpc } from '@renderer/lib/orpc'
 import { SessionsSidebar } from './sessions-sidebar'
 
 export function NewSessionPage(): React.JSX.Element {
-  const [prompt, setPrompt] = useState('')
+  const [draft, setDraft] = useState<ComposerValue>([])
   const status = useQuery(orpc.session.status.queryOptions())
   const stream = useSyncExternalStore(subscribeAgentStream, getAgentStreamSnapshot)
   const agentConnected = status.data?.agent === 'connected'
@@ -31,36 +41,55 @@ export function NewSessionPage(): React.JSX.Element {
       </WorkspaceSidebarContent>
 
       <section className="session-workspace" aria-labelledby="session-title">
-        <div className="session-body">
-          <h1 id="session-title">New session</h1>
-          {stream.phase === 'streaming' || stream.phase === 'done' ? <p>{stream.text}</p> : null}
-          {stream.phase === 'error' ? <p>{stream.message}</p> : null}
-        </div>
-
-        <div className="session-composer">
-          <Textarea
-            aria-label="Task prompt"
-            aria-describedby="agent-status"
-            className="min-h-20"
-            placeholder="Describe a task…"
-            rows={2}
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-          />
-          <div className="session-composer-actions">
-            <span id="agent-status">{statusLabel}</span>
-            <Button
-              disabled={
-                !agentConnected || prompt.trim().length === 0 || stream.phase === 'streaming'
-              }
-              onClick={() => {
-                void startAgentStream(prompt)
-              }}
-            >
-              Send
-            </Button>
+        <ScrollArea className="session-scroll" scrollFade>
+          <div className="session-body">
+            <h1 id="session-title">New session</h1>
+            {stream.phase === 'streaming' || stream.phase === 'done' ? <p>{stream.text}</p> : null}
+            {stream.phase === 'error' ? <p>{stream.message}</p> : null}
           </div>
-        </div>
+        </ScrollArea>
+
+        <span className="sr-only" id="agent-status">
+          {statusLabel}
+        </span>
+        <Composer
+          className="w-full [--composer-min-rows:1] [--composer-padding:--spacing(2)] [--composer-radius:22px]"
+          layout="adaptive"
+          submitDisabled={!agentConnected || stream.phase === 'streaming'}
+          value={draft}
+          onSubmit={(next) => {
+            const text = getComposerText(next).trim()
+            if (text.length === 0) {
+              return
+            }
+            void startAgentStream(text)
+            setDraft([])
+          }}
+          onValueChange={setDraft}
+        >
+          <ComposerInput
+            aria-describedby="agent-status"
+            aria-label="Task prompt"
+            className="px-[calc(--spacing(4)-1px)] in-[[data-layout=adaptive]:not([data-multiline])]:px-0 in-[[data-layout=adaptive]:not([data-multiline])]:ps-2 in-[[data-layout=adaptive]:not([data-multiline])]:pe-0"
+            placeholder="Describe a task…"
+          />
+          <ComposerActions>
+            <ComposerActionGroup align="end">
+              <ComposerSubmit
+                aria-label="Send"
+                render={
+                  <Button
+                    aria-label="Send"
+                    className="rounded-full before:rounded-full"
+                    size="icon-sm"
+                  >
+                    <ArrowUpIcon />
+                  </Button>
+                }
+              />
+            </ComposerActionGroup>
+          </ComposerActions>
+        </Composer>
       </section>
     </>
   )

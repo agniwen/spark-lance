@@ -1,6 +1,6 @@
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
-import { ChevronExpandY } from 'reicon-react/icons/ChevronExpandY'
-import { X } from 'reicon-react/icons/X'
+import { CaretUpDownIcon } from '@phosphor-icons/react/dist/csr/CaretUpDown'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import React from 'react'
 import { cn } from '@renderer/lib/utils'
 import { Input } from '@renderer/components/ui/input'
@@ -109,7 +109,7 @@ export function ComboboxInput({
           {...triggerProps}
         >
           <ComboboxPrimitive.Icon data-slot="combobox-icon">
-            <ChevronExpandY />
+            <CaretUpDownIcon />
           </ComboboxPrimitive.Icon>
         </ComboboxTrigger>
       )}
@@ -121,7 +121,7 @@ export function ComboboxInput({
           )}
           {...clearProps}
         >
-          <X />
+          <XIcon />
         </ComboboxClear>
       )}
     </ComboboxPrimitive.InputGroup>
@@ -343,7 +343,7 @@ export function ComboboxChips({
   return (
     <ComboboxPrimitive.Chips
       className={cn(
-        'relative inline-flex w-full flex-wrap gap-1 rounded-lg border border-input bg-background not-dark:bg-clip-padding p-[calc(--spacing(1)-1px)] shadow-xs/5 outline-none ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-has-disabled:not-focus-within:not-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] focus-within:border-ring focus-within:ring-[3px] has-disabled:pointer-events-none has-aria-invalid:border-destructive/36 has-disabled:opacity-64 has-[:disabled,:focus-within,[aria-invalid]]:shadow-none focus-within:has-aria-invalid:border-destructive/64 focus-within:has-aria-invalid:ring-destructive/16 min-h-8 text-sm has-data-[size=lg]:min-h-9 has-data-[size=sm]:min-h-7 *:min-h-6 has-data-[size=lg]:*:min-h-7 has-data-[size=sm]:*:min-h-5 dark:not-has-disabled:bg-input/32 dark:has-aria-invalid:ring-destructive/24 dark:not-has-disabled:not-focus-within:not-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)]',
+        'relative inline-flex w-full flex-wrap gap-1 rounded-lg border border-input bg-background not-dark:bg-clip-padding p-[calc(--spacing(1)-1px)] shadow-xs/5 outline-none transition-shadow before:pointer-events-none before:absolute before:inset-px before:rounded-[calc(var(--radius-lg)-1px)] not-has-disabled:not-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] has-disabled:pointer-events-none has-aria-invalid:border-destructive/36 has-disabled:opacity-64 has-[:disabled,[aria-invalid]]:shadow-none focus-within:has-aria-invalid:border-destructive/64 min-h-8 text-sm has-data-[size=lg]:min-h-9 has-data-[size=sm]:min-h-7 *:min-h-6 has-data-[size=lg]:*:min-h-7 has-data-[size=sm]:*:min-h-5 dark:not-has-disabled:bg-input/32 dark:not-has-disabled:not-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)]',
         className
       )}
       data-slot="combobox-chips"
@@ -394,7 +394,7 @@ export function ComboboxChipRemove(props: ComboboxPrimitive.ChipRemove.Props): R
       data-slot="combobox-chip-remove"
       {...props}
     >
-      <X />
+      <XIcon />
     </ComboboxPrimitive.ChipRemove>
   )
 }

@@ -108,7 +108,6 @@
   flex: 1;
   flex-direction: column;
   gap: 12px;
-  overflow: auto;
   padding: 16px 12px;
 }
 
@@ -157,40 +156,29 @@
   display: grid;
   grid-template-rows: minmax(96px, 1fr) auto;
   min-block-size: 0;
-  overflow: auto;
-  padding: 0 var(--workspace-gutter) 28px;
+  overflow: hidden;
+  padding: 0 var(--workspace-gutter) 16px;
+}
+
+.session-scroll {
+  min-block-size: 0;
+}
+
+.session-scroll [data-slot='scroll-area-content'] {
+  display: flex;
+  min-block-size: 100%;
+  flex-direction: column;
 }
 
 .session-body {
   display: grid;
+  flex: 1;
   place-items: center;
 }
 
 .session-body h1 {
   font-size: 18px;
   font-weight: 600;
-}
-
-.session-composer {
-  display: grid;
-  inline-size: min(100%, 640px);
-  gap: 8px;
-  margin-inline: auto;
-}
-
-.session-composer textarea {
-  max-block-size: 192px;
-  resize: vertical;
-}
-
-.session-composer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--workspace-muted);
-  font-size: 14px;
 }
 
 @media (max-width: 720px) {

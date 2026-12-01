@@ -1,7 +1,7 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { mergeProps } from '@base-ui/react/merge-props'
 import { useRender } from '@base-ui/react/use-render'
-import { X } from 'reicon-react/icons/X'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 import { Button } from '@renderer/components/ui/button'
@@ -91,7 +91,7 @@ export function DialogPopup({
               render={<Button size="icon" variant="ghost" />}
               {...closeProps}
             >
-              <X />
+              <XIcon />
             </DialogPrimitive.Close>
           )}
         </DialogPrimitive.Popup>

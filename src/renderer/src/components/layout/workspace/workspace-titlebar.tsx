@@ -2,7 +2,7 @@ import { Button } from '@renderer/components/ui/button'
 import { sidebarOpenAtom } from '@renderer/state/workspace/sidebar-atoms'
 import { useAtom } from 'jotai'
 import { useSyncExternalStore } from 'react'
-import { Layout } from 'reicon-react/icons/Layout'
+import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
 
 const macWindowControls = navigator.userAgent.includes('Macintosh')
   ? navigator.windowControlsOverlay
@@ -37,7 +37,7 @@ export function WorkspaceTitlebar(): React.JSX.Element {
           variant="ghost"
         >
           <span className="workspace-icon" aria-hidden="true">
-            <Layout size={16} />
+            <SidebarSimpleIcon size={16} />
           </span>
         </Button>
       </div>

@@ -1,5 +1,5 @@
 import { Accordion as AccordionPrimitive } from '@base-ui/react/accordion'
-import { ChevronDown } from 'reicon-react/icons/ChevronDown'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
@@ -36,7 +36,7 @@ export function AccordionTrigger({
         {...props}
       >
         {children}
-        <ChevronDown
+        <CaretDownIcon
           className="pointer-events-none size-4 shrink-0 translate-y-0.5 opacity-80 transition-transform duration-200 ease-in-out"
           data-slot="accordion-indicator"
         />

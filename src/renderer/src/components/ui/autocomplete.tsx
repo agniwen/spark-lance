@@ -1,6 +1,6 @@
 import { Autocomplete as AutocompletePrimitive } from '@base-ui/react/autocomplete'
-import { ChevronExpandY } from 'reicon-react/icons/ChevronExpandY'
-import { X } from 'reicon-react/icons/X'
+import { CaretUpDownIcon } from '@phosphor-icons/react/dist/csr/CaretUpDown'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 import { Input } from '@renderer/components/ui/input'
@@ -64,7 +64,7 @@ export function AutocompleteInput({
           {...triggerProps}
         >
           <AutocompletePrimitive.Icon data-slot="autocomplete-icon">
-            <ChevronExpandY />
+            <CaretUpDownIcon />
           </AutocompletePrimitive.Icon>
         </AutocompleteTrigger>
       )}
@@ -76,7 +76,7 @@ export function AutocompleteInput({
           )}
           {...clearProps}
         >
-          <X />
+          <XIcon />
         </AutocompleteClear>
       )}
     </AutocompletePrimitive.InputGroup>
@@ -239,7 +239,7 @@ export function AutocompleteClear({
       data-slot="autocomplete-clear"
       {...props}
     >
-      <X />
+      <XIcon />
     </AutocompletePrimitive.Clear>
   )
 }

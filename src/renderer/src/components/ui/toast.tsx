@@ -1,19 +1,19 @@
 import { Toast } from '@base-ui/react/toast'
-import { AlertCircle } from 'reicon-react/icons/AlertCircle'
-import { CheckCircle } from 'reicon-react/icons/CheckCircle'
-import { InfoCircle } from 'reicon-react/icons/InfoCircle'
-import { Loader } from 'reicon-react/icons/Loader'
-import { AlertTriangle } from 'reicon-react/icons/AlertTriangle'
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
+import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 import { buttonVariants } from '@renderer/components/ui/button'
 
 const TOAST_ICONS = {
-  error: AlertCircle,
-  info: InfoCircle,
-  loading: Loader,
-  success: CheckCircle,
-  warning: AlertTriangle
+  error: WarningCircleIcon,
+  info: InfoIcon,
+  loading: CircleNotchIcon,
+  success: CheckCircleIcon,
+  warning: WarningIcon
 } as const
 
 type ToastType = keyof typeof TOAST_ICONS

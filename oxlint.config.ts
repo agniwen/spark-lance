@@ -90,6 +90,39 @@ export default defineConfig({
       }
     },
     {
+      // Upstream coss composer sources. Keep them close to the registry so they can be updated.
+      files: [
+        'src/renderer/src/components/ui/composer.tsx',
+        'src/renderer/src/hooks/use-composer-editor.ts',
+        'src/renderer/src/lib/composer-*.ts'
+      ],
+      rules: {
+        'no-restricted-imports': restrictedImports([
+          { group: ['electron', 'electron/*'], message: rendererMessage },
+          { regex: relativeProcessImport('main|preload'), message: rendererMessage },
+          { regex: rootedProcessImport('main|preload'), message: rendererMessage }
+        ]),
+        '@nkzw/no-instanceof': 'off',
+        '@nkzw/require-use-effect-arguments': 'off',
+        curly: 'off',
+        'import/consistent-type-specifier-style': 'off',
+        'laststance/no-direct-use-effect': 'off',
+        'quality/no-conditional-empty-object-spread': 'off',
+        'react-hooks/exhaustive-deps': 'off',
+        'react/immutability': 'off',
+        'react/refs': 'off',
+        'react/set-state-in-effect': 'off',
+        'typescript/array-type': 'off',
+        'typescript/no-unnecessary-type-assertion': 'off',
+        'typescript/no-unsafe-assignment': 'off',
+        'typescript/no-unsafe-member-access': 'off',
+        'unicorn/consistent-function-scoping': 'off',
+        'unicorn/numeric-separators-style': 'off',
+        'unicorn/prefer-at': 'off',
+        'unicorn/prefer-string-replace-all': 'off'
+      }
+    },
+    {
       files: ['src/shared/**/*.ts'],
       rules: {
         'no-restricted-imports': restrictedImports([

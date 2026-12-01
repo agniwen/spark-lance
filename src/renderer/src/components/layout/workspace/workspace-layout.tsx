@@ -29,7 +29,7 @@ export function WorkspaceLayout(): React.JSX.Element {
           hidden={!sidebarOpen}
         />
 
-        <main className="workspace-main">
+        <main className="workspace-main w-full max-w-4xl justify-self-center">
           <Outlet />
         </main>
 

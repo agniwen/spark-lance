@@ -1,11 +1,11 @@
 import { Button } from '@renderer/components/ui/button'
 import { Link } from '@tanstack/react-router'
 import type { ComponentProps, ReactNode } from 'react'
-import type { IconComponent } from 'reicon-react/createIcon'
+import type { Icon } from '@phosphor-icons/react/dist/lib/types'
 
 interface WorkspaceSidebarLinkProps {
   to: ComponentProps<typeof Link>['to']
-  icon: IconComponent
+  icon: Icon
   children: ReactNode
 }
 

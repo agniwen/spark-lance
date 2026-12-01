@@ -1,7 +1,8 @@
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
-import { ChevronRight } from 'reicon-react/icons/ChevronRight'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
+import { ScrollArea } from '@renderer/components/ui/scroll-area'
 
 export const MenuCreateHandle: typeof MenuPrimitive.createHandle = MenuPrimitive.createHandle
 
@@ -58,7 +59,12 @@ export function MenuPopup({
           data-slot="menu-popup"
           {...props}
         >
-          <div className="max-h-(--available-height) w-full overflow-y-auto p-1">{children}</div>
+          <ScrollArea
+            className="h-auto! max-h-(--available-height) w-full **:data-[slot=scroll-area-viewport]:h-auto! **:data-[slot=scroll-area-viewport]:max-h-(--available-height)"
+            scrollFade
+          >
+            <div className="p-1">{children}</div>
+          </ScrollArea>
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPortal>
@@ -283,7 +289,7 @@ export function MenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRight className="ms-auto -me-0.5 opacity-80" />
+      <CaretRightIcon className="ms-auto -me-0.5 opacity-80" />
     </MenuPrimitive.SubmenuTrigger>
   )
 }

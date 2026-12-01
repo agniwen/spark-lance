@@ -1,5 +1,5 @@
 import { Dialog as CommandDialogPrimitive } from '@base-ui/react/dialog'
-import { Search } from 'reicon-react/icons/Search'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 import {
@@ -118,7 +118,7 @@ export function CommandInput({
         )}
         placeholder={placeholder}
         size="lg"
-        startAddon={<Search />}
+        startAddon={<MagnifyingGlassIcon />}
         {...props}
       />
     </div>
