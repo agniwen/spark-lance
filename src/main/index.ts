@@ -16,6 +16,8 @@ function windowOptions(): Electron.BrowserWindowConstructorOptions {
   const options: Electron.BrowserWindowConstructorOptions = {
     width: 900,
     height: 670,
+    minWidth: 500,
+    minHeight: 520,
     show: false,
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',

@@ -45,6 +45,7 @@ interface ActiveDragSession {
   dropMatch: GridDropMatch | null
   frame: number | null
   cleanup: () => void
+  cancel: () => void
 }
 
 function collectDropTargets(
@@ -99,7 +100,7 @@ export function usePaneDrag({ stageRef, ghostRef, onDrop }: UsePaneDragOptions):
 
   useEffect(() => {
     return () => {
-      sessionRef.current?.cleanup()
+      sessionRef.current?.cancel()
     }
   }, [])
 
@@ -280,7 +281,8 @@ export function usePaneDrag({ stageRef, ghostRef, onDrop }: UsePaneDragOptions):
         lastY: startY,
         dropMatch: null,
         frame: null,
-        cleanup
+        cleanup,
+        cancel: () => finish(false)
       }
 
       sessionRef.current = session

@@ -8,6 +8,10 @@
   --workspace-drop-fill: color-mix(in srgb, #acc8dc 26%, transparent);
   --grid-gap: 4px;
   --grid-panel-header-height: 30px;
+  --grid-panel-handle-height: 24px;
+  --grid-panel-header-inset: calc(
+    (var(--grid-panel-header-height) - var(--grid-panel-handle-height)) / 2
+  );
 }
 
 .dark {
@@ -210,13 +214,75 @@
   block-size: 16px;
 }
 
+.workspace-sidebar :focus-visible,
+.workspace-sidebar-toggle:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.workspace-sidebar-link:focus-visible,
+.workspace-sidebar-toggle:focus-visible {
+  background: var(--accent);
+}
+
+.workspace-sidebar-link[aria-selected='true'],
 .workspace-sidebar-link[aria-current='page'] {
   background: var(--secondary);
   color: var(--secondary-foreground);
 }
 
+.workspace-sidebar-link[aria-selected='true'] .workspace-icon,
 .workspace-sidebar-link[aria-current='page'] .workspace-icon {
   color: var(--workspace-accent);
+}
+
+.workspace-tab-row {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.workspace-tab-row .workspace-sidebar-link {
+  padding-inline-end: 30px;
+}
+
+.workspace-tab-name-input {
+  position: absolute;
+  inset-block: 3px;
+  inset-inline: 27px 28px;
+  min-inline-size: 0;
+  padding-inline: 3px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13px;
+  outline: none;
+}
+
+.workspace-tab-close {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 4px;
+  display: grid;
+  inline-size: 20px;
+  block-size: 20px;
+  margin-block: auto;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--workspace-muted);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-tab-row:hover .workspace-tab-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.workspace-tab-close:hover,
+.workspace-tab-close:focus-visible {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: var(--foreground);
 }
 
 .workspace-icon {
@@ -280,7 +346,9 @@
   position: absolute;
   z-index: 30;
   inset-block-start: calc(var(--grid-gap) + 1px);
-  inset-inline-end: calc(var(--window-controls-right) + var(--grid-gap) + 9px);
+  inset-inline-end: calc(
+    var(--window-controls-right) + var(--grid-gap) + 1px + var(--grid-panel-header-inset)
+  );
   display: flex;
   block-size: var(--grid-panel-header-height);
   align-items: center;
@@ -348,7 +416,7 @@
   min-inline-size: 0;
   min-block-size: 0;
   grid-template-rows: var(--grid-panel-header-height) minmax(0, 1fr);
-  container-type: inline-size;
+  container-type: size;
   contain: layout style;
 }
 
@@ -357,7 +425,7 @@
   align-items: center;
   gap: 4px;
   min-inline-size: 0;
-  padding-inline: 8px;
+  padding-inline: var(--grid-panel-header-inset);
   user-select: none;
 }
 
@@ -366,6 +434,12 @@
   min-inline-size: 0;
   align-self: stretch;
   app-region: drag;
+}
+
+/* Electron consumes clicks on draggable regions before the menu can dismiss. */
+.workspace-shell:has(.grid-stage-actions [data-popup-open]:not([inert] *))
+  :is(.workspace-sidebar-header-drag, .grid-panel-header-drag) {
+  app-region: no-drag;
 }
 
 .workspace-shell[data-sidebar-open='false']
@@ -380,7 +454,7 @@
 
 .grid-panel-pill {
   display: inline-flex;
-  block-size: 24px;
+  block-size: var(--grid-panel-handle-height);
   max-inline-size: 240px;
   min-inline-size: 0;
   align-items: center;
@@ -414,6 +488,9 @@
   min-inline-size: 0;
   align-items: center;
   gap: 6px;
+}
+
+.grid-panel-title[role='button'] {
   cursor: grab;
   touch-action: none;
   app-region: no-drag;
@@ -423,7 +500,7 @@
   outline: none;
 }
 
-.grid-panel-title:active {
+.grid-panel-title[role='button']:active {
   cursor: grabbing;
 }
 
@@ -510,13 +587,14 @@
 }
 
 .session-workspace {
+  --composer-available-height: max(28px, calc(100cqh - var(--grid-panel-header-height) - 104px));
   display: grid;
   inline-size: 100%;
   max-inline-size: 56rem;
   justify-self: center;
-  grid-template-rows: minmax(96px, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) max-content;
   min-block-size: 0;
-  overflow: hidden;
+  overflow: auto;
   padding: 0 var(--workspace-gutter) 16px;
 }
 
@@ -539,6 +617,8 @@
 .session-body :is(h1, h2) {
   font-size: 18px;
   font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 @container (max-width: 720px) {
@@ -550,5 +630,17 @@
 @container (max-width: 480px) {
   .session-workspace {
     --workspace-gutter: 16px;
+  }
+}
+
+@container (max-height: 180px) {
+  .session-workspace {
+    padding-block-end: 8px;
+  }
+}
+
+@container (max-width: 240px) {
+  .session-workspace {
+    --workspace-gutter: 8px;
   }
 }

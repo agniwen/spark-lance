@@ -1,4 +1,16 @@
 import { WorkspaceLayout } from '@renderer/components/layout/workspace/workspace-layout'
-import { createFileRoute } from '@tanstack/react-router'
+import { NewSessionPage } from '@renderer/components/page/sessions/new-session-page'
+import { createFileRoute, Outlet, useMatchRoute } from '@tanstack/react-router'
 
-export const Route = createFileRoute('/_workspace')({ component: WorkspaceLayout })
+function WorkspaceRoute(): React.JSX.Element {
+  const matchRoute = useMatchRoute()
+
+  return (
+    <WorkspaceLayout>
+      <NewSessionPage visible={matchRoute({ to: '/' }) !== false} />
+      <Outlet />
+    </WorkspaceLayout>
+  )
+}
+
+export const Route = createFileRoute('/_workspace')({ component: WorkspaceRoute })

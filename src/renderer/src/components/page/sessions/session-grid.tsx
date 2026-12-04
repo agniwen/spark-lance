@@ -19,8 +19,8 @@ import {
 import type { DockNode, DockSash, DockSide } from '@renderer/lib/dockview/layout'
 import { DockSurface, useDockViewport } from '@renderer/lib/dockview/surface'
 import { shortcuts } from '@renderer/lib/shortcuts'
-import { memo, useCallback, useMemo, useRef, useState } from 'react'
-import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { SessionChatPane } from './session-chat-pane'
 import { getPanelMeta, panelRegistry } from './workbench-panel-registry'
@@ -35,30 +35,37 @@ interface GridChatPanelParams {
   readonly title: string
 }
 
+export function panelStreamId(tabId: number, panelId: string): string {
+  return `tab-${tabId}:${panelId}`
+}
+
 const GridChatPanel = memo(function GridChatPanel({
   id,
+  streamId,
   params,
   isTop,
   isTopLeft,
   isTopRight,
-  showHeaderControls,
+  isOnlyPanel,
   isDragging,
   startPanelDrag,
   closePanel
 }: {
   readonly id: string
+  readonly streamId: string
   readonly params: GridChatPanelParams
   readonly isTop: boolean
   readonly isTopLeft: boolean
   readonly isTopRight: boolean
-  readonly showHeaderControls: boolean
+  readonly isOnlyPanel: boolean
   readonly isDragging: boolean
   readonly startPanelDrag: UsePaneDragResult['startPanelDrag']
   readonly closePanel: (id: string) => void
 }): React.JSX.Element {
   const meta = getPanelMeta(params.kind)
   const Icon = meta.icon
-  const isPrimary = !showHeaderControls || isTopLeft
+  const isPrimary = isOnlyPanel || isTopLeft
+  const headingId = useId()
 
   return (
     <div
@@ -68,8 +75,13 @@ const GridChatPanel = memo(function GridChatPanel({
       data-grid-top-right={isTopRight || undefined}
     >
       <div className="grid-panel-header">
-        {showHeaderControls ? (
-          <div className="grid-panel-pill" data-dragging={isDragging}>
+        <div className="grid-panel-pill" data-dragging={isDragging}>
+          {isOnlyPanel ? (
+            <div className="grid-panel-title">
+              <Icon className="shrink-0" size={14} />
+              <span className="truncate">{params.title}</span>
+            </div>
+          ) : (
             <div
               aria-label={`Drag ${params.title}`}
               className="grid-panel-title"
@@ -80,27 +92,26 @@ const GridChatPanel = memo(function GridChatPanel({
               <Icon className="shrink-0" size={14} />
               <span className="truncate">{params.title}</span>
             </div>
-            <button
-              aria-label={`Close ${params.title}`}
-              className="grid-panel-close"
-              onClick={() => closePanel(id)}
-              onPointerDown={(event) => event.stopPropagation()}
-              type="button"
-            >
-              <XIcon size={12} />
-            </button>
-          </div>
-        ) : null}
+          )}
+          <button
+            aria-label={`Close ${params.title}`}
+            className="grid-panel-close"
+            onClick={() => closePanel(id)}
+            type="button"
+          >
+            <XIcon size={12} />
+          </button>
+        </div>
 
         {isTop ? <div className="grid-panel-header-drag" aria-hidden="true" /> : null}
       </div>
 
       <div className="grid-panel-body">
         <SessionChatPane
-          headingId={isPrimary ? 'session-title' : undefined}
+          headingId={isPrimary ? headingId : undefined}
           headingLevel={isPrimary ? 'h1' : 'h2'}
           inputLabel={isPrimary ? 'Task prompt' : `${params.title} prompt`}
-          streamId={id}
+          streamId={streamId}
           title={params.title}
         />
       </div>
@@ -123,7 +134,17 @@ function createSessionDock(): SessionDock {
   }
 }
 
-export function SessionGrid(): React.JSX.Element {
+export function SessionGrid({
+  tabId,
+  onCloseTab,
+  onPanelsChange,
+  hotkeysEnabled
+}: {
+  readonly tabId: number
+  readonly onCloseTab: (tabId: number) => void
+  readonly onPanelsChange: (tabId: number, panelIds: ReadonlyArray<string>) => void
+  readonly hotkeysEnabled: boolean
+}): React.JSX.Element {
   const stageRef = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
@@ -191,7 +212,11 @@ export function SessionGrid(): React.JSX.Element {
 
   const closePanel = useCallback(
     (panelId: string): void => {
-      if (dock.panels.size <= 1 || !dock.panels.has(panelId)) {
+      if (!dock.panels.has(panelId)) {
+        return
+      }
+      if (dock.panels.size === 1) {
+        onCloseTab(tabId)
         return
       }
       setDock((current) => {
@@ -205,9 +230,9 @@ export function SessionGrid(): React.JSX.Element {
           current.activeId === panelId ? panels.keys().next().value : current.activeId
         return activeId === undefined ? current : { tree, panels, activeId }
       })
-      disposeAgentStream(panelId)
+      disposeAgentStream(panelStreamId(tabId, panelId))
     },
-    [bounds, dock.panels]
+    [bounds, dock.panels, onCloseTab, tabId]
   )
 
   const handleResize = useCallback(
@@ -221,7 +246,7 @@ export function SessionGrid(): React.JSX.Element {
     [bounds, layout]
   )
 
-  useWorkspaceHotkey(shortcuts.toggleSidePanel.hotkey, () => addPanel('side-chat'))
+  useWorkspaceHotkey(shortcuts.toggleSidePanel.hotkey, () => addPanel('side-chat'), hotkeysEnabled)
 
   const { topPanelIds, topLeftPanelId, topRightPanelId } = useMemo(() => {
     const topPanels = [...layout.panels].flatMap(([id, rect]) => (rect.top === 0 ? [id] : []))
@@ -232,6 +257,9 @@ export function SessionGrid(): React.JSX.Element {
     }
   }, [layout.panels])
   const panelOrder = useMemo(() => [...dock.panels.keys()], [dock.panels])
+  useLayoutEffect(() => {
+    onPanelsChange(tabId, panelOrder)
+  }, [onPanelsChange, panelOrder, tabId])
 
   const targetRect = dropPreview && layout.panels.get(dropPreview.match.targetPanelId)
   const preview =
@@ -261,11 +289,12 @@ export function SessionGrid(): React.JSX.Element {
           return params ? (
             <GridChatPanel
               id={id}
+              streamId={panelStreamId(tabId, id)}
               params={params}
               isTop={topPanelIds.has(id)}
               isTopLeft={topLeftPanelId === id}
               isTopRight={topRightPanelId === id}
-              showHeaderControls={panelOrder.length > 1}
+              isOnlyPanel={panelOrder.length === 1}
               isDragging={draggingPanel?.id === id}
               startPanelDrag={startPanelDrag}
               closePanel={closePanel}
@@ -295,7 +324,7 @@ export function SessionGrid(): React.JSX.Element {
                 variant="ghost"
               >
                 <span className="workspace-icon" aria-hidden="true">
-                  <SidebarSimpleIcon className="-scale-x-100" size={16} />
+                  <PlusIcon size={16} />
                 </span>
               </Button>
             }

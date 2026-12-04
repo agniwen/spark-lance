@@ -2,7 +2,6 @@ import { PaneDivider } from '@renderer/components/layout/panes/pane-divider'
 import { useWorkspaceHotkey } from '@renderer/hooks/use-workspace-hotkey'
 import { shortcuts } from '@renderer/lib/shortcuts'
 import { sidebarOpenAtom, toggleSidebarAtom } from '@renderer/state/workspace/sidebar-atoms'
-import { Outlet } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useRef, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
@@ -92,13 +91,11 @@ function WorkspaceShell({ children }: { readonly children: ReactNode }): React.J
   )
 }
 
-export function WorkspaceLayout(): React.JSX.Element {
+export function WorkspaceLayout({ children }: { readonly children: ReactNode }): React.JSX.Element {
   return (
     <WorkspaceSidebarProvider>
       <WorkspaceShell>
-        <main className="workspace-main">
-          <Outlet />
-        </main>
+        <main className="workspace-main">{children}</main>
       </WorkspaceShell>
     </WorkspaceSidebarProvider>
   )

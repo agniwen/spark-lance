@@ -401,6 +401,13 @@ function useComposerInputLayout() {
         frame.toggleAttribute('data-multiline', true)
         return
       }
+      if (
+        input.hasAttribute('data-empty') ||
+        (input instanceof HTMLTextAreaElement && !input.value)
+      ) {
+        frame.removeAttribute('data-multiline')
+        return
+      }
 
       // Measure at the narrow, one-line width even after the actions move below.
       // This keeps the layout from oscillating when full-width text fits one line.
