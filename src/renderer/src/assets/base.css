@@ -3,6 +3,7 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   font-size: 14px;
+  font-weight: var(--font-weight-normal);
   user-select: none;
 }
 

@@ -1,5 +1,5 @@
 @import 'tailwindcss' source('..');
-@import '@fontsource-variable/geist';
+@import 'misans/lib/Normal/MiSansVF.min.css';
 @import './base.css' layer(base);
 @import './workspace.css';
 
@@ -63,8 +63,13 @@
 }
 
 @theme inline {
-  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-sans: 'MiSans VF', system-ui, sans-serif;
   --font-heading: var(--font-sans);
+  /* MiSans VF uses native axis values for its named weights. */
+  --font-weight-normal: 330;
+  --font-weight-medium: 380;
+  --font-weight-semibold: 520;
+  --font-weight-bold: 630;
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-background: var(--background);

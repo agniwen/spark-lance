@@ -3,14 +3,12 @@ import { getAgentStreamSnapshot, subscribeAgentStream } from '@renderer/lib/agen
 import { memo, useCallback, useSyncExternalStore } from 'react'
 
 export interface SessionMessagesProps {
-  readonly title?: string
   readonly streamId?: string
   readonly headingLevel?: 'h1' | 'h2'
   readonly headingId?: string
 }
 
 export const SessionMessages = memo(function SessionMessages({
-  title = 'New session',
   streamId = 'main',
   headingLevel = 'h1',
   headingId
@@ -26,7 +24,7 @@ export const SessionMessages = memo(function SessionMessages({
   return (
     <ScrollArea className="session-scroll" scrollFade>
       <div className="session-body">
-        <Heading id={headingId}>{title}</Heading>
+        <Heading id={headingId}>Spark Lance</Heading>
         {stream.phase === 'streaming' || stream.phase === 'done' ? <p>{stream.text}</p> : null}
         {stream.phase === 'error' ? <p>{stream.message}</p> : null}
       </div>

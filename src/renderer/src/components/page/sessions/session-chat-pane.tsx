@@ -23,12 +23,7 @@ export const SessionChatPane = memo(function SessionChatPane({
       aria-labelledby={headingId}
       className="session-workspace"
     >
-      <SessionMessages
-        headingId={headingId}
-        headingLevel={headingLevel}
-        streamId={streamId}
-        title={title}
-      />
+      <SessionMessages headingId={headingId} headingLevel={headingLevel} streamId={streamId} />
       <SessionComposer inputLabel={inputLabel ?? `${title} prompt`} streamId={streamId} />
     </section>
   )

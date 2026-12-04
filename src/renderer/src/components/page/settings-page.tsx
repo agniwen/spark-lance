@@ -98,6 +98,7 @@ export function SettingsPage(): React.JSX.Element {
                   <Switch checked={submitWithModEnter} onCheckedChange={setSubmitWithModEnter} />
                 </SettingsItem>
               </SettingsGroup>
+              <p className="text-muted-foreground text-xs">Interface font: MiSans by Xiaomi.</p>
             </section>
           </ScrollArea>
         </div>

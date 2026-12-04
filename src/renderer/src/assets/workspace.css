@@ -202,7 +202,7 @@
   justify-content: flex-start;
   padding-inline: 8px;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: var(--font-weight-normal);
 }
 
 .workspace-sidebar-link .workspace-icon {
@@ -389,7 +389,7 @@
   border-radius: 6px;
   color: var(--workspace-muted);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1;
   app-region: no-drag;
   transition:
@@ -503,7 +503,7 @@
   background: var(--popover);
   color: var(--popover-foreground);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   box-shadow: var(--shadow-md);
   pointer-events: none;
   will-change: transform;
@@ -538,7 +538,7 @@
 
 .session-body :is(h1, h2) {
   font-size: 18px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 @container (max-width: 720px) {
