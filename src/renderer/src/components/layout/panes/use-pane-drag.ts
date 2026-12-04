@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { findGridDropTarget } from './pane-drop-zone'
-import type { DropRect, GridDropMatch, GridDropTarget, PaneDropZone } from './pane-drop-zone'
+import type { GridDropMatch, GridDropTarget, PaneDropZone } from './pane-drop-zone'
 
 const dragThresholdPx = 5
 
@@ -18,9 +18,14 @@ export interface UsePaneDragOptions {
   readonly onDrop: (sourcePanelId: string, targetPanelId: string, zone: PaneDropZone) => void
 }
 
+interface PaneDropPreview {
+  readonly match: GridDropMatch
+  readonly visible: boolean
+}
+
 export interface UsePaneDragResult {
   readonly draggingPanel: DraggingPanelInfo | null
-  readonly dropMatch: GridDropMatch | null
+  readonly dropPreview: PaneDropPreview | null
   readonly startPanelDrag: (
     event: ReactPointerEvent<HTMLElement>,
     panel: { readonly id: string; readonly title: string }
@@ -34,22 +39,12 @@ interface ActiveDragSession {
   readonly startX: number
   readonly startY: number
   active: boolean
-  stageRect: DropRect | null
   targets: ReadonlyArray<GridDropTarget>
   lastX: number
   lastY: number
   dropMatch: GridDropMatch | null
   frame: number | null
   cleanup: () => void
-}
-
-function toDropRect(rect: DOMRect): DropRect {
-  return {
-    left: rect.left,
-    top: rect.top,
-    width: rect.width,
-    height: rect.height
-  }
 }
 
 function collectDropTargets(
@@ -69,7 +64,7 @@ function collectDropTargets(
     }
     targets.push({
       panelId,
-      rect: toDropRect(rect)
+      rect
     })
   }
   return targets
@@ -94,7 +89,7 @@ function isSameDropMatch(a: GridDropMatch | null, b: GridDropMatch | null): bool
 
 export function usePaneDrag({ stageRef, ghostRef, onDrop }: UsePaneDragOptions): UsePaneDragResult {
   const [draggingPanel, setDraggingPanel] = useState<DraggingPanelInfo | null>(null)
-  const [dropMatch, setDropMatch] = useState<GridDropMatch | null>(null)
+  const [dropPreview, setDropPreview] = useState<PaneDropPreview | null>(null)
   const sessionRef = useRef<ActiveDragSession | null>(null)
   const onDropRef = useRef(onDrop)
 
@@ -140,7 +135,7 @@ export function usePaneDrag({ stageRef, ghostRef, onDrop }: UsePaneDragOptions):
             }
           } finally {
             setDraggingPanel(null)
-            setDropMatch(null)
+            setDropPreview(null)
           }
         }
       }
@@ -164,23 +159,20 @@ export function usePaneDrag({ stageRef, ghostRef, onDrop }: UsePaneDragOptions):
           }
 
           const stage = stageRef.current
-          const stageRect = stage ? toDropRect(stage.getBoundingClientRect()) : null
           const targets = stage ? collectDropTargets(stage, current.id) : []
-          if (!stage || !stageRect || targets.length === 0) {
+          if (!stage || targets.length === 0) {
             finish(false)
             return
           }
 
           current.active = true
           stage.dataset.paneDragging = 'true'
-          current.stageRect = stageRect
           current.targets = targets
 
           const initialMatch = findGridDropTarget(
             moveEvent.clientX,
             moveEvent.clientY,
-            current.targets,
-            current.stageRect
+            current.targets
           )
           current.dropMatch = initialMatch
           setDraggingPanel({
@@ -189,7 +181,9 @@ export function usePaneDrag({ stageRef, ghostRef, onDrop }: UsePaneDragOptions):
             initialX: moveEvent.clientX,
             initialY: moveEvent.clientY
           })
-          setDropMatch(initialMatch)
+          if (initialMatch) {
+            setDropPreview({ match: initialMatch, visible: true })
+          }
           return
         }
 
@@ -200,25 +194,31 @@ export function usePaneDrag({ stageRef, ghostRef, onDrop }: UsePaneDragOptions):
         current.frame = requestAnimationFrame(() => {
           current.frame = null
           positionGhost(ghostRef.current, current.lastX, current.lastY)
-          if (!current.stageRect) {
-            return
-          }
-          const nextMatch = findGridDropTarget(
-            current.lastX,
-            current.lastY,
-            current.targets,
-            current.stageRect
-          )
+          const nextMatch = findGridDropTarget(current.lastX, current.lastY, current.targets)
           if (!isSameDropMatch(current.dropMatch, nextMatch)) {
             current.dropMatch = nextMatch
-            setDropMatch(nextMatch)
+            // Keep the last geometry across a gap so the same overlay can slide into the next zone.
+            setDropPreview((previous) =>
+              nextMatch
+                ? { match: nextMatch, visible: true }
+                : previous && { ...previous, visible: false }
+            )
           }
         })
       }
 
       const handlePointerUp = (upEvent: PointerEvent): void => {
-        if (sessionRef.current?.pointerId !== upEvent.pointerId) {
+        const current = sessionRef.current
+        if (current?.pointerId !== upEvent.pointerId) {
           return
+        }
+        const stage = stageRef.current
+        if (current.active && stage) {
+          current.dropMatch = findGridDropTarget(
+            upEvent.clientX,
+            upEvent.clientY,
+            collectDropTargets(stage, current.id)
+          )
         }
         finish(true)
       }
@@ -275,7 +275,6 @@ export function usePaneDrag({ stageRef, ghostRef, onDrop }: UsePaneDragOptions):
         startX,
         startY,
         active: false,
-        stageRect: null,
         targets: [],
         lastX: startX,
         lastY: startY,
@@ -298,7 +297,7 @@ export function usePaneDrag({ stageRef, ghostRef, onDrop }: UsePaneDragOptions):
 
   return {
     draggingPanel,
-    dropMatch,
+    dropPreview,
     startPanelDrag
   }
 }

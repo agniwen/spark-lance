@@ -1,24 +1,28 @@
-import { chooseAddPanelDirection } from '@renderer/components/layout/panes/pane-drop-zone'
-import type { PaneDropZone } from '@renderer/components/layout/panes/pane-drop-zone'
+import {
+  chooseAddPanelDirection,
+  computeDropPreview
+} from '@renderer/components/layout/panes/pane-drop-zone'
 import { usePaneDrag } from '@renderer/components/layout/panes/use-pane-drag'
+import type { UsePaneDragResult } from '@renderer/components/layout/panes/use-pane-drag'
 import { Button } from '@renderer/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
 import { useWorkspaceHotkey } from '@renderer/hooks/use-workspace-hotkey'
 import { disposeAgentStream } from '@renderer/lib/agent-stream'
+import {
+  addDockPanel,
+  dockPanel,
+  measureDock,
+  moveDockPanel,
+  removeDockPanel,
+  resizeDock
+} from '@renderer/lib/dockview/layout'
+import type { DockNode, DockSash, DockSide } from '@renderer/lib/dockview/layout'
+import { DockSurface, useDockViewport } from '@renderer/lib/dockview/surface'
 import { shortcuts } from '@renderer/lib/shortcuts'
-import { DockviewReact } from 'dockview-react'
-import type {
-  DockviewApi,
-  DockviewReadyEvent,
-  DockviewTheme,
-  IDockviewPanelProps
-} from 'dockview-react'
-import { memo, useCallback, useMemo, useRef } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { SessionChatPane } from './session-chat-pane'
-import { SessionGridProvider, useSessionGridContext } from './session-grid-context'
-import { useGridLayoutTracker } from './use-grid-layout-tracker'
 import { getPanelMeta, panelRegistry } from './workbench-panel-registry'
 import type { PanelKind } from './workbench-panel-registry'
 
@@ -26,54 +30,50 @@ const minPanelWidth = 220
 const minPanelHeight = 150
 const gridGap = 4
 
-const sparkGridTheme: DockviewTheme = {
-  name: 'spark-lance',
-  className: 'spark-gridview-theme',
-  gap: gridGap
-}
-
 interface GridChatPanelParams {
   readonly kind: PanelKind
   readonly title: string
 }
 
 const GridChatPanel = memo(function GridChatPanel({
-  api,
-  params
-}: IDockviewPanelProps<GridChatPanelParams>): React.JSX.Element {
-  const {
-    panelCount,
-    topPanelIds,
-    topLeftPanelId,
-    topRightPanelId,
-    draggingPanelId,
-    startPanelDrag,
-    closePanel
-  } = useSessionGridContext()
-
+  id,
+  params,
+  isTop,
+  isTopLeft,
+  isTopRight,
+  showHeaderControls,
+  isDragging,
+  startPanelDrag,
+  closePanel
+}: {
+  readonly id: string
+  readonly params: GridChatPanelParams
+  readonly isTop: boolean
+  readonly isTopLeft: boolean
+  readonly isTopRight: boolean
+  readonly showHeaderControls: boolean
+  readonly isDragging: boolean
+  readonly startPanelDrag: UsePaneDragResult['startPanelDrag']
+  readonly closePanel: (id: string) => void
+}): React.JSX.Element {
   const meta = getPanelMeta(params.kind)
   const Icon = meta.icon
-  const isTop = topPanelIds.has(api.id)
-  const isTopLeft = topLeftPanelId === api.id
-  const isTopRight = topRightPanelId === api.id
-  const showHeaderControls = panelCount > 1
-  const isPrimary = panelCount === 1 || isTopLeft
+  const isPrimary = !showHeaderControls || isTopLeft
 
   return (
     <div
       className="grid-panel"
-      data-grid-panel-id={api.id}
       data-grid-top={isTop || undefined}
       data-grid-top-left={isTopLeft || undefined}
       data-grid-top-right={isTopRight || undefined}
     >
       <div className="grid-panel-header">
         {showHeaderControls ? (
-          <div className="grid-panel-pill" data-dragging={draggingPanelId === api.id}>
+          <div className="grid-panel-pill" data-dragging={isDragging}>
             <div
               aria-label={`Drag ${params.title}`}
               className="grid-panel-title"
-              onPointerDown={(event) => startPanelDrag(event, { id: api.id, title: params.title })}
+              onPointerDown={(event) => startPanelDrag(event, { id, title: params.title })}
               role="button"
               tabIndex={0}
             >
@@ -83,7 +83,7 @@ const GridChatPanel = memo(function GridChatPanel({
             <button
               aria-label={`Close ${params.title}`}
               className="grid-panel-close"
-              onClick={() => closePanel(api.id)}
+              onClick={() => closePanel(id)}
               onPointerDown={(event) => event.stopPropagation()}
               type="button"
             >
@@ -100,7 +100,7 @@ const GridChatPanel = memo(function GridChatPanel({
           headingId={isPrimary ? 'session-title' : undefined}
           headingLevel={isPrimary ? 'h1' : 'h2'}
           inputLabel={isPrimary ? 'Task prompt' : `${params.title} prompt`}
-          streamId={api.id}
+          streamId={id}
           title={params.title}
         />
       </div>
@@ -108,39 +108,51 @@ const GridChatPanel = memo(function GridChatPanel({
   )
 })
 
-const gridComponents = {
-  chat: GridChatPanel
+interface SessionDock {
+  readonly tree: DockNode
+  readonly panels: ReadonlyMap<string, GridChatPanelParams>
+  readonly activeId: string
+}
+
+function createSessionDock(): SessionDock {
+  const kind = 'side-chat'
+  return {
+    tree: dockPanel('main'),
+    panels: new Map([['main', { kind, title: getPanelMeta(kind).defaultTitle }]]),
+    activeId: 'main'
+  }
 }
 
 export function SessionGrid(): React.JSX.Element {
   const stageRef = useRef<HTMLDivElement>(null)
+  const surfaceRef = useRef<HTMLDivElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
-  const apiRef = useRef<DockviewApi | null>(null)
   const nextSequence = useRef(0)
+  const [dock, setDock] = useState(createSessionDock)
+  const { width, height } = useDockViewport(surfaceRef)
+  const bounds = useMemo(
+    () => ({ width, height, minWidth: minPanelWidth, minHeight: minPanelHeight, gap: gridGap }),
+    [width, height]
+  )
+  const layout = useMemo(() => measureDock(dock.tree, bounds), [dock.tree, bounds])
 
-  const { summary, attachApi, scheduleSync } = useGridLayoutTracker(stageRef)
+  const activate = useCallback((id: string): void => {
+    setDock((current) =>
+      id === current.activeId || !current.panels.has(id) ? current : { ...current, activeId: id }
+    )
+  }, [])
 
   const handleDrop = useCallback(
-    (sourcePanelId: string, targetPanelId: string, zone: PaneDropZone): void => {
-      const api = apiRef.current
-      if (!api || sourcePanelId === targetPanelId) {
-        return
-      }
-      const sourcePanel = api.getPanel(sourcePanelId)
-      const targetPanel = api.getPanel(targetPanelId)
-      if (!sourcePanel || !targetPanel || sourcePanel.group === targetPanel.group) {
-        return
-      }
-      sourcePanel.api.moveTo({
-        group: targetPanel.group,
-        position: zone
+    (sourcePanelId: string, targetPanelId: string, zone: DockSide): void => {
+      setDock((current) => {
+        const tree = moveDockPanel(current.tree, sourcePanelId, targetPanelId, zone, bounds)
+        return tree === current.tree ? current : { ...current, tree, activeId: sourcePanelId }
       })
-      scheduleSync()
     },
-    [scheduleSync]
+    [bounds]
   )
 
-  const { draggingPanel, dropMatch, startPanelDrag } = usePaneDrag({
+  const { draggingPanel, dropPreview, startPanelDrag } = usePaneDrag({
     stageRef,
     ghostRef,
     onDrop: handleDrop
@@ -148,174 +160,173 @@ export function SessionGrid(): React.JSX.Element {
 
   const addPanel = useCallback(
     (kind: PanelKind): void => {
-      const api = apiRef.current
-      if (!api) {
-        return
-      }
-      const meta = getPanelMeta(kind)
       nextSequence.current += 1
       const id = `${kind}-${nextSequence.current}`
-      const title = meta.defaultTitle
-      const activePanel = api.activePanel ?? api.panels.at(-1)
-      const direction = activePanel
-        ? chooseAddPanelDirection(
-            activePanel.api.width,
-            activePanel.api.height,
-            minPanelWidth,
-            minPanelHeight
-          )
-        : 'right'
-
-      const panel = api.addPanel<GridChatPanelParams>({
-        id,
-        component: 'chat',
-        minimumWidth: minPanelWidth,
-        minimumHeight: minPanelHeight,
-        params: {
-          kind,
-          title
-        },
-        position: activePanel
-          ? {
-              referencePanel: activePanel.id,
-              direction
-            }
-          : undefined
+      const title = getPanelMeta(kind).defaultTitle
+      setDock((current) => {
+        const rect = measureDock(current.tree, bounds).panels.get(current.activeId)
+        if (!rect) {
+          return current
+        }
+        const direction = chooseAddPanelDirection(
+          rect.width,
+          rect.height,
+          minPanelWidth + gridGap / 2,
+          minPanelHeight + gridGap / 2
+        )
+        const tree = addDockPanel(
+          current.tree,
+          id,
+          current.activeId,
+          direction === 'below' ? 'bottom' : 'right',
+          bounds
+        )
+        return tree === current.tree
+          ? current
+          : { tree, activeId: id, panels: new Map(current.panels).set(id, { kind, title }) }
       })
-      panel.group.header.hidden = true
-      scheduleSync()
     },
-    [scheduleSync]
+    [bounds]
   )
 
   const closePanel = useCallback(
     (panelId: string): void => {
-      const api = apiRef.current
-      if (!api || api.panels.length <= 1) {
+      if (dock.panels.size <= 1 || !dock.panels.has(panelId)) {
         return
       }
-      const panel = api.getPanel(panelId)
-      if (!panel) {
-        return
-      }
-      api.removePanel(panel)
+      setDock((current) => {
+        const tree = removeDockPanel(current.tree, panelId, bounds)
+        if (tree === current.tree) {
+          return current
+        }
+        const panels = new Map(current.panels)
+        panels.delete(panelId)
+        const activeId =
+          current.activeId === panelId ? panels.keys().next().value : current.activeId
+        return activeId === undefined ? current : { tree, panels, activeId }
+      })
       disposeAgentStream(panelId)
-      scheduleSync()
     },
-    [scheduleSync]
+    [bounds, dock.panels]
   )
 
-  const handleReady = useCallback(
-    (event: DockviewReadyEvent): void => {
-      apiRef.current = event.api
-      attachApi(event.api)
-
-      if (event.api.panels.length === 0) {
-        const mainPanel = event.api.addPanel<GridChatPanelParams>({
-          id: 'main',
-          component: 'chat',
-          minimumWidth: minPanelWidth,
-          minimumHeight: minPanelHeight,
-          params: {
-            kind: 'side-chat',
-            title: getPanelMeta('side-chat').defaultTitle
-          }
-        })
-        mainPanel.group.header.hidden = true
-      }
-      scheduleSync()
+  const handleResize = useCallback(
+    (sash: DockSash, size: number): void => {
+      setDock((current) => {
+        const tree = resizeDock(current.tree, sash, size, bounds)
+        return tree === current.tree ? current : { ...current, tree }
+      })
     },
-    [attachApi, scheduleSync]
+    [bounds]
   )
 
   useWorkspaceHotkey(shortcuts.toggleSidePanel.hotkey, () => addPanel('side-chat'))
 
-  const contextValue = useMemo(
-    () => ({
-      panelCount: summary.panelCount,
-      topPanelIds: summary.topPanelIds,
-      topLeftPanelId: summary.topLeftPanelId,
-      topRightPanelId: summary.topRightPanelId,
-      draggingPanelId: draggingPanel?.id ?? null,
-      startPanelDrag,
-      closePanel
-    }),
-    [summary, draggingPanel?.id, startPanelDrag, closePanel]
-  )
+  const { topPanelIds, topLeftPanelId, topRightPanelId } = useMemo(() => {
+    const topPanels = [...layout.panels].flatMap(([id, rect]) => (rect.top === 0 ? [id] : []))
+    return {
+      topPanelIds: new Set(topPanels),
+      topLeftPanelId: topPanels[0] ?? null,
+      topRightPanelId: topPanels.at(-1) ?? null
+    }
+  }, [layout.panels])
+  const panelOrder = useMemo(() => [...dock.panels.keys()], [dock.panels])
 
+  const targetRect = dropPreview && layout.panels.get(dropPreview.match.targetPanelId)
+  const preview =
+    dropPreview && targetRect
+      ? {
+          rect: computeDropPreview(targetRect, dropPreview.match.zone),
+          visible: dropPreview.visible
+        }
+      : null
+  const activeRect = layout.panels.get(dock.activeId)
+  const canAdd =
+    activeRect !== undefined &&
+    (activeRect.width >= minPanelWidth * 2 + gridGap ||
+      activeRect.height >= minPanelHeight * 2 + gridGap)
   const DragIcon = panelRegistry[0].icon
 
   return (
-    <SessionGridProvider value={contextValue}>
-      <div ref={stageRef} className="grid-stage" data-pane-dragging="false">
-        <DockviewReact
-          className="spark-gridview"
-          components={gridComponents}
-          disableDnd
-          disableFloatingGroups
-          onReady={handleReady}
-          proportionalLayout
-          theme={sparkGridTheme}
-        />
-
-        <div className="grid-stage-actions">
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  aria-label="Add panel"
-                  className="workspace-sidebar-toggle"
-                  size="icon-xs"
-                  title="Add panel"
-                  variant="ghost"
-                >
-                  <span className="workspace-icon" aria-hidden="true">
-                    <SidebarSimpleIcon className="-scale-x-100" size={16} />
-                  </span>
-                </Button>
-              }
+    <div ref={stageRef} className="grid-stage" data-pane-dragging="false">
+      <DockSurface
+        surfaceRef={surfaceRef}
+        panelOrder={panelOrder}
+        panels={layout.panels}
+        sashes={layout.sashes}
+        onActivate={activate}
+        onResize={handleResize}
+        renderPanel={(id) => {
+          const params = dock.panels.get(id)
+          return params ? (
+            <GridChatPanel
+              id={id}
+              params={params}
+              isTop={topPanelIds.has(id)}
+              isTopLeft={topLeftPanelId === id}
+              isTopRight={topRightPanelId === id}
+              showHeaderControls={panelOrder.length > 1}
+              isDragging={draggingPanel?.id === id}
+              startPanelDrag={startPanelDrag}
+              closePanel={closePanel}
             />
-            <MenuPopup align="end" side="bottom" sideOffset={6}>
-              {panelRegistry.map((panel) => {
-                const Icon = panel.icon
-                return (
-                  <MenuItem key={panel.kind} onClick={() => addPanel(panel.kind)}>
-                    <Icon size={16} />
-                    <span>{panel.label}</span>
-                  </MenuItem>
-                )
-              })}
-            </MenuPopup>
-          </Menu>
-        </div>
-
-        {dropMatch ? (
+          ) : null
+        }}
+      >
+        {preview ? (
           <div
             aria-hidden="true"
             className="grid-drop-overlay"
-            style={{
-              left: `${dropMatch.overlay.left}px`,
-              top: `${dropMatch.overlay.top}px`,
-              width: `${dropMatch.overlay.width}px`,
-              height: `${dropMatch.overlay.height}px`
-            }}
+            data-visible={preview.visible}
+            style={preview.rect}
           />
         ) : null}
+      </DockSurface>
 
-        {draggingPanel ? (
-          <div
-            ref={ghostRef}
-            aria-hidden="true"
-            className="pane-drag-ghost"
-            style={{
-              transform: `translate3d(${Math.round(draggingPanel.initialX)}px, ${Math.round(draggingPanel.initialY)}px, 0) translate(-50%, -50%)`
-            }}
-          >
-            <DragIcon className="shrink-0" size={14} />
-            <span>{draggingPanel.title}</span>
-          </div>
-        ) : null}
+      <div className="grid-stage-actions">
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                aria-label="Add panel"
+                className="workspace-sidebar-toggle"
+                size="icon-xs"
+                title="Add panel"
+                variant="ghost"
+              >
+                <span className="workspace-icon" aria-hidden="true">
+                  <SidebarSimpleIcon className="-scale-x-100" size={16} />
+                </span>
+              </Button>
+            }
+          />
+          <MenuPopup align="end" side="bottom" sideOffset={6}>
+            {panelRegistry.map((panel) => {
+              const Icon = panel.icon
+              return (
+                <MenuItem disabled={!canAdd} key={panel.kind} onClick={() => addPanel(panel.kind)}>
+                  <Icon size={16} />
+                  <span>{panel.label}</span>
+                </MenuItem>
+              )
+            })}
+          </MenuPopup>
+        </Menu>
       </div>
-    </SessionGridProvider>
+
+      {draggingPanel ? (
+        <div
+          ref={ghostRef}
+          aria-hidden="true"
+          className="pane-drag-ghost"
+          style={{
+            transform: `translate3d(${Math.round(draggingPanel.initialX)}px, ${Math.round(draggingPanel.initialY)}px, 0) translate(-50%, -50%)`
+          }}
+        >
+          <DragIcon className="shrink-0" size={14} />
+          <span>{draggingPanel.title}</span>
+        </div>
+      ) : null}
+    </div>
   )
 }

@@ -16,11 +16,33 @@ export interface GridDropTarget {
 export interface GridDropMatch {
   readonly targetPanelId: string
   readonly zone: PaneDropZone
-  readonly overlay: DropRect
 }
 
 const overlayOuterInset = 3
-const overlaySplitGap = 3
+const overlaySplitInset = 3
+const edgeActivationRatio = 0.2
+
+export function computeDropPreview(rect: DropRect, zone: PaneDropZone): DropRect {
+  const splitsWidth = zone === 'left' || zone === 'right'
+  const halfWidth = rect.width / 2
+  const halfHeight = rect.height / 2
+  return {
+    left: rect.left + (zone === 'right' ? halfWidth + overlaySplitInset : overlayOuterInset),
+    top: rect.top + (zone === 'bottom' ? halfHeight + overlaySplitInset : overlayOuterInset),
+    width: Math.max(
+      0,
+      splitsWidth
+        ? halfWidth - overlayOuterInset - overlaySplitInset
+        : rect.width - overlayOuterInset * 2
+    ),
+    height: Math.max(
+      0,
+      splitsWidth
+        ? rect.height - overlayOuterInset * 2
+        : halfHeight - overlayOuterInset - overlaySplitInset
+    )
+  }
+}
 
 export function computeDropZone(
   clientX: number,
@@ -42,14 +64,19 @@ export function computeDropZone(
 
   const nx = (clientX - rect.left) / rect.width
   const ny = (clientY - rect.top) / rect.height
+  const horizontal = nx < 0.5 ? 'left' : 'right'
+  const vertical = ny < 0.5 ? 'top' : 'bottom'
+  const xEdge = Math.min(nx, 1 - nx)
+  const yEdge = Math.min(ny, 1 - ny)
 
-  if (ny < 0.25) {
-    return 'top'
+  if (Math.min(xEdge, yEdge) < edgeActivationRatio) {
+    return xEdge <= yEdge ? horizontal : vertical
   }
-  if (ny > 0.75) {
-    return 'bottom'
-  }
-  return nx < 0.5 ? 'left' : 'right'
+
+  // With no center/tab drop, use the stronger direction from the visual center.
+  const dx = Math.abs(nx - 0.5) * rect.width
+  const dy = Math.abs(ny - 0.5) * rect.height
+  return dx >= dy ? horizontal : vertical
 }
 
 export function chooseAddPanelDirection(
@@ -64,58 +91,15 @@ export function chooseAddPanelDirection(
   return 'right'
 }
 
-function buildOverlayRect(targetRect: DropRect, stageRect: DropRect, zone: PaneDropZone): DropRect {
-  const relLeft = targetRect.left - stageRect.left
-  const relTop = targetRect.top - stageRect.top
-  const halfWidth = targetRect.width / 2
-  const halfHeight = targetRect.height / 2
-
-  switch (zone) {
-    case 'left':
-      return {
-        left: Math.round(relLeft + overlayOuterInset),
-        top: Math.round(relTop + overlayOuterInset),
-        width: Math.max(0, Math.round(halfWidth - overlayOuterInset - overlaySplitGap)),
-        height: Math.max(0, Math.round(targetRect.height - overlayOuterInset * 2))
-      }
-    case 'right':
-      return {
-        left: Math.round(relLeft + halfWidth + overlaySplitGap),
-        top: Math.round(relTop + overlayOuterInset),
-        width: Math.max(0, Math.round(halfWidth - overlayOuterInset - overlaySplitGap)),
-        height: Math.max(0, Math.round(targetRect.height - overlayOuterInset * 2))
-      }
-    case 'top':
-      return {
-        left: Math.round(relLeft + overlayOuterInset),
-        top: Math.round(relTop + overlayOuterInset),
-        width: Math.max(0, Math.round(targetRect.width - overlayOuterInset * 2)),
-        height: Math.max(0, Math.round(halfHeight - overlayOuterInset - overlaySplitGap))
-      }
-    case 'bottom':
-      return {
-        left: Math.round(relLeft + overlayOuterInset),
-        top: Math.round(relTop + halfHeight + overlaySplitGap),
-        width: Math.max(0, Math.round(targetRect.width - overlayOuterInset * 2)),
-        height: Math.max(0, Math.round(halfHeight - overlayOuterInset - overlaySplitGap))
-      }
-  }
-}
-
 export function findGridDropTarget(
   clientX: number,
   clientY: number,
-  targets: ReadonlyArray<GridDropTarget>,
-  stageRect: DropRect
+  targets: ReadonlyArray<GridDropTarget>
 ): GridDropMatch | null {
   for (const target of targets) {
     const zone = computeDropZone(clientX, clientY, target.rect)
     if (zone) {
-      return {
-        targetPanelId: target.panelId,
-        zone,
-        overlay: buildOverlayRect(target.rect, stageRect, zone)
-      }
+      return { targetPanelId: target.panelId, zone }
     }
   }
   return null

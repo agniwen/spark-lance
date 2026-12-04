@@ -1,6 +1,5 @@
 @import 'tailwindcss' source('..');
 @import '@fontsource-variable/geist';
-@import 'dockview-react/dist/styles/dockview.css';
 @import './base.css' layer(base);
 @import './workspace.css';
 

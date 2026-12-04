@@ -290,27 +290,12 @@
 
 .spark-gridview {
   position: relative;
-  z-index: 0;
-  isolation: isolate;
   inline-size: 100%;
   block-size: 100%;
-  --dv-separator-border: transparent;
-  --dv-sash-color: transparent;
-  --dv-active-sash-color: transparent;
-  --dv-active-sash-transition-delay: 0s;
-  --dv-background-color: transparent;
-  --dv-group-view-background-color: transparent;
 }
 
-.spark-gridview .dv-tabs-and-actions-container {
-  display: none;
-}
-
-.spark-gridview .dv-dockview {
-  background: transparent;
-}
-
-.spark-gridview .dv-groupview {
+.dockview-panel {
+  position: absolute;
   background: var(--workspace-surface);
   border: 1px solid var(--workspace-edge);
   border-radius: var(--grid-panel-radius);
@@ -318,21 +303,42 @@
   overflow: hidden;
 }
 
-.spark-gridview .dv-split-view-container .dv-view {
-  overflow: hidden;
-  background: transparent;
-}
-
-.spark-gridview .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash {
-  width: 8px;
-  margin-left: -2px;
+.dockview-sash {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
   app-region: no-drag;
 }
 
-.spark-gridview .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash {
-  height: 8px;
-  margin-top: -2px;
-  app-region: no-drag;
+.dockview-sash[data-axis='x'] {
+  cursor: col-resize;
+}
+
+.dockview-sash[data-axis='y'] {
+  cursor: row-resize;
+}
+
+.dockview-sash:not([aria-disabled='true'])::before {
+  position: absolute;
+  content: '';
+  inset: 0;
+}
+
+.dockview-sash[data-axis='x']::before {
+  inset-inline: -2px;
+}
+
+.dockview-sash[data-axis='y']::before {
+  inset-block: -2px;
+}
+
+.dockview-sash[aria-disabled='true'] {
+  pointer-events: none;
+}
+
+.dockview-sash:focus-visible {
+  outline: none;
+  background: var(--workspace-drop-border);
 }
 
 .grid-panel {
@@ -409,6 +415,7 @@
   align-items: center;
   gap: 6px;
   cursor: grab;
+  touch-action: none;
   app-region: no-drag;
 }
 
@@ -455,6 +462,7 @@
 }
 
 .grid-drop-overlay {
+  --drop-transition-duration: 70ms;
   position: absolute;
   z-index: 40;
   border: 2.5px solid var(--workspace-drop-border);
@@ -463,10 +471,21 @@
   background: var(--workspace-drop-fill);
   pointer-events: none;
   transition:
-    left 120ms ease,
-    top 120ms ease,
-    width 120ms ease,
-    height 120ms ease;
+    left var(--drop-transition-duration) ease-out,
+    top var(--drop-transition-duration) ease-out,
+    width var(--drop-transition-duration) ease-out,
+    height var(--drop-transition-duration) ease-out,
+    opacity var(--drop-transition-duration) ease-out;
+}
+
+.grid-drop-overlay[data-visible='false'] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid-drop-overlay {
+    --drop-transition-duration: 0ms;
+  }
 }
 
 .pane-drag-ghost {
