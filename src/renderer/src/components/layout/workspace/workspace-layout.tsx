@@ -1,70 +1,105 @@
+import { PaneDivider } from '@renderer/components/layout/panes/pane-divider'
+import { useWorkspaceHotkey } from '@renderer/hooks/use-workspace-hotkey'
 import { shortcuts } from '@renderer/lib/shortcuts'
 import { sidebarOpenAtom, toggleSidebarAtom } from '@renderer/state/workspace/sidebar-atoms'
-import { useHotkey } from '@tanstack/react-hotkeys'
 import { Outlet } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { useRef } from 'react'
+import { useRef, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
+import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
 import { useSidebarResize } from './use-sidebar-resize'
 import { WorkspaceSidebarProvider, WorkspaceSidebarTarget } from './workspace-sidebar-portal'
-import { WorkspaceTitlebar } from './workspace-titlebar'
+import { WorkspaceTitlebarButton } from './workspace-titlebar-button'
 
-export function WorkspaceLayout(): React.JSX.Element {
+const macWindowControls = navigator.userAgent.includes('Macintosh')
+  ? navigator.windowControlsOverlay
+  : undefined
+
+function subscribeToMacWindowControls(listener: () => void): () => void {
+  macWindowControls?.addEventListener('geometrychange', listener)
+  return () => macWindowControls?.removeEventListener('geometrychange', listener)
+}
+
+function areMacWindowControlsVisible(): boolean {
+  return macWindowControls?.visible ?? false
+}
+
+function WorkspaceShell({ children }: { readonly children: ReactNode }): React.JSX.Element {
   const shellRef = useRef<HTMLDivElement>(null)
   const sidebarOpen = useAtomValue(sidebarOpenAtom)
   const toggleSidebar = useSetAtom(toggleSidebarAtom)
   const sidebar = useSidebarResize(shellRef, sidebarOpen)
-
-  useHotkey(
-    shortcuts.toggleSidebar.hotkey,
-    (event) => {
-      if (event.repeat || event.isComposing) {
-        return
-      }
-      toggleSidebar()
-    },
-    {
-      ignoreInputs: false,
-      preventDefault: true,
-      requireReset: true
-    }
+  const hasMacWindowControls = useSyncExternalStore(
+    subscribeToMacWindowControls,
+    areMacWindowControlsVisible
   )
 
+  useWorkspaceHotkey(shortcuts.toggleSidebar.hotkey, toggleSidebar)
+
+  return (
+    <div
+      ref={shellRef}
+      className="workspace-shell"
+      data-mac-window-controls={hasMacWindowControls}
+      data-pane-resizing="false"
+      data-sidebar-open={sidebarOpen}
+      style={{ '--sidebar-width': `${sidebar.width}px` }}
+    >
+      <aside className="workspace-sidebar" id="workspace-sidebar" hidden={!sidebarOpen}>
+        <div className="workspace-sidebar-header">
+          <WorkspaceTitlebarButton
+            controls="workspace-sidebar"
+            expanded={sidebarOpen}
+            hotkey={shortcuts.toggleSidebar.hotkey}
+            icon={<SidebarSimpleIcon size={16} />}
+            label="Hide sidebar"
+            onClick={toggleSidebar}
+          />
+          <div className="workspace-sidebar-header-drag" aria-hidden="true" />
+        </div>
+
+        <WorkspaceSidebarTarget as="div" className="workspace-sidebar-content" />
+      </aside>
+
+      {children}
+
+      {!sidebarOpen ? (
+        <div className="workspace-collapsed-controls">
+          <WorkspaceTitlebarButton
+            controls="workspace-sidebar"
+            expanded={sidebarOpen}
+            hotkey={shortcuts.toggleSidebar.hotkey}
+            icon={<SidebarSimpleIcon size={16} />}
+            label="Show sidebar"
+            onClick={toggleSidebar}
+          />
+        </div>
+      ) : null}
+
+      <PaneDivider
+        className="workspace-sidebar-resize"
+        controls="workspace-sidebar"
+        hidden={!sidebarOpen || sidebar.minWidth === sidebar.maxWidth}
+        label="Resize sidebar"
+        maxSize={sidebar.maxWidth}
+        minSize={sidebar.minWidth}
+        orientation="vertical"
+        resizeHandle={sidebar.resizeHandle}
+        size={sidebar.width}
+        variant="overlay"
+      />
+    </div>
+  )
+}
+
+export function WorkspaceLayout(): React.JSX.Element {
   return (
     <WorkspaceSidebarProvider>
-      <div
-        ref={shellRef}
-        className="workspace-shell"
-        data-sidebar-open={sidebarOpen}
-        data-sidebar-resizing="false"
-        style={{ '--sidebar-width': `${sidebar.width}px` }}
-      >
-        <WorkspaceTitlebar />
-
-        <WorkspaceSidebarTarget
-          as="aside"
-          className="workspace-sidebar"
-          id="workspace-sidebar"
-          hidden={!sidebarOpen}
-        />
-
-        <main className="workspace-main w-full max-w-4xl justify-self-center">
+      <WorkspaceShell>
+        <main className="workspace-main">
           <Outlet />
         </main>
-
-        <div
-          className="workspace-sidebar-resize"
-          role="separator"
-          aria-label="Resize sidebar"
-          aria-controls="workspace-sidebar"
-          aria-orientation="vertical"
-          aria-valuemin={sidebar.minWidth}
-          aria-valuemax={sidebar.maxWidth}
-          aria-valuenow={sidebar.width}
-          hidden={!sidebarOpen || sidebar.minWidth === sidebar.maxWidth}
-          tabIndex={0}
-          {...sidebar.resizeHandle}
-        />
-      </div>
+      </WorkspaceShell>
     </WorkspaceSidebarProvider>
   )
 }

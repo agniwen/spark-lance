@@ -5,6 +5,10 @@ export const shortcuts = {
     hotkey: 'Mod+B',
     label: 'Toggle sidebar'
   },
+  toggleSidePanel: {
+    hotkey: 'Mod+Alt+B',
+    label: 'Toggle side panel'
+  },
   submitMessage: {
     hotkey: 'Mod+Enter',
     label: 'Send message'

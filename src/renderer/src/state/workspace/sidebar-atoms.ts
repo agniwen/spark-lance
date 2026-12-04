@@ -1,5 +1,5 @@
 import { atom } from 'jotai'
-import { atomWithStorage } from 'jotai/utils'
+import { createBooleanAtom, createBoundedIntAtom } from './persisted-atoms'
 
 export const sidebarWidthLimits = {
   default: 260,
@@ -8,34 +8,12 @@ export const sidebarWidthLimits = {
 } as const
 
 // Keep the previous storage key so existing installations keep their sidebar width.
-const storedWidth = atomWithStorage<unknown>(
+export const sidebarWidthAtom = createBoundedIntAtom(
   'spark-lance:sidebar-width',
-  sidebarWidthLimits.default,
-  undefined,
-  { getOnInit: true }
+  sidebarWidthLimits
 )
 
-const storedOpen = atomWithStorage<unknown>('spark-lance:sidebar-open', true, undefined, {
-  getOnInit: true
-})
-
-export const sidebarWidthAtom = atom(
-  (get): number => {
-    const width = get(storedWidth)
-    return typeof width === 'number' &&
-      Number.isInteger(width) &&
-      width >= sidebarWidthLimits.min &&
-      width <= sidebarWidthLimits.max
-      ? width
-      : sidebarWidthLimits.default
-  },
-  (_get, set, width: number): void => set(storedWidth, width)
-)
-
-export const sidebarOpenAtom = atom(
-  (get): boolean => get(storedOpen) !== false,
-  (_get, set, open: boolean): void => set(storedOpen, open)
-)
+export const sidebarOpenAtom = createBooleanAtom('spark-lance:sidebar-open', true)
 
 export const toggleSidebarAtom = atom(null, (get, set): void => {
   set(sidebarOpenAtom, !get(sidebarOpenAtom))

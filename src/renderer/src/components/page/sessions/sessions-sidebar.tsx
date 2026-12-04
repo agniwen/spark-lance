@@ -1,9 +1,10 @@
 import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/workspace-sidebar-link'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
+import { memo } from 'react'
 import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 
-export function SessionsSidebar(): React.JSX.Element {
+export const SessionsSidebar = memo(function SessionsSidebar(): React.JSX.Element {
   return (
     <nav className="workspace-navigation" aria-label="Workspace">
       <ScrollArea className="min-h-0 flex-1" scrollFade>
@@ -21,4 +22,4 @@ export function SessionsSidebar(): React.JSX.Element {
       </div>
     </nav>
   )
-}
+})

@@ -6,6 +6,12 @@ export type AgentStreamSnapshot =
   | { readonly phase: 'done'; readonly text: string }
   | { readonly phase: 'error'; readonly message: string }
 
+interface StreamChannel {
+  readonly listeners: Set<() => void>
+  snapshot: AgentStreamSnapshot
+  runId: number
+}
+
 function readErrorMessage(error: unknown): string {
   if (
     typeof error === 'object' &&
@@ -18,48 +24,107 @@ function readErrorMessage(error: unknown): string {
   return 'Agent stream failed'
 }
 
-const listeners = new Set<() => void>()
 const idleSnapshot: AgentStreamSnapshot = { phase: 'idle' }
-let snapshot: AgentStreamSnapshot = idleSnapshot
-let runId = 0
+const defaultStreamId = 'main'
+const channels = new Map<string, StreamChannel>()
 
-function publish(next: AgentStreamSnapshot): void {
-  snapshot = next
-  for (const listener of listeners) {
+function getChannel(streamId: string): StreamChannel | undefined {
+  return channels.get(streamId)
+}
+
+function getOrCreateChannel(streamId: string): StreamChannel {
+  let channel = channels.get(streamId)
+  if (!channel) {
+    channel = {
+      listeners: new Set(),
+      snapshot: idleSnapshot,
+      runId: 0
+    }
+    channels.set(streamId, channel)
+  }
+  return channel
+}
+
+function publish(channel: StreamChannel, next: AgentStreamSnapshot): void {
+  channel.snapshot = next
+  for (const listener of channel.listeners) {
     listener()
   }
 }
 
-function publishIfCurrent(id: number, next: AgentStreamSnapshot): boolean {
-  if (id !== runId) {
+function publishIfCurrent(
+  streamId: string,
+  channel: StreamChannel,
+  id: number,
+  next: AgentStreamSnapshot
+): boolean {
+  if (channel.runId !== id) {
     return false
   }
-  publish(next)
-  return id === runId
+  if (streamId !== defaultStreamId && channels.get(streamId) !== channel) {
+    return false
+  }
+  publish(channel, next)
+  return channel.runId === id
 }
 
 async function closeStream(stream: AsyncIterator<{ readonly text: string }>): Promise<void> {
   await stream.return?.()
 }
 
-export function subscribeAgentStream(listener: () => void): () => void {
-  listeners.add(listener)
+export function subscribeAgentStream(
+  listener: () => void,
+  streamId: string = defaultStreamId
+): () => void {
+  const channel = getOrCreateChannel(streamId)
+  channel.listeners.add(listener)
   return () => {
-    listeners.delete(listener)
+    channel.listeners.delete(listener)
+    if (
+      streamId !== defaultStreamId &&
+      channel.listeners.size === 0 &&
+      channel.snapshot.phase === 'idle'
+    ) {
+      channels.delete(streamId)
+    }
   }
 }
 
-export function getAgentStreamSnapshot(): AgentStreamSnapshot {
-  return snapshot
+export function getAgentStreamSnapshot(streamId: string = defaultStreamId): AgentStreamSnapshot {
+  return getChannel(streamId)?.snapshot ?? idleSnapshot
 }
 
-export async function startAgentStream(prompt: string): Promise<void> {
-  const id = ++runId
-  publish({ phase: 'streaming', text: '' })
+export function getAgentStreamIsStreaming(streamId: string = defaultStreamId): boolean {
+  return getAgentStreamSnapshot(streamId).phase === 'streaming'
+}
+
+export function disposeAgentStream(streamId: string): void {
+  const channel = channels.get(streamId)
+  if (!channel) {
+    return
+  }
+  channel.runId += 1
+  if (streamId !== defaultStreamId) {
+    channels.delete(streamId)
+  } else {
+    publish(channel, idleSnapshot)
+  }
+}
+
+export async function startAgentStream(
+  prompt: string,
+  streamId: string = defaultStreamId
+): Promise<void> {
+  const channel = getOrCreateChannel(streamId)
+  const id = ++channel.runId
+  publish(channel, { phase: 'streaming', text: '' })
 
   try {
     const stream = await client.agent.stream({ prompt })
-    if (id !== runId) {
+    if (
+      channel.runId !== id ||
+      (streamId !== defaultStreamId && channels.get(streamId) !== channel)
+    ) {
       await closeStream(stream)
       return
     }
@@ -67,14 +132,14 @@ export async function startAgentStream(prompt: string): Promise<void> {
     let text = ''
     for await (const event of stream) {
       text += event.text
-      if (!publishIfCurrent(id, { phase: 'streaming', text })) {
+      if (!publishIfCurrent(streamId, channel, id, { phase: 'streaming', text })) {
         return
       }
     }
 
-    publishIfCurrent(id, { phase: 'done', text })
+    publishIfCurrent(streamId, channel, id, { phase: 'done', text })
   } catch (error) {
-    publishIfCurrent(id, {
+    publishIfCurrent(streamId, channel, id, {
       phase: 'error',
       message: readErrorMessage(error)
     })

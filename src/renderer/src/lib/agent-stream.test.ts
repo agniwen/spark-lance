@@ -20,7 +20,8 @@ mock.module('./orpc', () => ({
   }
 }))
 
-const { getAgentStreamSnapshot, startAgentStream } = await import('./agent-stream')
+const { disposeAgentStream, getAgentStreamIsStreaming, getAgentStreamSnapshot, startAgentStream } =
+  await import('./agent-stream')
 
 function tokens(text: string, delayMs: number): AsyncGenerator<Token> {
   return (async function* () {
@@ -61,4 +62,34 @@ test.serial('a late failure cannot overwrite a newer result', async () => {
   await Promise.all([startAgentStream('one'), startAgentStream('two')])
 
   expect(getAgentStreamSnapshot()).toEqual({ phase: 'done', text: 'second' })
+})
+
+test.serial('getAgentStreamIsStreaming reflects active stream phase', async () => {
+  queued.push(() => tokens('ok', 20))
+
+  const run = startAgentStream('hello')
+  expect(getAgentStreamIsStreaming()).toEqual(true)
+
+  await run
+  expect(getAgentStreamIsStreaming()).toEqual(false)
+})
+
+test.serial('separate streamIds stay isolated and dispose cleanly', async () => {
+  queued.push(
+    () => tokens('main-reply', 10),
+    () => tokens('side-reply', 10)
+  )
+
+  await Promise.all([
+    startAgentStream('hello main', 'main'),
+    startAgentStream('hello side', 'side-chat-1')
+  ])
+
+  expect(getAgentStreamSnapshot('main')).toEqual({ phase: 'done', text: 'main-reply' })
+  expect(getAgentStreamSnapshot('side-chat-1')).toEqual({ phase: 'done', text: 'side-reply' })
+  expect(getAgentStreamIsStreaming('side-chat-1')).toEqual(false)
+
+  disposeAgentStream('side-chat-1')
+  expect(getAgentStreamSnapshot('side-chat-1')).toEqual({ phase: 'idle' })
+  expect(getAgentStreamSnapshot('main')).toEqual({ phase: 'done', text: 'main-reply' })
 })

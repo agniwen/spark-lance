@@ -51,52 +51,57 @@ export function SettingsPage(): React.JSX.Element {
         </nav>
       </WorkspaceSidebarContent>
 
-      <ScrollArea className="min-h-0" scrollFade>
-        <section
-          aria-labelledby="settings-title"
-          className="mx-auto grid w-full max-w-2xl content-start gap-6 px-6 pt-6 pb-10"
-        >
-          <h1 className="text-lg font-semibold" id="settings-title">
-            General
-          </h1>
-
-          <SettingsGroup title="Appearance">
-            <SettingsItem
-              label="Theme"
-              description="Choose light, dark, or match your system appearance."
+      <div className="settings-shell">
+        <div className="settings-surface">
+          <div className="settings-drag-region" aria-hidden="true" />
+          <ScrollArea className="min-h-0" scrollFade>
+            <section
+              aria-labelledby="settings-title"
+              className="mx-auto grid w-full max-w-2xl content-start gap-6 px-6 pt-2 pb-10"
             >
-              <Select
-                items={themeItems}
-                value={theme}
-                onValueChange={(value) => {
-                  if (value !== null) {
-                    setTheme(value)
-                  }
-                }}
-              >
-                <SelectTrigger aria-label="Theme" className="w-36" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectPopup>
-                  <SelectItem value="system">System</SelectItem>
-                  <SelectItem value="light">Light</SelectItem>
-                  <SelectItem value="dark">Dark</SelectItem>
-                </SelectPopup>
-              </Select>
-            </SettingsItem>
-          </SettingsGroup>
+              <h1 className="text-lg font-semibold" id="settings-title">
+                General
+              </h1>
 
-          <SettingsGroup title="Chat">
-            <SettingsItem
-              clickable
-              label={`Submit with ${submitShortcutLabel}`}
-              description={`When on, ${submitShortcutInline} sends and Enter inserts a new line. When off, Enter sends and ${submitShortcutInline} inserts a new line.`}
-            >
-              <Switch checked={submitWithModEnter} onCheckedChange={setSubmitWithModEnter} />
-            </SettingsItem>
-          </SettingsGroup>
-        </section>
-      </ScrollArea>
+              <SettingsGroup title="Appearance">
+                <SettingsItem
+                  label="Theme"
+                  description="Choose light, dark, or match your system appearance."
+                >
+                  <Select
+                    items={themeItems}
+                    value={theme}
+                    onValueChange={(value) => {
+                      if (value !== null) {
+                        setTheme(value)
+                      }
+                    }}
+                  >
+                    <SelectTrigger aria-label="Theme" className="w-36" size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectPopup>
+                      <SelectItem value="system">System</SelectItem>
+                      <SelectItem value="light">Light</SelectItem>
+                      <SelectItem value="dark">Dark</SelectItem>
+                    </SelectPopup>
+                  </Select>
+                </SettingsItem>
+              </SettingsGroup>
+
+              <SettingsGroup title="Chat">
+                <SettingsItem
+                  clickable
+                  label={`Submit with ${submitShortcutLabel}`}
+                  description={`When on, ${submitShortcutInline} sends and Enter inserts a new line. When off, Enter sends and ${submitShortcutInline} inserts a new line.`}
+                >
+                  <Switch checked={submitWithModEnter} onCheckedChange={setSubmitWithModEnter} />
+                </SettingsItem>
+              </SettingsGroup>
+            </section>
+          </ScrollArea>
+        </div>
+      </div>
     </>
   )
 }
