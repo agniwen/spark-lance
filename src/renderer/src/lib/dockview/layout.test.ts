@@ -102,12 +102,26 @@ test('sash resizing clamps only its two tracks and closing fills the gap locally
   const tree = row(['1', '2', '3'])
   const before = measureDock(tree, viewport)
   const sash = before.sashes.find(({ index, path }) => index === 0 && path.length === 0)!
-  const resized = resizeDock(tree, sash, 2000, viewport)
+  const resized = resizeDock(before, sash, 2000)
   expectRectSize(resized, '2', 220, 800)
   expectRectSize(resized, '3', before.panels.get('3')!.width, 800)
   const closed = removeDockPanel(resized, '2', viewport)
   expectRectSize(closed, '3', before.panels.get('3')!.width, 800)
   expect(measureDock(closed, viewport).sashes.length).toEqual(1)
+})
+
+test('repeated resize previews are anchored to one measured layout', () => {
+  const tree = addDockPanel(row(['1', '2', '3']), '4', '3', 'bottom', viewport)
+  const base = measureDock(tree, viewport)
+  const sash = base.sashes.find(({ index, path }) => index === 0 && path.length === 0)!
+  const preview = measureDock(resizeDock(base, sash, sash.size + 40), viewport)
+  const next = measureDock(resizeDock(base, sash, sash.size - 40), viewport)
+
+  expectClose(preview.panels.get('1')!.width, sash.size + 40)
+  expectClose(next.panels.get('1')!.width, sash.size - 40)
+  expect(next.panels.get('3')).toEqual(base.panels.get('3'))
+  expect(next.panels.get('4')).toEqual(base.panels.get('4'))
+  expect(resizeDock(base, sash, sash.size) === tree).toEqual(true)
 })
 
 test('window shrink keeps every pane inside the viewport and recovers the sizes on growth', () => {

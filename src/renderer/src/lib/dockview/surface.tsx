@@ -1,6 +1,9 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { Key, ReactNode, RefObject } from 'react'
-import type { DockRect, DockSash, DockViewport } from './layout'
+import { flushSync } from 'react-dom'
+import { measureDock, resizeDock } from './layout'
+import type { DockLayout, DockSash, DockViewport } from './layout'
+import { createDockResizePreview } from './resize-preview'
 
 export function useDockViewport(
   ref: RefObject<HTMLElement | null>
@@ -27,12 +30,18 @@ export function useDockViewport(
 
 interface DockSashHandleProps {
   readonly sash: DockSash
+  readonly index: number
   readonly onResize: (sash: DockSash, size: number) => void
+  readonly onPreviewResize: (sash: DockSash, size: number) => void
+  readonly onFinishResize: (sash: DockSash, size?: number) => void
 }
 
 const DockSashHandle = memo(function DockSashHandle({
   sash,
-  onResize
+  index,
+  onResize,
+  onPreviewResize,
+  onFinishResize
 }: DockSashHandleProps): React.JSX.Element {
   const stopGesture = useRef<(() => void) | null>(null)
   const isHorizontalAxis = sash.axis === 'x'
@@ -52,6 +61,7 @@ const DockSashHandle = memo(function DockSashHandle({
       aria-valuenow={Math.round(sash.size)}
       className="dockview-sash"
       data-axis={sash.axis}
+      data-dock-sash-index={index}
       onKeyDown={(event) => {
         const decrease = isHorizontalAxis ? 'ArrowLeft' : 'ArrowUp'
         const increase = isHorizontalAxis ? 'ArrowRight' : 'ArrowDown'
@@ -68,6 +78,10 @@ const DockSashHandle = memo(function DockSashHandle({
         }
         if (!disabled && next !== undefined) {
           event.preventDefault()
+          if (stopGesture.current) {
+            stopGesture.current()
+            onFinishResize(sash)
+          }
           onResize(sash, next)
         }
       }}
@@ -79,8 +93,8 @@ const DockSashHandle = memo(function DockSashHandle({
         const handle = event.currentTarget
         const start = positionOf(event.nativeEvent)
         let latest = start
+        let previewedSize: number | undefined
         let frame: number | null = null
-        const resize = (at: number): void => onResize(sash, sash.size + at - start)
         const move = (pointer: PointerEvent): void => {
           if (pointer.pointerId !== pointerId) {
             return
@@ -89,19 +103,19 @@ const DockSashHandle = memo(function DockSashHandle({
           if (frame === null) {
             frame = requestAnimationFrame(() => {
               frame = null
-              resize(latest)
+              previewedSize = sash.size + latest - start
+              onPreviewResize(sash, previewedSize)
             })
           }
         }
         const release = (pointer: PointerEvent): void => {
           if (pointer.pointerId === pointerId) {
-            stop()
-            resize(positionOf(pointer))
+            end(sash.size + positionOf(pointer) - start)
           }
         }
         const cancel = (pointer: PointerEvent): void => {
           if (pointer.pointerId === pointerId) {
-            stop()
+            interrupt()
           }
         }
         const stop = (): void => {
@@ -111,17 +125,22 @@ const DockSashHandle = memo(function DockSashHandle({
           window.removeEventListener('pointermove', move)
           window.removeEventListener('pointerup', release)
           window.removeEventListener('pointercancel', cancel)
-          window.removeEventListener('blur', stop)
+          window.removeEventListener('blur', interrupt)
           if (handle.hasPointerCapture(pointerId)) {
             handle.releasePointerCapture(pointerId)
           }
           stopGesture.current = null
         }
+        const end = (size?: number): void => {
+          stop()
+          onFinishResize(sash, size)
+        }
+        const interrupt = (): void => end(previewedSize)
         stopGesture.current = stop
         window.addEventListener('pointermove', move)
         window.addEventListener('pointerup', release)
         window.addEventListener('pointercancel', cancel)
-        window.addEventListener('blur', stop)
+        window.addEventListener('blur', interrupt)
         handle.focus({ preventScroll: true })
         handle.setPointerCapture(pointerId)
         event.preventDefault()
@@ -136,8 +155,7 @@ const DockSashHandle = memo(function DockSashHandle({
 interface DockSurfaceProps {
   readonly surfaceRef: RefObject<HTMLDivElement | null>
   readonly panelOrder: ReadonlyArray<string>
-  readonly panels: ReadonlyMap<string, DockRect>
-  readonly sashes: ReadonlyArray<DockSash>
+  readonly layout: DockLayout
   readonly onResize: (sash: DockSash, size: number) => void
   readonly onActivate: (id: string) => void
   readonly renderPanel: (id: string) => ReactNode
@@ -151,13 +169,54 @@ function sashKey(sash: DockSash): Key {
 export function DockSurface({
   surfaceRef,
   panelOrder,
-  panels,
-  sashes,
+  layout,
   onResize,
   onActivate,
   renderPanel,
   children
 }: DockSurfaceProps): React.JSX.Element {
+  const preview = useRef<ReturnType<typeof createDockResizePreview> | null>(null)
+  const committed = useRef({ layout, onResize })
+  const clearPreview = useCallback((layout: DockLayout): void => {
+    preview.current?.restore(layout)
+    preview.current = null
+  }, [])
+
+  useLayoutEffect(() => {
+    if (committed.current.layout !== layout) {
+      clearPreview(layout)
+    }
+    committed.current = { layout, onResize }
+  }, [clearPreview, layout, onResize])
+
+  const previewResize = useCallback(
+    (sash: DockSash, size: number): void => {
+      const surface = surfaceRef.current
+      if (!surface) {
+        return
+      }
+      const { layout: base } = committed.current
+      const tree = resizeDock(base, sash, size)
+      if (tree === base.root && !preview.current) {
+        return
+      }
+      preview.current ??= createDockResizePreview(surface, base)
+      preview.current.update(tree === base.root ? base : measureDock(tree, base.viewport))
+    },
+    [surfaceRef]
+  )
+
+  const finishResize = useCallback(
+    (sash: DockSash, size?: number): void => {
+      clearPreview(committed.current.layout)
+      // Commit before the browser can paint the unmodified base again.
+      if (size !== undefined) {
+        flushSync(() => committed.current.onResize(sash, size))
+      }
+    },
+    [clearPreview]
+  )
+
   return (
     <div ref={surfaceRef} className="spark-gridview">
       {panelOrder.map((id) => (
@@ -167,13 +226,20 @@ export function DockSurface({
           data-grid-panel-id={id}
           onFocus={() => onActivate(id)}
           onPointerDownCapture={() => onActivate(id)}
-          style={panels.get(id)}
+          style={layout.panels.get(id)}
         >
           {renderPanel(id)}
         </div>
       ))}
-      {sashes.map((sash) => (
-        <DockSashHandle key={sashKey(sash)} sash={sash} onResize={onResize} />
+      {layout.sashes.map((sash, index) => (
+        <DockSashHandle
+          key={sashKey(sash)}
+          sash={sash}
+          index={index}
+          onResize={onResize}
+          onPreviewResize={previewResize}
+          onFinishResize={finishResize}
+        />
       ))}
       {children}
     </div>

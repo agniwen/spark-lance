@@ -213,11 +213,12 @@ export function SessionGrid(): React.JSX.Element {
   const handleResize = useCallback(
     (sash: DockSash, size: number): void => {
       setDock((current) => {
-        const tree = resizeDock(current.tree, sash, size, bounds)
+        const base = current.tree === layout.root ? layout : measureDock(current.tree, bounds)
+        const tree = resizeDock(base, sash, size)
         return tree === current.tree ? current : { ...current, tree }
       })
     },
-    [bounds]
+    [bounds, layout]
   )
 
   useWorkspaceHotkey(shortcuts.toggleSidePanel.hotkey, () => addPanel('side-chat'))
@@ -252,8 +253,7 @@ export function SessionGrid(): React.JSX.Element {
       <DockSurface
         surfaceRef={surfaceRef}
         panelOrder={panelOrder}
-        panels={layout.panels}
-        sashes={layout.sashes}
+        layout={layout}
         onActivate={activate}
         onResize={handleResize}
         renderPanel={(id) => {

@@ -54,7 +54,9 @@ interface MeasuredSplit {
   readonly gap: number
 }
 
-interface DockLayout {
+export interface DockLayout {
+  readonly root: DockNode
+  readonly viewport: DockViewport
   readonly panels: ReadonlyMap<string, DockRect>
   readonly sashes: ReadonlyArray<DockSash>
   readonly splits: ReadonlyMap<DockSplit, MeasuredSplit>
@@ -178,7 +180,7 @@ export function measureDock(root: DockNode, viewport: DockViewport): DockLayout 
   }
 
   walk(root, { left: 0, top: 0, width: viewport.width, height: viewport.height }, [])
-  return { panels, sashes, splits }
+  return { root, viewport, panels, sashes, splits }
 }
 
 function findPanel(node: DockNode, id: string): ReadonlyArray<number> | undefined {
@@ -364,13 +366,8 @@ export function moveDockPanel(
   return moved === detached ? root : moved
 }
 
-export function resizeDock(
-  root: DockNode,
-  sash: DockSash,
-  desiredSize: number,
-  viewport: DockViewport
-): DockNode {
-  const layout = measureDock(root, viewport)
+export function resizeDock(layout: DockLayout, sash: DockSash, desiredSize: number): DockNode {
+  const { root } = layout
   const current = layout.sashes.find(
     ({ path, index, axis }) =>
       index === sash.index &&
