@@ -1,19 +1,21 @@
 import { asyncIteratorObject, oc } from '@orpc/contract'
-import { enum as zEnum, minLength, object, string, trim } from 'zod/mini'
+import { type } from 'arktype'
 
-const agentState = zEnum(['connected', 'disconnected'])
+const agentState = type("'connected' | 'disconnected'")
 
-const tokenEvent = object({
-  text: string()
+const tokenEvent = type({
+  text: 'string'
 })
+
+const prompt = type('string.trim').to('string >= 1')
 
 export const contract = {
   session: {
-    status: oc.output(object({ agent: agentState }))
+    status: oc.output(type({ agent: agentState }))
   },
   agent: {
     stream: oc
-      .input(object({ prompt: string().check(trim(), minLength(1)) }))
+      .input(type({ prompt }))
       .output(asyncIteratorObject(tokenEvent))
       .errors({
         AGENT_NOT_CONNECTED: { message: 'No agent connected' }

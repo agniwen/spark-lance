@@ -1,11 +1,30 @@
 import { resolve } from 'node:path'
+import { precompile } from '@ark/aot/unplugin'
 import { defineConfig } from 'electron-vite'
 import tailwindcss from '@tailwindcss/vite'
 import { getConfig as getRouterConfig, tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  main: {},
+  main: {
+    plugins: [
+      precompile.vite({
+        members: {
+          '~standard': true,
+          assert: false,
+          meta: false,
+          methods: false,
+          withContext: false,
+          expression: false,
+          description: false,
+          json: false,
+          toJSON: false,
+          toJsonSchema: false,
+          '~standard.jsonSchema': false
+        }
+      })
+    ]
+  },
   preload: {},
   renderer: {
     resolve: {

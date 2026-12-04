@@ -19,28 +19,14 @@ const preloadMessage =
 
 const sharedMessage = 'Shared code cannot import main, renderer, preload, or electron.'
 
-const zodPaths = [
-  {
-    name: 'zod',
-    message:
-      'Import the schema functions you use from zod/mini. The zod barrel pulls the classic API into the main bundle. See AGENTS.md.'
-  },
-  {
-    name: 'zod/mini',
-    importNames: ['z'],
-    message:
-      'Import zod/mini functions by name. The z object keeps the whole mini API. See AGENTS.md.'
-  }
-]
-
 function restrictedImports(
   patterns: ReadonlyArray<{
     group?: ReadonlyArray<string>
     regex?: string
     message: string
   }>
-): ['error', { paths: typeof zodPaths; patterns: typeof patterns }] {
-  return ['error', { paths: zodPaths, patterns }]
+): ['error', { patterns: typeof patterns }] {
+  return ['error', { patterns }]
 }
 
 export default defineConfig({
@@ -55,8 +41,7 @@ export default defineConfig({
   ],
   rules: {
     // Components must not call useEffect directly. Custom hooks still can.
-    'laststance/no-direct-use-effect': 'error',
-    'no-restricted-imports': restrictedImports([])
+    'laststance/no-direct-use-effect': 'error'
   },
   overrides: [
     {
