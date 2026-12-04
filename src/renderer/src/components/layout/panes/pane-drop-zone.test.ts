@@ -39,13 +39,19 @@ test('findGridDropTarget hits the right target panel and computes stage-relative
   expect(findGridDropTarget(400, 700, targets, stageRect)).toEqual({
     targetPanelId: 'main',
     zone: 'bottom',
-    overlay: { left: 6, top: 403, width: 498, height: 391 }
+    overlay: { left: 3, top: 403, width: 504, height: 394 }
+  })
+
+  expect(findGridDropTarget(650, 400, targets, stageRect)).toEqual({
+    targetPanelId: 'main',
+    zone: 'right',
+    overlay: { left: 258, top: 3, width: 249, height: 794 }
   })
 
   expect(findGridDropTarget(820, 200, targets, stageRect)).toEqual({
     targetPanelId: 'side-1',
     zone: 'left',
-    overlay: { left: 517, top: 6, width: 246, height: 388 }
+    overlay: { left: 514, top: 3, width: 249, height: 394 }
   })
 
   expect(findGridDropTarget(100, 200, targets, stageRect)).toEqual(null)
@@ -61,12 +67,12 @@ test('findGridDropTarget resolves bottom zone of third horizontal panel accurate
   expect(findGridDropTarget(1110, 700, targets, stageRect)).toEqual({
     targetPanelId: 'side-chat-2',
     zone: 'bottom',
-    overlay: { left: 686, top: 403, width: 328, height: 391 }
+    overlay: { left: 683, top: 403, width: 334, height: 394 }
   })
 
   expect(findGridDropTarget(1110, 100, targets, stageRect)).toEqual({
     targetPanelId: 'side-chat-2',
     zone: 'top',
-    overlay: { left: 686, top: 6, width: 328, height: 391 }
+    overlay: { left: 683, top: 3, width: 334, height: 394 }
   })
 })

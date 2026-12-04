@@ -19,7 +19,7 @@ export interface GridDropMatch {
   readonly overlay: DropRect
 }
 
-const overlayOuterInset = 6
+const overlayOuterInset = 3
 const overlaySplitGap = 3
 
 export function computeDropZone(

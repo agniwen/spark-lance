@@ -457,8 +457,9 @@
 .grid-drop-overlay {
   position: absolute;
   z-index: 40;
-  border: 1.5px solid var(--workspace-drop-border);
-  border-radius: var(--grid-panel-radius);
+  border: 2.5px solid var(--workspace-drop-border);
+  /* Match the 3px preview inset in pane-drop-zone.ts. */
+  border-radius: calc(var(--grid-panel-radius) - 3px);
   background: var(--workspace-drop-fill);
   pointer-events: none;
   transition:
