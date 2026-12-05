@@ -27,6 +27,9 @@ export default defineConfig({
   },
   preload: {},
   renderer: {
+    worker: {
+      format: 'es'
+    },
     optimizeDeps: {
       exclude: ['@wterm/ghostty']
     },
