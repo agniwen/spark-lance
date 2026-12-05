@@ -24,7 +24,30 @@ interface FlattenedDiffEntry {
   readonly file: GitDiffFileDto
 }
 
+const SHADOW_SCROLLBAR_CSS = `
+  ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    min-width: 24px;
+    min-height: 24px;
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-color: transparent;
+    background-clip: content-box;
+  }
+  :hover::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, currentColor 20%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, currentColor 34%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:active {
+    background-color: color-mix(in srgb, currentColor 46%, transparent);
+  }
+`
+
 const PIERRE_TREE_UNSAFE_CSS = `
+  ${SHADOW_SCROLLBAR_CSS}
   :host {
     --trees-bg-override: transparent;
     --trees-fg-override: var(--foreground);
@@ -391,7 +414,8 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
                   disableWorkerPool
                   options={{
                     diffStyle,
-                    themeType
+                    themeType,
+                    unsafeCSS: SHADOW_SCROLLBAR_CSS
                   }}
                   patch={activeEntry.file.patch}
                 />

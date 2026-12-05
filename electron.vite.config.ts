@@ -27,6 +27,9 @@ export default defineConfig({
   },
   preload: {},
   renderer: {
+    optimizeDeps: {
+      exclude: ['@wterm/ghostty']
+    },
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src')

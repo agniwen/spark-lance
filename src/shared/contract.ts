@@ -74,6 +74,28 @@ export const worktreeInspectSchema = type({
   unmergedCommits: 'number'
 })
 
+export const terminalEnsureInputSchema = type({
+  id: nonEmpty,
+  'cwd?': 'string | null',
+  cols: 'number.integer >= 1',
+  rows: 'number.integer >= 1'
+})
+
+export const terminalSessionInfoSchema = type({
+  id: 'string',
+  pid: 'number',
+  cwd: 'string',
+  shell: 'string'
+})
+
+export const terminalEventSchema = type({
+  type: "'data'",
+  data: 'string'
+}).or({
+  type: "'exit'",
+  exitCode: 'number'
+})
+
 export type EnvMode = typeof envModeSchema.infer
 export type ProjectDto = typeof projectSchema.infer
 export type SessionDto = typeof sessionSchema.infer
@@ -82,6 +104,8 @@ export type GitDiffStatus = typeof gitDiffStatusSchema.infer
 export type GitDiffFileDto = typeof gitDiffFileSchema.infer
 export type GitRepoDiffDto = typeof gitRepoDiffSchema.infer
 export type WorktreeInspectDto = typeof worktreeInspectSchema.infer
+export type TerminalSessionInfoDto = typeof terminalSessionInfoSchema.infer
+export type TerminalEventDto = typeof terminalEventSchema.infer
 
 export const contract = {
   project: {
@@ -150,6 +174,21 @@ export const contract = {
     remove: oc
       .input(type({ repoRoot: nonEmpty, worktreePath: nonEmpty, force: 'boolean' }))
       .output(type({ removed: 'boolean' }))
+  },
+  terminal: {
+    ensure: oc.input(terminalEnsureInputSchema).output(terminalSessionInfoSchema),
+    write: oc.input(type({ id: nonEmpty, data: 'string' })).output(type({ ok: 'boolean' })),
+    resize: oc
+      .input(
+        type({
+          id: nonEmpty,
+          cols: 'number.integer >= 1',
+          rows: 'number.integer >= 1'
+        })
+      )
+      .output(type({ ok: 'boolean' })),
+    kill: oc.input(type({ id: nonEmpty })).output(type({ killed: 'boolean' })),
+    stream: oc.input(type({ id: nonEmpty })).output(asyncIteratorObject(terminalEventSchema))
   },
   agent: {
     stream: oc

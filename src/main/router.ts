@@ -8,11 +8,13 @@ import {
   inspectManagedWorktree,
   removeManagedWorktree
 } from './git'
+import type { TerminalManager } from './pty'
 
 const procedures = implement(contract)
 
 export interface RouterDeps {
   readonly db: WorkspaceDb
+  readonly terminals: TerminalManager
   readonly pickDirectories: () => Promise<Array<string>>
 }
 
@@ -59,6 +61,19 @@ export function createRouter(deps: RouterDeps) {
       remove: procedures.worktree.remove.handler(async ({ input }) => ({
         removed: await removeManagedWorktree(input.repoRoot, input.worktreePath, input.force)
       }))
+    },
+    terminal: {
+      ensure: procedures.terminal.ensure.handler(({ input }) => deps.terminals.ensure(input)),
+      write: procedures.terminal.write.handler(({ input }) =>
+        deps.terminals.write(input.id, input.data)
+      ),
+      resize: procedures.terminal.resize.handler(({ input }) =>
+        deps.terminals.resize(input.id, input.cols, input.rows)
+      ),
+      kill: procedures.terminal.kill.handler(({ input }) => deps.terminals.kill(input.id)),
+      stream: procedures.terminal.stream.handler(async function* ({ input, signal }) {
+        yield* deps.terminals.subscribe(input.id, signal)
+      })
     },
     agent: {
       stream: procedures.agent.stream.handler(

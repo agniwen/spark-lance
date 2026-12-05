@@ -1,18 +1,30 @@
 import { RPCHandler } from '@orpc/server/message-port'
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { traceRpc } from '../shared/rpc-log'
 import icon from '../../resources/icon.png?asset'
 import { createWorkspaceDb } from './db'
+import { createTerminalManager } from './pty'
 import { createRouter } from './router'
+import { loadWindowState, resolveWindowState, saveWindowState } from './window-state'
+import type { WindowBoundsDefaults, WindowState } from './window-state'
 
-function windowOptions(): Electron.BrowserWindowConstructorOptions {
+const WINDOW_DEFAULTS: WindowBoundsDefaults = {
+  width: 1120,
+  height: 760,
+  minWidth: 500,
+  minHeight: 520
+}
+
+const WINDOW_STATE_SAVE_DEBOUNCE_MS = 250
+
+function windowOptions(initialState: WindowState): Electron.BrowserWindowConstructorOptions {
   const options: Electron.BrowserWindowConstructorOptions = {
-    width: 1120,
-    height: 760,
-    minWidth: 500,
-    minHeight: 520,
+    width: initialState.width,
+    height: initialState.height,
+    minWidth: WINDOW_DEFAULTS.minWidth,
+    minHeight: WINDOW_DEFAULTS.minHeight,
     show: false,
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',
@@ -20,6 +32,10 @@ function windowOptions(): Electron.BrowserWindowConstructorOptions {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true
     }
+  }
+  if (initialState.x !== undefined && initialState.y !== undefined) {
+    options.x = initialState.x
+    options.y = initialState.y
   }
 
   if (process.platform === 'darwin') {
@@ -44,8 +60,61 @@ function isAllowedExternalUrl(rawUrl: string): boolean {
   }
 }
 
+function attachWindowStatePersistence(window: BrowserWindow, filePath: string): void {
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+  const persistNow = (): void => {
+    if (window.isDestroyed()) {
+      return
+    }
+    // Use getNormalBounds() so maximizing does not overwrite the unmaximized window dimensions.
+    // 使用 getNormalBounds() 读取常规窗口尺寸，避免最大化状态覆盖还原后的宽高与位置。
+    const bounds = window.getNormalBounds()
+    saveWindowState(filePath, {
+      width: bounds.width,
+      height: bounds.height,
+      x: bounds.x,
+      y: bounds.y,
+      isMaximized: window.isMaximized()
+    })
+  }
+
+  const schedulePersist = (): void => {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer)
+    }
+    saveTimer = setTimeout(() => {
+      saveTimer = null
+      persistNow()
+    }, WINDOW_STATE_SAVE_DEBOUNCE_MS)
+  }
+
+  window.on('resize', schedulePersist)
+  window.on('move', schedulePersist)
+  window.on('maximize', schedulePersist)
+  window.on('unmaximize', schedulePersist)
+  window.on('close', () => {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    persistNow()
+  })
+}
+
 function createWindow(): void {
-  const mainWindow = new BrowserWindow(windowOptions())
+  const windowStatePath = join(app.getPath('userData'), 'window-state.json')
+  const initialState = resolveWindowState(
+    loadWindowState(windowStatePath),
+    screen.getAllDisplays().map((display) => display.workArea),
+    WINDOW_DEFAULTS
+  )
+
+  const mainWindow = new BrowserWindow(windowOptions(initialState))
+  if (initialState.isMaximized) {
+    mainWindow.maximize()
+  }
+  attachWindowStatePersistence(mainWindow, windowStatePath)
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
@@ -75,12 +144,15 @@ async function start(): Promise<void> {
   await app.whenReady()
 
   const db = createWorkspaceDb(join(app.getPath('userData'), 'spark-lance.sqlite'))
+  const terminals = createTerminalManager()
   app.on('before-quit', () => {
+    terminals.disposeAll()
     db.close()
   })
 
   const router = createRouter({
     db,
+    terminals,
     pickDirectories: async () => {
       const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
       const options: Electron.OpenDialogOptions = {

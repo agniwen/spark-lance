@@ -187,9 +187,12 @@ export function SessionsSidebar({
   const [collapsedProjects, setCollapsedProjects] = useState<ReadonlySet<string>>(() => new Set())
   const [archivedOpen, setArchivedOpen] = useState(false)
 
-  const scratchSessions = activeSessions.filter((item) => item.session.projectId === null)
+  // Hide unpersisted draft sessions in the sidebar until they are saved to SQLite.
+  // 未写入 SQLite 的内存草稿 Session 不在侧边栏展示，避免出现无意义的占位项。
+  const persistedSessions = activeSessions.filter((item) => !item.isDraft)
+  const scratchSessions = persistedSessions.filter((item) => item.session.projectId === null)
   const sessionsByProject = new Map<string, Array<SidebarSessionItem>>()
-  for (const item of activeSessions) {
+  for (const item of persistedSessions) {
     if (item.session.projectId) {
       const list = sessionsByProject.get(item.session.projectId)
       if (list) {

@@ -338,3 +338,78 @@
 .session-terminal-tab-close:hover {
   background: color-mix(in srgb, var(--foreground) 10%, transparent);
 }
+
+.session-terminal-body {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--workspace-surface);
+}
+
+.session-terminal-viewport {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.session-terminal-viewport[data-active='false'] {
+  display: none;
+}
+
+.session-terminal-surface {
+  flex: 1;
+  min-block-size: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* Match @wterm/dom surface colors and typography to the workspace theme. */
+/* 将 @wterm/dom 终端画布的配色与字体对齐到工作区主题。 */
+.session-terminal-surface.wterm {
+  --term-bg: var(--workspace-surface);
+  --term-fg: #1f2328;
+  --term-cursor: #1f2328;
+  --term-font-family:
+    'SF Mono', Menlo, Monaco, 'Hack Nerd Font Mono', 'Hack Nerd Font', 'MesloLGS NF',
+    'JetBrainsMono Nerd Font Mono', 'Symbols Nerd Font Mono', Consolas, 'Liberation Mono', monospace;
+  --term-font-size: 13px;
+  --term-line-height: 1.35;
+  --term-row-height: 18px;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border-radius: 0;
+  box-shadow: none;
+  /* Override body { user-select: none } so terminal text can be selected and copied. */
+  /* 覆盖 body 的禁止选中样式，使终端内文本可以正常框选与复制。 */
+  user-select: text;
+}
+
+.dark .session-terminal-surface.wterm {
+  --term-bg: var(--workspace-surface);
+  --term-fg: #e6edf3;
+  --term-cursor: #e6edf3;
+}
+
+.session-terminal-banner {
+  position: absolute;
+  inset-inline: 12px;
+  inset-block-end: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--workspace-surface) 92%, var(--foreground));
+  color: var(--foreground);
+  font-size: 12px;
+}

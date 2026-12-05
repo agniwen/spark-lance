@@ -4,8 +4,10 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { Button } from '@renderer/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { client } from '../../../lib/orpc'
 import { useSessionContext } from './session-context'
 import { useTerminalTabDrag } from './use-terminal-tab-drag'
+import { useWtermTerminal } from './use-wterm-terminal'
 
 interface TerminalTab {
   readonly id: string
@@ -85,8 +87,42 @@ function TerminalTabNameInput({
   )
 }
 
+const TerminalTabViewport = memo(function TerminalTabViewport({
+  terminalId,
+  cwd,
+  active
+}: {
+  readonly terminalId: string
+  readonly cwd: string | null
+  readonly active: boolean
+}): React.JSX.Element {
+  const { containerRef, status, exitCode, errorMessage, restart } = useWtermTerminal({
+    terminalId,
+    cwd,
+    active
+  })
+
+  return (
+    <div className="session-terminal-viewport" data-active={active}>
+      <div className="session-terminal-surface" data-selectable ref={containerRef} />
+      {status === 'exited' || status === 'error' ? (
+        <div className="session-terminal-banner">
+          <span className="truncate">
+            {status === 'error'
+              ? (errorMessage ?? 'Terminal failed to start')
+              : `Process exited (${exitCode ?? 0})`}
+          </span>
+          <Button onClick={restart} size="xs" variant="outline">
+            Restart
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+})
+
 export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JSX.Element {
-  const { cwd, roots, worktreePath, isMultiRoot } = useSessionContext()
+  const { sessionId, cwd, roots, worktreePath, isMultiRoot } = useSessionContext()
   const availableRoots = worktreePath ? [worktreePath] : [...roots]
   const listRef = useRef<HTMLDivElement>(null)
   const nextId = useRef(2)
@@ -132,6 +168,7 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
       }
       return next
     })
+    void client.terminal.kill({ id: `${sessionId}:${id}` })
   }
 
   return (
@@ -246,10 +283,15 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
         </div>
       </div>
 
-      <div className="session-tool-empty">
-        <p className="text-muted-foreground text-sm">
-          Terminal PTY reserved{activeTab?.cwd ? ` (${activeTab.cwd})` : ''}
-        </p>
+      <div className="session-terminal-body">
+        {tabs.map((tab) => (
+          <TerminalTabViewport
+            active={tab.id === activeTab?.id}
+            cwd={tab.cwd}
+            key={tab.id}
+            terminalId={`${sessionId}:${tab.id}`}
+          />
+        ))}
       </div>
     </div>
   )
