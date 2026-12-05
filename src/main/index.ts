@@ -40,11 +40,13 @@ function windowOptions(initialState: WindowState): Electron.BrowserWindowConstru
 
   if (process.platform === 'darwin') {
     options.titleBarOverlay = true
-    options.trafficLightPosition = { x: 14, y: 14 }
+    // Center 14px traffic lights on y = 23px (matching 5px top inset + 36px panel header / 2).
+    // 将 14px 红绿灯垂直居中在 y = 23px（与面板顶栏 5px 顶距 + 36px/2 中心线对齐）。
+    options.trafficLightPosition = { x: 16, y: 16 }
     return options
   }
 
-  options.titleBarOverlay = { color: '#ffffff', symbolColor: '#181818', height: 40 }
+  options.titleBarOverlay = { color: '#ffffff', symbolColor: '#181818', height: 41 }
   if (process.platform === 'linux') {
     options.icon = icon
   }

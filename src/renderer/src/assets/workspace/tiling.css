@@ -127,7 +127,7 @@
   min-inline-size: 0;
   align-items: center;
   gap: 4px;
-  padding-inline: 6px 3px;
+  padding-inline: 6px;
   border-radius: 6px;
   color: var(--workspace-muted);
   font-size: 13px;
@@ -144,6 +144,10 @@
 .grid-panel-pill:focus-within {
   background: var(--secondary);
   color: var(--foreground);
+}
+
+.grid-panel-pill:has(.grid-panel-close) {
+  padding-inline-end: 3px;
 }
 
 .grid-panel-pill[data-dragging='true'] {

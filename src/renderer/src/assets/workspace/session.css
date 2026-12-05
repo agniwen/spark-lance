@@ -70,7 +70,7 @@
   display: grid;
   min-block-size: 0;
   min-inline-size: 0;
-  grid-template-rows: 36px minmax(0, 1fr);
+  grid-template-rows: 30px minmax(0, 1fr);
 }
 
 .session-tool-toolbar {
@@ -79,7 +79,8 @@
   justify-content: space-between;
   gap: 8px;
   overflow: hidden;
-  padding-inline: 3px 8px;
+  padding-block-end: 6px;
+  padding-inline: 6px 8px;
   border-bottom: 1px solid var(--workspace-edge);
 }
 

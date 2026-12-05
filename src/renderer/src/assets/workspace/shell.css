@@ -7,7 +7,7 @@
   --workspace-drop-border: #acc8dc;
   --workspace-drop-fill: color-mix(in srgb, #acc8dc 26%, transparent);
   --grid-gap: 4px;
-  --grid-panel-header-height: 30px;
+  --grid-panel-header-height: 36px;
   --grid-panel-handle-height: 24px;
   --grid-panel-header-inset: calc(
     (var(--grid-panel-header-height) - var(--grid-panel-handle-height)) / 2
@@ -49,11 +49,11 @@
 .workspace-shell[data-mac-window-controls='true'] {
   /* macOS reports a temporary smaller left inset while the window is resizing. */
   /* macOS 在窗口缩放期间会短暂上报较小的左侧 inset，这里固定为常量避免控件抖动。 */
-  --window-controls-left: 80px;
+  --window-controls-left: 82px;
   --window-controls-right: 0px;
   --window-corner-radius: 17px;
-  --sidebar-controls-start: 80px;
-  --collapsed-controls-start: 80px;
+  --sidebar-controls-start: 82px;
+  --collapsed-controls-start: 82px;
 }
 
 .workspace-shell[data-sidebar-open='false'] {

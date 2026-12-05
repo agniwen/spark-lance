@@ -23,8 +23,8 @@ export interface PanelMeta {
 export const panelRegistry: ReadonlyArray<PanelMeta> = [
   {
     kind: 'primary-chat',
-    label: 'Primary Chat',
-    defaultTitle: 'Primary Chat',
+    label: 'Chat',
+    defaultTitle: 'Chat',
     icon: ChatCircleIcon,
     singleton: true,
     closable: false,
