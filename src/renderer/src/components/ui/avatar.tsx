@@ -1,18 +1,24 @@
-import { Avatar as AvatarPrimitive } from '@base-ui/react/avatar'
+import {
+  Avatar as AvatarRoot,
+  AvatarFallback as AvatarFallbackPrimitive,
+  AvatarImage as AvatarImagePrimitive
+} from '@ui-sdk/react/avatar'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
 const AVATAR_GROUP_CUT =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'%3E%3Ccircle cx='1' cy='1' r='1'/%3E%3C/svg%3E\")"
 
-export function Avatar({ className, ...props }: AvatarPrimitive.Root.Props): React.ReactElement {
+export function Avatar({
+  className,
+  ...props
+}: React.ComponentProps<typeof AvatarRoot>): React.ReactElement | null {
   return (
-    <AvatarPrimitive.Root
+    <AvatarRoot
       className={cn(
         'relative isolate inline-flex size-(--avatar-size,--spacing(8)) shrink-0 select-none items-center justify-center overflow-hidden rounded-full align-middle font-medium text-[calc(var(--avatar-size,--spacing(8))*0.375)]/none',
         className
       )}
-      data-slot="avatar"
       {...props}
     />
   )
@@ -21,14 +27,13 @@ export function Avatar({ className, ...props }: AvatarPrimitive.Root.Props): Rea
 export function AvatarImage({
   className,
   ...props
-}: AvatarPrimitive.Image.Props): React.ReactElement {
+}: React.ComponentProps<typeof AvatarImagePrimitive>): React.ReactElement | null {
   return (
-    <AvatarPrimitive.Image
+    <AvatarImagePrimitive
       className={cn(
         'absolute inset-0 z-10 size-full rounded-[inherit] object-cover data-error:invisible data-loading:invisible',
         className
       )}
-      data-slot="avatar-image"
       {...props}
     />
   )
@@ -37,14 +42,13 @@ export function AvatarImage({
 export function AvatarFallback({
   className,
   ...props
-}: AvatarPrimitive.Fallback.Props): React.ReactElement {
+}: React.ComponentProps<typeof AvatarFallbackPrimitive>): React.ReactElement | null {
   return (
-    <AvatarPrimitive.Fallback
+    <AvatarFallbackPrimitive
       className={cn(
         'absolute inset-0 flex size-full items-center justify-center rounded-[inherit] bg-border',
         className
       )}
-      data-slot="avatar-fallback"
       {...props}
     />
   )
@@ -98,7 +102,7 @@ export function AvatarGroupCount({
   children,
   className,
   ...props
-}: AvatarPrimitive.Root.Props): React.ReactElement {
+}: React.ComponentProps<typeof AvatarRoot>): React.ReactElement {
   return (
     <Avatar
       className={cn('text-muted-foreground', className)}
@@ -109,5 +113,3 @@ export function AvatarGroupCount({
     </Avatar>
   )
 }
-
-export { AvatarPrimitive }

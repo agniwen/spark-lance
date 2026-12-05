@@ -18,11 +18,11 @@ import { useAtom } from 'jotai'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 
-const themeItems: Record<ThemePreference, string> = {
-  system: 'System',
-  light: 'Light',
-  dark: 'Dark'
-}
+const themeItems: Array<{ value: ThemePreference; label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' }
+]
 
 export function SettingsPage(): React.JSX.Element {
   const [theme, setTheme] = useAtom(themeAtom)

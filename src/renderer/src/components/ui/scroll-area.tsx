@@ -1,4 +1,11 @@
-import { ScrollArea as ScrollAreaPrimitive } from '@base-ui/react/scroll-area'
+import {
+  ScrollArea as ScrollAreaRoot,
+  ScrollAreaContent,
+  ScrollAreaCorner,
+  ScrollAreaScrollbar,
+  ScrollAreaThumb,
+  ScrollAreaViewport
+} from '@ui-sdk/react/scroll-area'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
@@ -11,7 +18,7 @@ export function ScrollArea({
   clampContentMinWidth = true,
   overscrollContain = false,
   ...props
-}: ScrollAreaPrimitive.Root.Props & {
+}: React.ComponentProps<typeof ScrollAreaRoot> & {
   scrollFade?: boolean
   scrollbarGutter?: boolean
   fill?: boolean
@@ -19,30 +26,28 @@ export function ScrollArea({
   overscrollContain?: boolean
 }): React.ReactElement {
   return (
-    <ScrollAreaPrimitive.Root className={cn('size-full min-h-0', className)} {...props}>
-      <ScrollAreaPrimitive.Viewport
+    <ScrollAreaRoot className={cn('size-full min-h-0', className)} {...props}>
+      <ScrollAreaViewport
         className={cn(
-          'h-full rounded-[inherit] outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+          'size-full rounded-[inherit] outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
           overscrollContain &&
-            'data-has-overflow-y:overscroll-y-contain data-has-overflow-x:overscroll-x-contain',
+            'data-overflow-y:overscroll-y-contain data-overflow-x:overscroll-x-contain',
           scrollFade &&
-            'mask-t-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-start)))] mask-b-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-end)))] mask-l-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-start)))] mask-r-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-end)))] [--fade-size:1.5rem]',
-          scrollbarGutter && 'data-has-overflow-y:pe-2.5 data-has-overflow-x:pb-2.5'
+            '[--scroll-area-overflow-y-start:inherit] [--scroll-area-overflow-y-end:inherit] [--scroll-area-overflow-x-start:inherit] [--scroll-area-overflow-x-end:inherit] mask-t-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-start)))] mask-b-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-end)))] mask-l-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-start)))] mask-r-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-end)))] [--fade-size:1.5rem]',
+          scrollbarGutter && 'data-overflow-y:pe-2.5 data-overflow-x:pb-2.5'
         )}
-        data-slot="scroll-area-viewport"
       >
-        <ScrollAreaPrimitive.Content
+        <ScrollAreaContent
           className={cn(fill && 'size-full')}
-          data-slot="scroll-area-content"
           style={clampContentMinWidth ? { minWidth: 0 } : undefined}
         >
           {children}
-        </ScrollAreaPrimitive.Content>
-      </ScrollAreaPrimitive.Viewport>
+        </ScrollAreaContent>
+      </ScrollAreaViewport>
       <ScrollBar orientation="vertical" />
       <ScrollBar orientation="horizontal" />
-      <ScrollAreaPrimitive.Corner data-slot="scroll-area-corner" />
-    </ScrollAreaPrimitive.Root>
+      <ScrollAreaCorner />
+    </ScrollAreaRoot>
   )
 }
 
@@ -50,23 +55,17 @@ export function ScrollBar({
   className,
   orientation = 'vertical',
   ...props
-}: ScrollAreaPrimitive.Scrollbar.Props): React.ReactElement {
+}: React.ComponentProps<typeof ScrollAreaScrollbar>): React.ReactElement {
   return (
-    <ScrollAreaPrimitive.Scrollbar
+    <ScrollAreaScrollbar
       className={cn(
-        'm-1 flex opacity-0 transition-opacity delay-300 data-[orientation=horizontal]:h-1.5 data-[orientation=vertical]:w-1.5 data-[orientation=horizontal]:flex-col data-hovering:opacity-100 data-scrolling:opacity-100 data-hovering:delay-0 data-scrolling:delay-0 data-hovering:duration-100 data-scrolling:duration-100',
+        'm-1 flex opacity-0 transition-opacity delay-300 data-[orientation=horizontal]:h-1.5 data-[orientation=vertical]:w-1.5 data-[orientation=horizontal]:flex-col data-visible:opacity-100 data-hovering:opacity-100 data-scrolling:opacity-100 data-visible:delay-0 data-hovering:delay-0 data-scrolling:delay-0 data-visible:duration-100 data-hovering:duration-100 data-scrolling:duration-100',
         className
       )}
-      data-slot="scroll-area-scrollbar"
       orientation={orientation}
       {...props}
     >
-      <ScrollAreaPrimitive.Thumb
-        className="relative flex-1 rounded-full bg-foreground/20"
-        data-slot="scroll-area-thumb"
-      />
-    </ScrollAreaPrimitive.Scrollbar>
+      <ScrollAreaThumb className="relative flex-1 rounded-full bg-foreground/20" />
+    </ScrollAreaScrollbar>
   )
 }
-
-export { ScrollAreaPrimitive }

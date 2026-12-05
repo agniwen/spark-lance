@@ -1,45 +1,37 @@
-import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
+import {
+  AlertDialog as AlertDialogRoot,
+  AlertDialogBackdrop as AlertDialogBackdropPrimitive,
+  AlertDialogClose as AlertDialogClosePrimitive,
+  AlertDialogContent as AlertDialogContentPrimitive,
+  AlertDialogDescription as AlertDialogDescriptionPrimitive,
+  AlertDialogTitle as AlertDialogTitlePrimitive,
+  AlertDialogTrigger as AlertDialogTriggerPrimitive,
+  createAlertDialogController
+} from '@ui-sdk/react/alert-dialog'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
-export const AlertDialogCreateHandle: typeof AlertDialogPrimitive.createHandle =
-  AlertDialogPrimitive.createHandle
+export const AlertDialogCreateHandle: typeof createAlertDialogController =
+  createAlertDialogController
 
-export const AlertDialog: typeof AlertDialogPrimitive.Root = AlertDialogPrimitive.Root
+export const AlertDialog: typeof AlertDialogRoot = AlertDialogRoot
 
-export const AlertDialogPortal: typeof AlertDialogPrimitive.Portal = AlertDialogPrimitive.Portal
-
-export function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props): React.ReactElement {
-  return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
+export function AlertDialogTrigger(
+  props: React.ComponentProps<typeof AlertDialogTriggerPrimitive>
+): React.ReactElement {
+  return <AlertDialogTriggerPrimitive {...props} />
 }
 
 export function AlertDialogBackdrop({
   className,
   ...props
-}: AlertDialogPrimitive.Backdrop.Props): React.ReactElement {
+}: React.ComponentProps<typeof AlertDialogBackdropPrimitive>): React.ReactElement | null {
   return (
-    <AlertDialogPrimitive.Backdrop
+    <AlertDialogBackdropPrimitive
       className={cn(
         'fixed inset-0 z-50 bg-background/70 backdrop-blur-sm transition-all duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-[-webkit-touch-callout:none]:absolute dark:bg-black/32',
         className
       )}
-      data-slot="alert-dialog-backdrop"
-      {...props}
-    />
-  )
-}
-
-export function AlertDialogViewport({
-  className,
-  ...props
-}: AlertDialogPrimitive.Viewport.Props): React.ReactElement {
-  return (
-    <AlertDialogPrimitive.Viewport
-      className={cn(
-        'fixed inset-0 z-50 grid grid-rows-[1fr_auto_3fr] justify-items-center p-4',
-        className
-      )}
-      data-slot="alert-dialog-viewport"
       {...props}
     />
   )
@@ -48,30 +40,23 @@ export function AlertDialogViewport({
 export function AlertDialogPopup({
   className,
   bottomStickOnMobile = true,
-  portalProps,
   ...props
-}: AlertDialogPrimitive.Popup.Props & {
+}: React.ComponentProps<typeof AlertDialogContentPrimitive> & {
   bottomStickOnMobile?: boolean
-  portalProps?: AlertDialogPrimitive.Portal.Props
 }): React.ReactElement {
   return (
-    <AlertDialogPortal {...portalProps}>
+    <>
       <AlertDialogBackdrop />
-      <AlertDialogViewport
-        className={cn(bottomStickOnMobile && 'max-sm:grid-rows-[1fr_auto] max-sm:p-0 max-sm:pt-12')}
-      >
-        <AlertDialogPrimitive.Popup
-          className={cn(
-            'relative row-start-2 flex max-h-full min-h-0 w-full min-w-0 max-w-lg origin-center flex-col rounded-2xl border bg-popover not-dark:bg-clip-padding text-popover-foreground opacity-[calc(1-var(--nested-dialogs))] shadow-lg/5 transition-[scale,opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-2xl)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:opacity-0 data-starting-style:opacity-0 sm:scale-[calc(1-0.1*var(--nested-dialogs))] sm:data-ending-style:scale-98 sm:data-starting-style:scale-98 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]',
-            bottomStickOnMobile &&
-              'max-sm:max-w-none max-sm:origin-bottom max-sm:rounded-none max-sm:border-x-0 max-sm:border-t max-sm:border-b-0 max-sm:data-ending-style:translate-y-4 max-sm:data-starting-style:translate-y-4 max-sm:before:hidden max-sm:before:rounded-none',
-            className
-          )}
-          data-slot="alert-dialog-popup"
-          {...props}
-        />
-      </AlertDialogViewport>
-    </AlertDialogPortal>
+      <AlertDialogContentPrimitive
+        className={cn(
+          'fixed inset-0 z-50 m-auto flex max-h-[calc(100dvh-2rem)] min-h-0 w-[calc(100%-2rem)] max-w-lg origin-center flex-col rounded-2xl border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 transition-[scale,opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-2xl)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:opacity-0 data-starting-style:opacity-0 sm:data-ending-style:scale-98 sm:data-starting-style:scale-98 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]',
+          bottomStickOnMobile &&
+            'max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:origin-bottom max-sm:rounded-none max-sm:border-x-0 max-sm:border-t max-sm:border-b-0 max-sm:data-ending-style:translate-y-4 max-sm:data-starting-style:translate-y-4 max-sm:before:hidden max-sm:before:rounded-none',
+          className
+        )}
+        {...props}
+      />
+    </>
   )
 }
 
@@ -112,11 +97,10 @@ export function AlertDialogFooter({
 export function AlertDialogTitle({
   className,
   ...props
-}: AlertDialogPrimitive.Title.Props): React.ReactElement {
+}: React.ComponentProps<typeof AlertDialogTitlePrimitive>): React.ReactElement | null {
   return (
-    <AlertDialogPrimitive.Title
+    <AlertDialogTitlePrimitive
       className={cn('font-bold font-heading text-xl leading-none', className)}
-      data-slot="alert-dialog-title"
       {...props}
     />
   )
@@ -125,22 +109,19 @@ export function AlertDialogTitle({
 export function AlertDialogDescription({
   className,
   ...props
-}: AlertDialogPrimitive.Description.Props): React.ReactElement {
+}: React.ComponentProps<typeof AlertDialogDescriptionPrimitive>): React.ReactElement | null {
   return (
-    <AlertDialogPrimitive.Description
+    <AlertDialogDescriptionPrimitive
       className={cn('text-muted-foreground text-sm', className)}
-      data-slot="alert-dialog-description"
       {...props}
     />
   )
 }
 
-export function AlertDialogClose(props: AlertDialogPrimitive.Close.Props): React.ReactElement {
-  return <AlertDialogPrimitive.Close data-slot="alert-dialog-close" {...props} />
+export function AlertDialogClose(
+  props: React.ComponentProps<typeof AlertDialogClosePrimitive>
+): React.ReactElement | null {
+  return <AlertDialogClosePrimitive {...props} />
 }
 
-export {
-  AlertDialogPrimitive,
-  AlertDialogBackdrop as AlertDialogOverlay,
-  AlertDialogPopup as AlertDialogContent
-}
+export { AlertDialogBackdrop as AlertDialogOverlay, AlertDialogPopup as AlertDialogContent }

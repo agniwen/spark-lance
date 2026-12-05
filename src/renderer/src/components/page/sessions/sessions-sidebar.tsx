@@ -218,7 +218,7 @@ export function SessionsSidebar({
   return (
     <nav ref={sidebarRef} className="workspace-navigation" aria-label="Workspace">
       <ScrollArea className="min-h-0 flex-1" scrollFade>
-        <TabsPrimitive.List activateOnFocus aria-label="Sessions" className="grid gap-3">
+        <TabsPrimitive.List aria-label="Sessions" className="grid gap-3">
           <div>
             <div className="workspace-section-header">
               <p className="workspace-navigation-label">Scratch</p>
@@ -343,18 +343,16 @@ export function SessionsSidebar({
                               }
                             />
                             <MenuPopup align="start" side="bottom" sideOffset={4}>
-                              <MenuItem onClick={() => onAddProjectRoot(project)}>
+                              <MenuItem onSelect={() => onAddProjectRoot(project)}>
                                 <FolderPlusIcon size={14} />
                                 <span>Add root folder</span>
                               </MenuItem>
-                              <MenuItem onClick={() => setEditingProjectId(project.id)}>
+                              <MenuItem onSelect={() => setEditingProjectId(project.id)}>
                                 <FolderIcon size={14} />
                                 <span>Rename project</span>
                               </MenuItem>
                               <MenuItem
-                                onClick={(event) =>
-                                  onRequestRemoveProject(project, event.currentTarget)
-                                }
+                                onSelect={() => onRequestRemoveProject(project, document.body)}
                               >
                                 <TrashIcon size={14} />
                                 <span>Remove project</span>

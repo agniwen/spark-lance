@@ -1,24 +1,23 @@
-import { Fieldset as FieldsetPrimitive } from '@base-ui/react/fieldset'
+import { FieldLegend, FieldSet } from '@ui-sdk/react/field'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
 export function Fieldset({
   className,
   ...props
-}: FieldsetPrimitive.Root.Props): React.ReactElement {
-  return <FieldsetPrimitive.Root className={className} data-slot="fieldset" {...props} />
+}: React.ComponentProps<typeof FieldSet>): React.ReactElement {
+  return <FieldSet className={className} data-slot="fieldset" {...props} />
 }
+
 export function FieldsetLegend({
   className,
   ...props
-}: FieldsetPrimitive.Legend.Props): React.ReactElement {
+}: React.ComponentProps<typeof FieldLegend>): React.ReactElement | null {
   return (
-    <FieldsetPrimitive.Legend
+    <FieldLegend
       className={cn('font-semibold text-foreground', className)}
       data-slot="fieldset-legend"
       {...props}
     />
   )
 }
-
-export { FieldsetPrimitive }

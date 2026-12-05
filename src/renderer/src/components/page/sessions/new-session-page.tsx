@@ -408,6 +408,7 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
   return (
     <Activity mode={visible ? 'visible' : 'hidden'}>
       <TabsPrimitive.Root
+        activation="automatic"
         className="h-full min-h-0 min-w-0"
         onValueChange={handleSelectSession}
         orientation="vertical"
@@ -486,8 +487,8 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
         open={dialogState !== null}
       >
         <AlertDialogPopup
-          finalFocus={() => (closeOrigin.current?.isConnected ? closeOrigin.current : true)}
-          initialFocus={cancelRef}
+          finalFocus={() => (closeOrigin.current?.isConnected ? closeOrigin.current : null)}
+          initialFocus={() => cancelRef.current}
         >
           {dialogState?.kind === 'archive-worktree' ? (
             <>

@@ -237,7 +237,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
     const next = selected.at(-1)
     if (next && entryByTreePath.has(next)) {
       setSelectedPath(next)
-    }
+    } 
   })
 
   const hasDiffEntries = entries.length > 0

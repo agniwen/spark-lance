@@ -1,9 +1,17 @@
-import { NumberField as NumberFieldPrimitive } from '@base-ui/react/number-field'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
+import {
+  NumberInput,
+  NumberInputControl,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+  NumberInputScrubArea,
+  NumberInputScrubAreaCursor
+} from '@ui-sdk/react/number-input'
 import React from 'react'
-import { cn } from '@renderer/lib/utils'
 import { Label } from '@renderer/components/ui/label'
+import { cn } from '@renderer/lib/utils'
 
 export const NumberFieldContext: React.Context<{
   fieldId: string
@@ -16,7 +24,7 @@ export function NumberField({
   className,
   size = 'default',
   ...props
-}: NumberFieldPrimitive.Root.Props & {
+}: React.ComponentProps<typeof NumberInput> & {
   size?: 'sm' | 'default' | 'lg'
 }): React.ReactElement {
   const generatedId = React.useId()
@@ -24,10 +32,9 @@ export function NumberField({
 
   return (
     <NumberFieldContext.Provider value={{ fieldId }}>
-      <NumberFieldPrimitive.Root
+      <NumberInput
         className={cn('flex w-full flex-col items-start gap-2', className)}
         data-size={size}
-        data-slot="number-field"
         id={fieldId}
         {...props}
       />
@@ -38,14 +45,13 @@ export function NumberField({
 export function NumberFieldGroup({
   className,
   ...props
-}: NumberFieldPrimitive.Group.Props): React.ReactElement {
+}: React.ComponentProps<typeof NumberInputGroup>): React.ReactElement | null {
   return (
-    <NumberFieldPrimitive.Group
+    <NumberInputGroup
       className={cn(
         "relative flex w-full justify-between rounded-lg border border-input bg-background not-dark:bg-clip-padding text-foreground shadow-xs/5 transition-shadow before:pointer-events-none before:absolute before:inset-px before:rounded-[calc(var(--radius-lg)-1px)] not-data-disabled:not-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] has-aria-invalid:border-destructive/36 focus-within:has-aria-invalid:border-destructive/64 data-disabled:pointer-events-none data-disabled:opacity-64 text-sm dark:bg-input/32 dark:not-data-disabled:not-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 [[data-disabled],[aria-invalid]]:shadow-none",
         className
       )}
-      data-slot="number-field-group"
       {...props}
     />
   )
@@ -54,50 +60,47 @@ export function NumberFieldGroup({
 export function NumberFieldDecrement({
   className,
   ...props
-}: NumberFieldPrimitive.Decrement.Props): React.ReactElement {
+}: React.ComponentProps<typeof NumberInputDecrement>): React.ReactElement | null {
   return (
-    <NumberFieldPrimitive.Decrement
+    <NumberInputDecrement
       className={cn(
-        'relative flex shrink-0 cursor-pointer items-center justify-center rounded-s-[calc(var(--radius-lg)-1px)] in-data-[size=sm]:px-[calc(--spacing(2.5)-1px)] px-[calc(--spacing(3)-1px)] transition-colors pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:bg-accent',
+        'relative flex shrink-0 cursor-default items-center justify-center rounded-s-[calc(var(--radius-lg)-1px)] in-data-[size=sm]:px-[calc(--spacing(2.5)-1px)] px-[calc(--spacing(3)-1px)] transition-colors pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:bg-accent',
         className
       )}
-      data-slot="number-field-decrement"
       {...props}
     >
       <MinusIcon />
-    </NumberFieldPrimitive.Decrement>
+    </NumberInputDecrement>
   )
 }
 
 export function NumberFieldIncrement({
   className,
   ...props
-}: NumberFieldPrimitive.Increment.Props): React.ReactElement {
+}: React.ComponentProps<typeof NumberInputIncrement>): React.ReactElement | null {
   return (
-    <NumberFieldPrimitive.Increment
+    <NumberInputIncrement
       className={cn(
-        'relative flex shrink-0 cursor-pointer items-center justify-center rounded-e-[calc(var(--radius-lg)-1px)] in-data-[size=sm]:px-[calc(--spacing(2.5)-1px)] px-[calc(--spacing(3)-1px)] transition-colors pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:bg-accent',
+        'relative flex shrink-0 cursor-default items-center justify-center rounded-e-[calc(var(--radius-lg)-1px)] in-data-[size=sm]:px-[calc(--spacing(2.5)-1px)] px-[calc(--spacing(3)-1px)] transition-colors pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:bg-accent',
         className
       )}
-      data-slot="number-field-increment"
       {...props}
     >
       <PlusIcon />
-    </NumberFieldPrimitive.Increment>
+    </NumberInputIncrement>
   )
 }
 
 export function NumberFieldInput({
   className,
   ...props
-}: NumberFieldPrimitive.Input.Props): React.ReactElement {
+}: React.ComponentProps<typeof NumberInputControl>): React.ReactElement | null {
   return (
-    <NumberFieldPrimitive.Input
+    <NumberInputControl
       className={cn(
         'w-full min-w-0 grow bg-transparent in-data-[size=sm]:px-[calc(--spacing(2.5)-1px)] px-[calc(--spacing(3)-1px)] text-center text-foreground tabular-nums outline-none h-7.5 in-data-[size=lg]:h-8.5 in-data-[size=sm]:h-6.5 in-data-[size=lg]:leading-8.5 in-data-[size=sm]:leading-8.5 leading-7.5',
         className
       )}
-      data-slot="number-field-input"
       {...props}
     />
   )
@@ -107,7 +110,7 @@ export function NumberFieldScrubArea({
   className,
   label,
   ...props
-}: NumberFieldPrimitive.ScrubArea.Props & {
+}: React.ComponentProps<typeof NumberInputScrubArea> & {
   label: string
 }): React.ReactElement {
   const context = React.useContext(NumberFieldContext)
@@ -119,18 +122,17 @@ export function NumberFieldScrubArea({
   }
 
   return (
-    <NumberFieldPrimitive.ScrubArea
+    <NumberInputScrubArea
       className={cn('flex cursor-ew-resize', className)}
-      data-slot="number-field-scrub-area"
       {...props}
     >
       <Label className="cursor-ew-resize" htmlFor={context.fieldId}>
         {label}
       </Label>
-      <NumberFieldPrimitive.ScrubAreaCursor className="drop-shadow-[0_1px_1px_#0008] filter">
+      <NumberInputScrubAreaCursor className="drop-shadow-[0_1px_1px_#0008] filter">
         <CursorGrowIcon />
-      </NumberFieldPrimitive.ScrubAreaCursor>
-    </NumberFieldPrimitive.ScrubArea>
+      </NumberInputScrubAreaCursor>
+    </NumberInputScrubArea>
   )
 }
 
@@ -150,5 +152,3 @@ export function CursorGrowIcon(props: React.ComponentProps<'svg'>): React.ReactE
     </svg>
   )
 }
-
-export { NumberFieldPrimitive }

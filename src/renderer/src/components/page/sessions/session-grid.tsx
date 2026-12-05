@@ -146,10 +146,10 @@ const GridPanelView = memo(function GridPanelView({
   )
 })
 
-const envModeLabels: Record<EnvMode, string> = {
-  local: 'Local',
-  worktree: 'Worktree'
-}
+const envModeItems: Array<{ value: EnvMode; label: string }> = [
+  { value: 'local', label: 'Local' },
+  { value: 'worktree', label: 'Worktree' }
+]
 
 export interface SessionGridProps {
   readonly session: SessionDto
@@ -399,7 +399,7 @@ export function SessionGrid({
     !session.envLocked && isSingleGitProject && repoInfo ? (
       <div className="session-draft-env-bar">
         <Select
-          items={envModeLabels}
+          items={envModeItems}
           onValueChange={(value) => {
             if (value === 'local' || value === 'worktree') {
               onChangeDraftEnv(
@@ -526,7 +526,7 @@ export function SessionGrid({
                     <MenuItem
                       disabled={!canAdd || singletonTaken || scratchDisabled}
                       key={panel.kind}
-                      onClick={() => addPanel(panel.kind)}
+                      onSelect={() => addPanel(panel.kind)}
                     >
                       <Icon size={16} />
                       <span>{panel.label}</span>

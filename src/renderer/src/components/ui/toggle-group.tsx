@@ -1,11 +1,10 @@
-import type { Toggle as TogglePrimitive } from '@base-ui/react/toggle'
-import { ToggleGroup as ToggleGroupPrimitive } from '@base-ui/react/toggle-group'
+import { ToggleGroup as ToggleGroupPrimitive } from '@ui-sdk/react/toggle'
 import type { VariantProps } from 'class-variance-authority'
 import React from 'react'
-import { cn } from '@renderer/lib/utils'
 import { Separator } from '@renderer/components/ui/separator'
 import { Toggle as ToggleComponent } from '@renderer/components/ui/toggle'
 import type { toggleVariants } from '@renderer/components/ui/toggle'
+import { cn } from '@renderer/lib/utils'
 
 export const ToggleGroupContext: React.Context<VariantProps<typeof toggleVariants>> =
   React.createContext<VariantProps<typeof toggleVariants>>({
@@ -13,14 +12,17 @@ export const ToggleGroupContext: React.Context<VariantProps<typeof toggleVariant
     variant: 'default'
   })
 
-export function ToggleGroup({
+export function ToggleGroup<T extends string = string>({
   className,
   variant = 'default',
   size = 'default',
   orientation = 'horizontal',
   children,
   ...props
-}: ToggleGroupPrimitive.Props & VariantProps<typeof toggleVariants>): React.ReactElement {
+}: React.ComponentProps<typeof ToggleGroupPrimitive<T>> &
+  VariantProps<typeof toggleVariants> & {
+    children?: React.ReactNode
+  }): React.ReactElement {
   return (
     <ToggleGroupPrimitive
       className={cn(
@@ -36,7 +38,6 @@ export function ToggleGroup({
         className
       )}
       data-size={size}
-      data-slot="toggle-group"
       data-variant={variant}
       orientation={orientation}
       {...props}
@@ -54,7 +55,7 @@ export function ToggleGroupItem({
   variant,
   size,
   ...props
-}: TogglePrimitive.Props & VariantProps<typeof toggleVariants>): React.ReactElement {
+}: React.ComponentProps<typeof ToggleComponent>): React.ReactElement {
   const context = React.useContext(ToggleGroupContext)
 
   const resolvedVariant = context.variant || variant
@@ -80,7 +81,7 @@ export function ToggleGroupSeparator({
   ...props
 }: {
   className?: string
-} & React.ComponentProps<typeof Separator>): React.ReactElement {
+} & React.ComponentProps<typeof Separator>): React.ReactElement | null {
   return (
     <Separator
       className={cn(
@@ -92,5 +93,3 @@ export function ToggleGroupSeparator({
     />
   )
 }
-
-export { ToggleGroupPrimitive }

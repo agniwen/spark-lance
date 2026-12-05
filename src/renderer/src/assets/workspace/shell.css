@@ -288,7 +288,7 @@
   place-items: center;
   border-radius: 4px;
   color: var(--workspace-muted);
-  cursor: pointer;
+  cursor: default;
   opacity: 0;
   pointer-events: none;
 }
@@ -343,7 +343,7 @@
   place-items: center;
   border-radius: 4px;
   color: var(--workspace-muted);
-  cursor: pointer;
+  cursor: default;
 }
 
 .workspace-section-action:hover,
@@ -384,7 +384,7 @@
   font-size: 13px;
   font-weight: var(--font-weight-medium);
   text-align: left;
-  cursor: pointer;
+  cursor: default;
 }
 
 .workspace-project-toggle .workspace-icon {

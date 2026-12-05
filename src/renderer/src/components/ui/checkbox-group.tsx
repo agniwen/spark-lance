@@ -1,17 +1,10 @@
-import { CheckboxGroup as CheckboxGroupPrimitive } from '@base-ui/react/checkbox-group'
+import { CheckboxGroup as CheckboxGroupRoot } from '@ui-sdk/react/checkbox'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
-export function CheckboxGroup({
+export function CheckboxGroup<T extends string = string>({
   className,
   ...props
-}: CheckboxGroupPrimitive.Props): React.ReactElement {
-  return (
-    <CheckboxGroupPrimitive
-      className={cn('flex flex-col items-start gap-3', className)}
-      {...props}
-    />
-  )
+}: React.ComponentProps<typeof CheckboxGroupRoot<T>>): React.ReactElement {
+  return <CheckboxGroupRoot className={cn('flex flex-col items-start gap-3', className)} {...props} />
 }
-
-export { CheckboxGroupPrimitive }

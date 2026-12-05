@@ -1,14 +1,12 @@
-import { Input as InputPrimitive } from '@base-ui/react/input'
+import { Input as InputPrimitive } from '@ui-sdk/react/input'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
-export type InputProps = Omit<
-  InputPrimitive.Props & React.RefAttributes<HTMLInputElement>,
-  'size'
-> & {
+export type InputProps = Omit<React.ComponentProps<typeof InputPrimitive>, 'size' | 'children'> & {
   size?: 'sm' | 'default' | 'lg' | number
   unstyled?: boolean
   nativeInput?: boolean
+  children?: React.ReactNode
 }
 
 export function Input({
@@ -29,6 +27,9 @@ export function Input({
       'text-muted-foreground file:me-3 file:bg-transparent file:font-medium file:text-foreground file:text-sm'
   )
 
+  const { controller: _controller, debug: _debug, render: _render, onValueChange: _onValueChange, ...nativeProps } =
+    props
+
   return (
     <span
       className={
@@ -47,12 +48,11 @@ export function Input({
           data-slot="input"
           size={typeof size === 'number' ? size : undefined}
           style={typeof style === 'function' ? undefined : style}
-          {...props}
+          {...nativeProps}
         />
       ) : (
         <InputPrimitive
           className={inputClassName}
-          data-slot="input"
           size={typeof size === 'number' ? size : undefined}
           style={style}
           {...props}
@@ -61,5 +61,3 @@ export function Input({
     </span>
   )
 }
-
-export { InputPrimitive }

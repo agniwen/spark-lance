@@ -1,4 +1,4 @@
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
+import { Popover as PopoverRoot } from '@ui-sdk/react/popover'
 import type {
   ComponentProps,
   Context,
@@ -243,7 +243,7 @@ function ComposerSuggestions({
       }
     },
     createElement(
-      PopoverPrimitive.Root,
+      PopoverRoot,
       {
         open,
         onOpenChange: (nextOpen: boolean) => {

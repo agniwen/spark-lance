@@ -1,3 +1,4 @@
+@import '@ui-sdk/core/layer.css';
 @import 'tailwindcss' source('..');
 @import 'misans/lib/Normal/MiSansVF.min.css';
 @import '@wterm/dom/css';

@@ -1,4 +1,10 @@
-import { Progress as ProgressPrimitive } from '@base-ui/react/progress'
+import {
+  Progress as ProgressRoot,
+  ProgressIndicator as ProgressIndicatorPrimitive,
+  ProgressLabel as ProgressLabelPrimitive,
+  ProgressTrack as ProgressTrackPrimitive,
+  ProgressValue as ProgressValuePrimitive
+} from '@ui-sdk/react/progress'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
@@ -6,13 +12,9 @@ export function Progress({
   className,
   children,
   ...props
-}: ProgressPrimitive.Root.Props): React.ReactElement {
+}: React.ComponentProps<typeof ProgressRoot>): React.ReactElement | null {
   return (
-    <ProgressPrimitive.Root
-      className={cn('flex w-full flex-col gap-2', className)}
-      data-slot="progress"
-      {...props}
-    >
+    <ProgressRoot className={cn('flex w-full flex-col gap-2', className)} {...props}>
       {children ? (
         children
       ) : (
@@ -20,31 +22,24 @@ export function Progress({
           <ProgressIndicator />
         </ProgressTrack>
       )}
-    </ProgressPrimitive.Root>
+    </ProgressRoot>
   )
 }
 
 export function ProgressLabel({
   className,
   ...props
-}: ProgressPrimitive.Label.Props): React.ReactElement {
-  return (
-    <ProgressPrimitive.Label
-      className={cn('font-medium text-sm', className)}
-      data-slot="progress-label"
-      {...props}
-    />
-  )
+}: React.ComponentProps<typeof ProgressLabelPrimitive>): React.ReactElement | null {
+  return <ProgressLabelPrimitive className={cn('font-medium text-sm', className)} {...props} />
 }
 
 export function ProgressTrack({
   className,
   ...props
-}: ProgressPrimitive.Track.Props): React.ReactElement {
+}: React.ComponentProps<typeof ProgressTrackPrimitive>): React.ReactElement | null {
   return (
-    <ProgressPrimitive.Track
+    <ProgressTrackPrimitive
       className={cn('block h-1.5 w-full overflow-hidden rounded-full bg-input', className)}
-      data-slot="progress-track"
       {...props}
     />
   )
@@ -53,11 +48,10 @@ export function ProgressTrack({
 export function ProgressIndicator({
   className,
   ...props
-}: ProgressPrimitive.Indicator.Props): React.ReactElement {
+}: React.ComponentProps<typeof ProgressIndicatorPrimitive>): React.ReactElement | null {
   return (
-    <ProgressPrimitive.Indicator
+    <ProgressIndicatorPrimitive
       className={cn('bg-primary transition-all duration-500', className)}
-      data-slot="progress-indicator"
       {...props}
     />
   )
@@ -66,14 +60,6 @@ export function ProgressIndicator({
 export function ProgressValue({
   className,
   ...props
-}: ProgressPrimitive.Value.Props): React.ReactElement {
-  return (
-    <ProgressPrimitive.Value
-      className={cn('text-sm tabular-nums', className)}
-      data-slot="progress-value"
-      {...props}
-    />
-  )
+}: React.ComponentProps<typeof ProgressValuePrimitive>): React.ReactElement {
+  return <ProgressValuePrimitive className={cn('text-sm tabular-nums', className)} {...props} />
 }
-
-export { ProgressPrimitive }

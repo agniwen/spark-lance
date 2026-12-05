@@ -1,6 +1,5 @@
-import { Autocomplete as AutocompletePrimitive } from '@base-ui/react/autocomplete'
 import type { ComponentProps, FormEvent, KeyboardEvent, RefObject } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { COMPOSER_CLIPBOARD_TYPE, parseComposerClipboard } from '@renderer/lib/composer-clipboard'
 import {
   type ActiveQuery,
@@ -657,8 +656,33 @@ export function useComposerEditor({
   }
 }
 
-export const useComposerFilter: typeof AutocompletePrimitive.useFilter =
-  AutocompletePrimitive.useFilter
+export function useComposerFilter(options?: Intl.CollatorOptions): {
+  contains: (item: string, query: string) => boolean
+  startsWith: (item: string, query: string) => boolean
+} {
+  return useMemo(() => {
+    const collator = new Intl.Collator(undefined, {
+      sensitivity: 'base',
+      usage: 'search',
+      ...options
+    })
+    const contains = (item: string, query: string): boolean => {
+      if (!query) return true
+      const itemLen = item.length
+      const queryLen = query.length
+      if (queryLen > itemLen) return false
+      for (let i = 0; i <= itemLen - queryLen; i++) {
+        if (collator.compare(item.slice(i, i + queryLen), query) === 0) return true
+      }
+      return false
+    }
+    const startsWith = (item: string, query: string): boolean => {
+      if (!query) return true
+      return item.length >= query.length && collator.compare(item.slice(0, query.length), query) === 0
+    }
+    return { contains, startsWith }
+  }, [options])
+}
 export {
   type ComposerChangeDetails,
   type ComposerEditorController,

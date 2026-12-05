@@ -42,7 +42,7 @@ export function SettingsItem({
   if (clickable) {
     return (
       <Field className={cn('gap-0', className)}>
-        <FieldLabel className="flex w-full cursor-pointer items-center justify-between gap-6 px-4 py-3.5 font-normal transition-colors hover:bg-accent/50">
+        <FieldLabel className="flex w-full cursor-default items-center justify-between gap-6 px-4 py-3.5 font-normal transition-colors hover:bg-accent/50">
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span className="font-medium text-foreground text-sm">{label}</span>
             {description ? <FieldDescription>{description}</FieldDescription> : null}

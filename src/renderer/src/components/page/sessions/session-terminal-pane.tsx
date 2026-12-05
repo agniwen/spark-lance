@@ -262,7 +262,7 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
               />
               <MenuPopup align="end" side="bottom" sideOffset={4}>
                 {availableRoots.map((root) => (
-                  <MenuItem key={root} onClick={() => addTab(root)}>
+                  <MenuItem key={root} onSelect={() => addTab(root)}>
                     <TerminalWindowIcon size={14} />
                     <span>{directoryLabel(root)}</span>
                   </MenuItem>

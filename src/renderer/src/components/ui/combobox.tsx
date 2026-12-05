@@ -1,29 +1,53 @@
-import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
 import { CaretUpDownIcon } from '@phosphor-icons/react/dist/csr/CaretUpDown'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import {
+  Combobox as ComboboxRoot,
+  ComboboxChip as ComboboxChipPrimitive,
+  ComboboxChipRemove as ComboboxChipRemovePrimitive,
+  ComboboxChips as ComboboxChipsPrimitive,
+  ComboboxClear as ComboboxClearPrimitive,
+  ComboboxContent,
+  ComboboxEmpty as ComboboxEmptyPrimitive,
+  ComboboxGroup as ComboboxGroupPrimitive,
+  ComboboxGroupLabel as ComboboxGroupLabelPrimitive,
+  ComboboxInput as ComboboxInputPrimitive,
+  ComboboxItem as ComboboxItemPrimitive,
+  ComboboxItemIndicator,
+  ComboboxList as ComboboxListPrimitive,
+  ComboboxSeparator as ComboboxSeparatorPrimitive,
+  ComboboxStatus as ComboboxStatusPrimitive,
+  ComboboxTrigger as ComboboxTriggerPrimitive,
+  ComboboxValue
+} from '@ui-sdk/react/combobox'
 import React from 'react'
-import { cn } from '@renderer/lib/utils'
 import { Input } from '@renderer/components/ui/input'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
+import { useComposerFilter } from '@renderer/hooks/use-composer-editor'
+import { cn } from '@renderer/lib/utils'
 
 export const ComboboxContext: React.Context<{
-  chipsRef: React.RefObject<Element | null> | null
+  chipsElement: HTMLDivElement | null
+  setChipsElement: (node: HTMLDivElement | null) => void
   multiple: boolean
 }> = React.createContext<{
-  chipsRef: React.RefObject<Element | null> | null
+  chipsElement: HTMLDivElement | null
+  setChipsElement: (node: HTMLDivElement | null) => void
   multiple: boolean
 }>({
-  chipsRef: null,
+  chipsElement: null,
+  setChipsElement: () => {},
   multiple: false
 })
 
-export function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>(
-  props: ComboboxPrimitive.Root.Props<Value, Multiple, Item>
+export function Combobox<T = string, Multiple extends boolean | undefined = false>(
+  props: React.ComponentProps<typeof ComboboxRoot<T, Multiple>>
 ): React.ReactElement {
-  const chipsRef = React.useRef<Element | null>(null)
+  const [chipsElement, setChipsElement] = React.useState<HTMLDivElement | null>(null)
   return (
-    <ComboboxContext.Provider value={{ chipsRef, multiple: !!props.multiple }}>
-      <ComboboxPrimitive.Root {...props} />
+    <ComboboxContext.Provider
+      value={{ chipsElement, setChipsElement, multiple: Boolean(props.multiple) }}
+    >
+      {React.createElement(ComboboxRoot<T, Multiple>, props)}
     </ComboboxContext.Provider>
   )
 }
@@ -32,14 +56,13 @@ export function ComboboxChipsInput({
   className,
   size,
   ...props
-}: Omit<ComboboxPrimitive.Input.Props, 'size'> & {
+}: Omit<React.ComponentProps<typeof ComboboxInputPrimitive>, 'size'> & {
   size?: 'sm' | 'default' | 'lg' | number
-  ref?: React.Ref<HTMLInputElement>
-}): React.ReactElement {
+}): React.ReactElement | null {
   const sizeValue = size ?? 'default'
 
   return (
-    <ComboboxPrimitive.Input
+    <ComboboxInputPrimitive
       className={cn(
         'min-w-12 flex-1 text-foreground outline-none text-sm [[data-slot=combobox-chip]+&]:ps-0.5',
         sizeValue === 'sm' ? 'ps-1.5' : 'ps-2',
@@ -47,7 +70,6 @@ export function ComboboxChipsInput({
       )}
       data-size={typeof sizeValue === 'string' ? sizeValue : undefined}
       data-slot="combobox-chips-input"
-      size={typeof sizeValue === 'number' ? sizeValue : undefined}
       {...props}
     />
   )
@@ -62,19 +84,18 @@ export function ComboboxInput({
   triggerProps,
   clearProps,
   ...props
-}: Omit<ComboboxPrimitive.Input.Props, 'size'> & {
+}: Omit<React.ComponentProps<typeof ComboboxInputPrimitive>, 'size'> & {
   showTrigger?: boolean
   showClear?: boolean
   startAddon?: React.ReactNode
   size?: 'sm' | 'default' | 'lg' | number
-  ref?: React.Ref<HTMLInputElement>
-  triggerProps?: ComboboxPrimitive.Trigger.Props
-  clearProps?: ComboboxPrimitive.Clear.Props
+  triggerProps?: React.ComponentProps<typeof ComboboxTriggerPrimitive>
+  clearProps?: React.ComponentProps<typeof ComboboxClearPrimitive>
 }): React.ReactElement {
   const sizeValue = size ?? 'default'
 
   return (
-    <ComboboxPrimitive.InputGroup
+    <div
       className="relative not-has-[>*.w-full]:w-fit w-full text-foreground has-disabled:opacity-64"
       data-slot="combobox-input-group"
     >
@@ -87,7 +108,7 @@ export function ComboboxInput({
           {startAddon}
         </div>
       )}
-      <ComboboxPrimitive.Input
+      <ComboboxInputPrimitive
         className={cn(
           startAddon &&
             'data-[size=sm]:*:data-[slot=combobox-input]:ps-[calc(--spacing(7)-1px)] *:data-[slot=combobox-input]:ps-[calc(--spacing(8)-1px)]',
@@ -96,27 +117,24 @@ export function ComboboxInput({
             : 'has-[+[data-slot=combobox-trigger],+[data-slot=combobox-clear]]:*:data-[slot=combobox-input]:pe-7',
           className
         )}
-        data-slot="combobox-input"
         render={<Input className="has-disabled:opacity-100" nativeInput size={sizeValue} />}
         {...props}
       />
       {showTrigger && (
         <ComboboxTrigger
           className={cn(
-            "absolute top-1/2 inline-flex shrink-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border border-transparent opacity-80 outline-none transition-opacity pointer-coarse:after:absolute pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:opacity-100 has-[+[data-slot=combobox-clear]]:hidden size-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+            "absolute top-1/2 inline-flex shrink-0 -translate-y-1/2 cursor-default items-center justify-center rounded-md border border-transparent opacity-80 outline-none transition-opacity pointer-coarse:after:absolute pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:opacity-100 has-[+[data-slot=combobox-clear]]:hidden size-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
             sizeValue === 'sm' ? 'end-0' : 'end-0.5'
           )}
           {...triggerProps}
         >
-          <ComboboxPrimitive.Icon data-slot="combobox-icon">
-            <CaretUpDownIcon />
-          </ComboboxPrimitive.Icon>
+          <CaretUpDownIcon data-slot="combobox-icon" />
         </ComboboxTrigger>
       )}
       {showClear && (
         <ComboboxClear
           className={cn(
-            "absolute top-1/2 inline-flex shrink-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border border-transparent opacity-80 outline-none transition-opacity pointer-coarse:after:absolute pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:opacity-100 has-[+[data-slot=combobox-clear]]:hidden size-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+            "absolute top-1/2 inline-flex shrink-0 -translate-y-1/2 cursor-default items-center justify-center rounded-md border border-transparent opacity-80 outline-none transition-opacity pointer-coarse:after:absolute pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 hover:opacity-100 has-[+[data-slot=combobox-clear]]:hidden size-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
             sizeValue === 'sm' ? 'end-0' : 'end-0.5'
           )}
           {...clearProps}
@@ -124,7 +142,7 @@ export function ComboboxInput({
           <XIcon />
         </ComboboxClear>
       )}
-    </ComboboxPrimitive.InputGroup>
+    </div>
   )
 }
 
@@ -132,11 +150,11 @@ export function ComboboxTrigger({
   className,
   children,
   ...props
-}: ComboboxPrimitive.Trigger.Props): React.ReactElement {
+}: React.ComponentProps<typeof ComboboxTriggerPrimitive>): React.ReactElement | null {
   return (
-    <ComboboxPrimitive.Trigger className={className} data-slot="combobox-trigger" {...props}>
+    <ComboboxTriggerPrimitive className={className} {...props}>
       {children}
-    </ComboboxPrimitive.Trigger>
+    </ComboboxTriggerPrimitive>
   )
 }
 
@@ -148,64 +166,45 @@ export function ComboboxPopup({
   alignOffset,
   align = 'start',
   anchor: anchorProp,
-  portalProps,
   ...props
-}: ComboboxPrimitive.Popup.Props & {
-  align?: ComboboxPrimitive.Positioner.Props['align']
-  sideOffset?: ComboboxPrimitive.Positioner.Props['sideOffset']
-  alignOffset?: ComboboxPrimitive.Positioner.Props['alignOffset']
-  side?: ComboboxPrimitive.Positioner.Props['side']
-  anchor?: ComboboxPrimitive.Positioner.Props['anchor']
-  portalProps?: ComboboxPrimitive.Portal.Props
-}): React.ReactElement {
-  const { chipsRef } = React.useContext(ComboboxContext)
-  const anchor = anchorProp ?? chipsRef
+}: React.ComponentProps<typeof ComboboxContent>): React.ReactElement | null {
+  const { chipsElement } = React.useContext(ComboboxContext)
+  const anchor = anchorProp ?? chipsElement ?? undefined
 
   return (
-    <ComboboxPrimitive.Portal {...portalProps}>
-      <ComboboxPrimitive.Positioner
-        align={align}
-        alignOffset={alignOffset}
-        anchor={anchor}
-        className="z-50 select-none"
-        data-slot="combobox-positioner"
-        side={side}
-        sideOffset={sideOffset}
-      >
-        <span
-          className={cn(
-            'relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]',
-            className
-          )}
-        >
-          <ComboboxPrimitive.Popup
-            className="flex max-h-[min(var(--available-height),23rem)] flex-1 flex-col text-foreground"
-            data-slot="combobox-popup"
-            {...props}
-          >
-            {children}
-          </ComboboxPrimitive.Popup>
-        </span>
-      </ComboboxPrimitive.Positioner>
-    </ComboboxPrimitive.Portal>
+    <ComboboxContent
+      align={align}
+      alignOffset={alignOffset}
+      anchor={anchor}
+      className={cn(
+        'z-50 flex max-h-[min(var(--available-height),23rem)] min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) select-none flex-col rounded-lg border bg-popover not-dark:bg-clip-padding text-foreground shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]',
+        className
+      )}
+      side={side}
+      sideOffset={sideOffset}
+      {...props}
+    >
+      {children}
+    </ComboboxContent>
   )
 }
 
-export function ComboboxItem({
+export function ComboboxItem<T = string>({
   className,
   children,
   ...props
-}: ComboboxPrimitive.Item.Props): React.ReactElement {
+}: React.ComponentProps<typeof ComboboxItemPrimitive<T>> & {
+  children?: React.ReactNode
+}): React.ReactNode {
   return (
-    <ComboboxPrimitive.Item
+    <ComboboxItemPrimitive
       className={cn(
         "grid in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-sm py-1 ps-2 pe-4 outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 min-h-7 text-sm [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
-      data-slot="combobox-item"
       {...props}
     >
-      <ComboboxPrimitive.ItemIndicator className="col-start-1">
+      <ComboboxItemIndicator className="col-start-1">
         <svg
           aria-hidden="true"
           fill="none"
@@ -220,20 +219,19 @@ export function ComboboxItem({
         >
           <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
         </svg>
-      </ComboboxPrimitive.ItemIndicator>
+      </ComboboxItemIndicator>
       <div className="wrap-anywhere col-start-2 min-w-0">{children}</div>
-    </ComboboxPrimitive.Item>
+    </ComboboxItemPrimitive>
   )
 }
 
 export function ComboboxSeparator({
   className,
   ...props
-}: ComboboxPrimitive.Separator.Props): React.ReactElement {
+}: React.ComponentProps<typeof ComboboxSeparatorPrimitive>): React.ReactElement | null {
   return (
-    <ComboboxPrimitive.Separator
+    <ComboboxSeparatorPrimitive
       className={cn('mx-2 my-1 h-px bg-border last:hidden', className)}
-      data-slot="combobox-separator"
       {...props}
     />
   )
@@ -242,24 +240,17 @@ export function ComboboxSeparator({
 export function ComboboxGroup({
   className,
   ...props
-}: ComboboxPrimitive.Group.Props): React.ReactElement {
-  return (
-    <ComboboxPrimitive.Group
-      className={cn('[[role=group]+&]:mt-1.5', className)}
-      data-slot="combobox-group"
-      {...props}
-    />
-  )
+}: React.ComponentProps<typeof ComboboxGroupPrimitive>): React.ReactElement | null {
+  return <ComboboxGroupPrimitive className={cn('[[role=group]+&]:mt-1.5', className)} {...props} />
 }
 
 export function ComboboxGroupLabel({
   className,
   ...props
-}: ComboboxPrimitive.GroupLabel.Props): React.ReactElement {
+}: React.ComponentProps<typeof ComboboxGroupLabelPrimitive>): React.ReactElement | null {
   return (
-    <ComboboxPrimitive.GroupLabel
+    <ComboboxGroupLabelPrimitive
       className={cn('px-2 py-1.5 font-medium text-muted-foreground text-xs', className)}
-      data-slot="combobox-group-label"
       {...props}
     />
   )
@@ -268,37 +259,26 @@ export function ComboboxGroupLabel({
 export function ComboboxEmpty({
   className,
   ...props
-}: ComboboxPrimitive.Empty.Props): React.ReactElement {
+}: React.ComponentProps<typeof ComboboxEmptyPrimitive>): React.ReactElement | null {
   return (
-    <ComboboxPrimitive.Empty
+    <ComboboxEmptyPrimitive
       className={cn('not-empty:p-2 text-center text-muted-foreground text-sm', className)}
-      data-slot="combobox-empty"
       {...props}
     />
   )
 }
 
-export function ComboboxRow({
-  className,
-  ...props
-}: ComboboxPrimitive.Row.Props): React.ReactElement {
-  return <ComboboxPrimitive.Row className={className} data-slot="combobox-row" {...props} />
-}
-
-export const ComboboxValue: typeof ComboboxPrimitive.Value = ComboboxPrimitive.Value
-
 export function ComboboxList({
   className,
   ...props
-}: ComboboxPrimitive.List.Props): React.ReactElement {
+}: React.ComponentProps<typeof ComboboxListPrimitive>): React.ReactElement {
   return (
     <ScrollArea overscrollContain scrollbarGutter scrollFade>
-      <ComboboxPrimitive.List
+      <ComboboxListPrimitive
         className={cn(
-          'not-empty:scroll-py-1 not-empty:px-1 not-empty:py-1 in-data-has-overflow-y:pe-3',
+          'not-empty:scroll-py-1 not-empty:px-1 not-empty:py-1 in-data-overflow-y:pe-3',
           className
         )}
-        data-slot="combobox-list"
         {...props}
       />
     </ScrollArea>
@@ -308,50 +288,43 @@ export function ComboboxList({
 export function ComboboxClear({
   className,
   ...props
-}: ComboboxPrimitive.Clear.Props): React.ReactElement {
-  return <ComboboxPrimitive.Clear className={className} data-slot="combobox-clear" {...props} />
+}: React.ComponentProps<typeof ComboboxClearPrimitive>): React.ReactElement | null {
+  return <ComboboxClearPrimitive className={className} {...props} />
 }
 
 export function ComboboxStatus({
   className,
   ...props
-}: ComboboxPrimitive.Status.Props): React.ReactElement {
+}: React.ComponentProps<typeof ComboboxStatusPrimitive>): React.ReactElement | null {
   return (
-    <ComboboxPrimitive.Status
+    <ComboboxStatusPrimitive
       className={cn(
         'px-3 py-2 font-medium text-muted-foreground text-xs empty:m-0 empty:p-0',
         className
       )}
-      data-slot="combobox-status"
       {...props}
     />
   )
 }
-
-export const ComboboxCollection: typeof ComboboxPrimitive.Collection = ComboboxPrimitive.Collection
 
 export function ComboboxChips({
   className,
   children,
   startAddon,
   ...props
-}: ComboboxPrimitive.Chips.Props & {
+}: React.ComponentProps<typeof ComboboxChipsPrimitive> & {
   startAddon?: React.ReactNode
-}): React.ReactElement {
-  const { chipsRef } = React.useContext(ComboboxContext)
+  children?: React.ReactNode
+}): React.ReactElement | null {
+  const { setChipsElement } = React.useContext(ComboboxContext)
 
   return (
-    <ComboboxPrimitive.Chips
+    <ComboboxChipsPrimitive
       className={cn(
         'relative inline-flex w-full flex-wrap gap-1 rounded-lg border border-input bg-background not-dark:bg-clip-padding p-[calc(--spacing(1)-1px)] shadow-xs/5 outline-none transition-shadow before:pointer-events-none before:absolute before:inset-px before:rounded-[calc(var(--radius-lg)-1px)] not-has-disabled:not-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] has-disabled:pointer-events-none has-aria-invalid:border-destructive/36 has-disabled:opacity-64 has-[:disabled,[aria-invalid]]:shadow-none focus-within:has-aria-invalid:border-destructive/64 min-h-8 text-sm has-data-[size=lg]:min-h-9 has-data-[size=sm]:min-h-7 *:min-h-6 has-data-[size=lg]:*:min-h-7 has-data-[size=sm]:*:min-h-5 dark:not-has-disabled:bg-input/32 dark:not-has-disabled:not-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)]',
         className
       )}
-      data-slot="combobox-chips"
-      ref={(node) => {
-        if (chipsRef) {
-          chipsRef.current = node
-        }
-      }}
+      ref={setChipsElement}
       {...props}
     >
       {startAddon && (
@@ -364,44 +337,41 @@ export function ComboboxChips({
         </div>
       )}
       {children}
-    </ComboboxPrimitive.Chips>
+    </ComboboxChipsPrimitive>
   )
 }
 
-export function ComboboxChip({
+export function ComboboxChip<T = string>({
   children,
   removeProps,
   ...props
-}: ComboboxPrimitive.Chip.Props & {
-  removeProps?: ComboboxPrimitive.ChipRemove.Props
+}: React.ComponentProps<typeof ComboboxChipPrimitive<T>> & {
+  removeProps?: React.ComponentProps<typeof ComboboxChipRemovePrimitive>
+  children?: React.ReactNode
 }): React.ReactElement {
   return (
-    <ComboboxPrimitive.Chip
+    <ComboboxChipPrimitive
       className="flex items-center rounded-[calc(var(--radius-md)-1px)] bg-accent ps-2 font-medium text-accent-foreground outline-none text-xs/(--text-xs--line-height) [&_svg:not([class*='size-'])]:size-3.5"
-      data-slot="combobox-chip"
       {...props}
     >
       {children}
       <ComboboxChipRemove {...removeProps} />
-    </ComboboxPrimitive.Chip>
+    </ComboboxChipPrimitive>
   )
 }
 
-export function ComboboxChipRemove(props: ComboboxPrimitive.ChipRemove.Props): React.ReactElement {
+export function ComboboxChipRemove(
+  props: React.ComponentProps<typeof ComboboxChipRemovePrimitive>
+): React.ReactElement | null {
   return (
-    <ComboboxPrimitive.ChipRemove
-      className="h-full shrink-0 cursor-pointer px-1.5 opacity-80 hover:opacity-100 [&_svg:not([class*='size-'])]:size-3.5"
-      data-slot="combobox-chip-remove"
+    <ComboboxChipRemovePrimitive
+      className="h-full shrink-0 cursor-default px-1.5 opacity-80 hover:opacity-100 [&_svg:not([class*='size-'])]:size-3.5"
       {...props}
     >
       <XIcon />
-    </ComboboxPrimitive.ChipRemove>
+    </ComboboxChipRemovePrimitive>
   )
 }
 
-export const createComboboxItems: typeof ComboboxPrimitive.createItems =
-  ComboboxPrimitive.createItems
-
-export const useComboboxFilter: typeof ComboboxPrimitive.useFilter = ComboboxPrimitive.useFilter
-
-export { ComboboxPrimitive }
+export { ComboboxValue }
+export const useComboboxFilter: typeof useComposerFilter = useComposerFilter

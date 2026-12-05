@@ -155,7 +155,7 @@
   padding-inline: 6px;
   border-radius: 6px;
   font-size: 12px;
-  cursor: pointer;
+  cursor: default;
 }
 
 .session-diff-list-row:hover {
@@ -303,7 +303,7 @@
   gap: 5px;
   overflow: hidden;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: default;
 }
 
 .session-terminal-tab-trigger > span {
@@ -333,7 +333,7 @@
   flex: none;
   place-items: center;
   border-radius: 4px;
-  cursor: pointer;
+  cursor: default;
 }
 
 .session-terminal-tab-close:hover {

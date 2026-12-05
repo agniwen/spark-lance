@@ -1,9 +1,8 @@
-import { Button as ButtonPrimitive } from '@base-ui/react/button'
-import { mergeProps } from '@base-ui/react/merge-props'
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
-import { useRender } from '@base-ui/react/use-render'
+import { Button as ButtonPrimitive } from '@ui-sdk/react/button'
+import { PopoverContent } from '@ui-sdk/react/popover'
 import type { ComponentProps, MouseEvent, ReactElement, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import {
   type ComposerEditorOptions,
   ComposerEditorProvider,
@@ -17,20 +16,15 @@ import {
   useComposerItem,
   useComposerSuggestionsContext
 } from '@renderer/lib/composer-editor'
+import { mergeElementProps, renderElement } from '@renderer/lib/render-element'
+import type { RenderElementProps, RenderProp } from '@renderer/lib/render-element'
 import { cn } from '@renderer/lib/utils'
-import { ScrollArea } from '@renderer/components/ui/scroll-area'
 
-type ComposerPopupProps = ComponentProps<typeof PopoverPrimitive.Popup> & {
-  anchor?: ComponentProps<typeof PopoverPrimitive.Positioner>['anchor']
-  side?: ComponentProps<typeof PopoverPrimitive.Positioner>['side']
-  align?: ComponentProps<typeof PopoverPrimitive.Positioner>['align']
-  sideOffset?: ComponentProps<typeof PopoverPrimitive.Positioner>['sideOffset']
-  alignOffset?: ComponentProps<typeof PopoverPrimitive.Positioner>['alignOffset']
-  positionerClassName?: string
-  portalProps?: ComponentProps<typeof PopoverPrimitive.Portal>
+type ComposerPopupProps = Omit<ComponentProps<typeof PopoverContent>, 'anchor'> & {
+  anchor?: ComponentProps<typeof PopoverContent>['anchor']
 }
 
-type ComposerFormProps = useRender.ComponentProps<'form'>
+type ComposerFormProps = RenderElementProps<'form'>
 type ComposerLayout = 'stacked' | 'adaptive'
 type ComposerTokenVariant = 'default' | 'chip'
 const composerTokenClassName =
@@ -50,7 +44,6 @@ function ComposerFrame({
   const defaultProps = {
     'data-slot': 'composer',
     'data-layout': layout,
-    'data-base-ui-swipe-ignore': '',
     onMouseDown: (event: MouseEvent<HTMLFormElement>): void => {
       focusComposerInput(event, true)
     },
@@ -78,12 +71,14 @@ function ComposerFrame({
       className
     )
   }
-  return useRender({
-    defaultTagName: 'form',
-    render,
-    ref: [anchorRef ?? null, ref ?? null],
-    props: mergeProps<'form'>(defaultProps, editor?.formProps ?? {}, props)
-  })
+  return renderElement(
+    'form',
+    {
+      ...mergeElementProps(mergeElementProps(defaultProps, editor?.formProps ?? {}), props),
+      render
+    },
+    [anchorRef ?? null, ref ?? null]
+  )
 }
 
 export type ComposerProps = Omit<ComposerFormProps, 'defaultValue' | 'onSubmit' | 'name'> &
@@ -137,7 +132,7 @@ export function ComposerInput({
   render,
   ref,
   ...props
-}: useRender.ComponentProps<'div'> & {
+}: RenderElementProps<'div'> & {
   placeholder?: string
   renderToken?: (token: ComposerTokenPart) => ReactNode
 }): ReactElement {
@@ -174,12 +169,17 @@ export function ComposerInput({
         readOnly: editor?.readOnly
       }
     : (suggestions?.inputProps ?? {})
-  const input = useRender({
-    defaultTagName: 'div',
-    render,
-    ref: [editorRef ?? null, layoutInputRef, ref ?? null],
-    props: mergeProps<'div'>(defaultProps, editorProps, inputBehaviorProps, props)
-  })
+  const input = renderElement(
+    'div',
+    {
+      ...mergeElementProps(
+        mergeElementProps(mergeElementProps(defaultProps, editorProps), inputBehaviorProps),
+        props
+      ),
+      render
+    },
+    [editorRef ?? null, layoutInputRef, ref ?? null]
+  )
   return (
     <>
       <ScrollArea
@@ -259,37 +259,27 @@ export function ComposerPopup({
   align = 'start',
   sideOffset = 4,
   alignOffset,
-  positionerClassName,
-  portalProps,
   ...props
-}: ComposerPopupProps): ReactElement {
+}: ComposerPopupProps): ReactElement | null {
   const anchorRef = useComposerAnchorContext()
   const editor = useComposerEditorContext()
   return (
-    <PopoverPrimitive.Portal {...portalProps}>
-      <PopoverPrimitive.Positioner
-        anchor={anchor ?? anchorRef ?? undefined}
-        collisionAvoidance={{ fallbackAxisSide: 'none' }}
-        side={side}
-        align={align}
-        sideOffset={sideOffset}
-        alignOffset={alignOffset}
-        className={cn('z-50 w-(--anchor-width)', positionerClassName)}
-        data-slot="composer-positioner"
-      >
-        <PopoverPrimitive.Popup
-          className={cn(
-            'relative flex max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) flex-col rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 outline-none transition-opacity before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:invisible data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]',
-            className
-          )}
-          data-slot="composer-popup"
-          role={editor ? 'presentation' : undefined}
-          initialFocus={editor ? false : undefined}
-          finalFocus={editor ? false : undefined}
-          {...props}
-        />
-      </PopoverPrimitive.Positioner>
-    </PopoverPrimitive.Portal>
+    <PopoverContent
+      align={align}
+      alignOffset={alignOffset}
+      anchor={anchor ?? anchorRef?.current ?? undefined}
+      className={cn(
+        'z-50 flex max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) flex-col rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 outline-none transition-opacity before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:invisible data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]',
+        className
+      )}
+      data-slot="composer-popup"
+      finalFocus={editor ? 'none' : undefined}
+      initialFocus={editor ? 'none' : undefined}
+      role={editor ? 'presentation' : undefined}
+      side={side}
+      sideOffset={sideOffset}
+      {...props}
+    />
   )
 }
 
@@ -299,7 +289,7 @@ export function ComposerList({
   render,
   ref,
   ...props
-}: Omit<useRender.ComponentProps<'div'>, 'children'> & {
+}: Omit<RenderElementProps<'div'>, 'children'> & {
   children?: ReactNode | ((item: ComposerItemValue, index: number) => ReactNode)
 }): ReactElement {
   const suggestions = useComposerSuggestionsContext()
@@ -312,14 +302,16 @@ export function ComposerList({
       typeof children === 'function'
         ? (suggestions?.items as readonly ComposerItemValue[] | undefined)?.map(children)
         : children,
-    className: cn('not-empty:scroll-py-1 not-empty:p-1 in-data-has-overflow-y:pe-3', className)
+    className: cn('not-empty:scroll-py-1 not-empty:p-1 in-data-overflow-y:pe-3', className)
   }
-  const list = useRender({
-    defaultTagName: 'div',
-    render,
-    ref: [suggestions?.registerList ?? null, ref ?? null],
-    props: mergeProps<'div'>(defaultProps, props)
-  })
+  const list = renderElement(
+    'div',
+    {
+      ...mergeElementProps(defaultProps, props),
+      render
+    },
+    [suggestions?.registerList ?? null, ref ?? null]
+  )
   return (
     <ScrollArea
       className="flex flex-col *:data-[slot=scroll-area-viewport]:max-h-64 *:data-[slot=scroll-area-viewport]:min-h-0"
@@ -339,15 +331,12 @@ export function ComposerItem({
   render,
   ref,
   ...props
-}: Omit<
-  useRender.ComponentProps<'button', { highlighted: boolean; disabled: boolean }>,
-  'value'
-> & {
+}: Omit<ComponentProps<'button'>, 'value'> & {
   value?: ComposerItemValue
+  render?: RenderProp<ComponentProps<'button'>>
 }): ReactElement {
   const disabled = Boolean(disabledProp || value?.disabled)
   const item = useComposerItem(value, disabled)
-  const { highlighted } = item
   const defaultProps = {
     ...item.props,
     type: 'button' as const,
@@ -358,13 +347,14 @@ export function ComposerItem({
       className
     )
   }
-  return useRender({
-    defaultTagName: 'button',
-    render,
-    ref: [item.ref, ref ?? null],
-    state: { highlighted, disabled },
-    props: mergeProps<'button'>(defaultProps, props)
-  })
+  return renderElement(
+    'button',
+    {
+      ...mergeElementProps(defaultProps, props),
+      render
+    },
+    [item.ref, ref ?? null]
+  )
 }
 
 export function ComposerStatus({
@@ -372,7 +362,7 @@ export function ComposerStatus({
   render,
   ref,
   ...props
-}: useRender.ComponentProps<'div'>): ReactElement {
+}: RenderElementProps<'div'>): ReactElement {
   const defaultProps = {
     role: 'status',
     'data-slot': 'composer-status',
@@ -381,12 +371,14 @@ export function ComposerStatus({
       className
     )
   }
-  return useRender({
-    defaultTagName: 'div',
-    render,
-    ref,
-    props: mergeProps<'div'>(defaultProps, props)
-  })
+  return renderElement(
+    'div',
+    {
+      ...mergeElementProps(defaultProps, props),
+      render
+    },
+    [ref ?? null]
+  )
 }
 
 export function ComposerActions({ className, ...props }: ComponentProps<'div'>): ReactElement {
@@ -429,8 +421,11 @@ export function ComposerSubmit({
   style,
   render,
   ref,
+  onPointerDown,
+  onMouseDown,
+  onClick,
   ...props
-}: Omit<ComponentProps<typeof ButtonPrimitive>, 'type'>): ReactElement {
+}: Omit<ComponentProps<typeof ButtonPrimitive>, 'type'>): ReactElement | null {
   const editor = useComposerEditorContext()
   const preserveInputFocus = (event: MouseEvent<HTMLButtonElement>): void => {
     const input = editor?.rootRef.current?.querySelector('[data-slot="composer-input"]')
@@ -438,25 +433,30 @@ export function ComposerSubmit({
       event.preventDefault()
     }
   }
-  const defaultProps = {
-    'data-slot': 'composer-submit',
-    type: 'button' as const,
-    disabled: disabled ?? !editor?.canSubmit,
-    onPointerDown: preserveInputFocus,
-    onMouseDown: preserveInputFocus,
-    onClick: (event: MouseEvent<HTMLButtonElement>): void => {
-      if (event.defaultPrevented || disabled) return
-      event.preventDefault()
-      editor?.submit()
-    }
-  }
   return (
     <ButtonPrimitive
-      {...mergeProps<'button'>(defaultProps, props)}
+      {...props}
       className={className}
-      style={style}
-      render={render}
+      data-slot="composer-submit"
+      disabled={disabled ?? !editor?.canSubmit}
+      onClick={(event, details) => {
+        onClick?.(event, details)
+        if (event.defaultPrevented || disabled) return
+        event.preventDefault()
+        editor?.submit()
+      }}
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        preserveInputFocus(event)
+      }}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        preserveInputFocus(event)
+      }}
       ref={ref}
+      render={render}
+      style={style}
+      type="button"
     />
   )
 }

@@ -1,21 +1,18 @@
-import { Field as FieldPrimitive } from '@base-ui/react/field'
-import { mergeProps } from '@base-ui/react/merge-props'
+import { Textarea as TextareaPrimitive } from '@ui-sdk/react/textarea'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
-export type TextareaProps = React.ComponentPropsWithoutRef<'textarea'> &
-  React.RefAttributes<HTMLTextAreaElement> & {
-    size?: 'sm' | 'default' | 'lg' | number
-    unstyled?: boolean
-  }
+export type TextareaProps = React.ComponentProps<typeof TextareaPrimitive> & {
+  size?: 'sm' | 'default' | 'lg' | number
+  unstyled?: boolean
+}
 
 export function Textarea({
   className,
   size = 'default',
   unstyled = false,
-  ref,
   ...props
-}: TextareaProps): React.ReactElement {
+}: TextareaProps): React.ReactElement | null {
   return (
     <span
       className={
@@ -28,28 +25,15 @@ export function Textarea({
       data-size={size}
       data-slot="textarea-control"
     >
-      <FieldPrimitive.Control
-        ref={ref}
-        value={props.value}
-        defaultValue={props.defaultValue}
-        disabled={props.disabled}
-        id={props.id}
-        name={props.name}
-        render={(defaultProps: React.ComponentProps<'textarea'>) => (
-          <textarea
-            className={cn(
-              'field-sizing-content min-h-17.5 w-full rounded-[inherit] px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1.5)-1px)] text-foreground outline-none placeholder:text-muted-foreground/72',
-              size === 'sm' &&
-                'min-h-16.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)]',
-              size === 'lg' && 'min-h-18.5 py-[calc(--spacing(2)-1px)]'
-            )}
-            data-slot="textarea"
-            {...mergeProps(defaultProps, props)}
-          />
+      <TextareaPrimitive
+        className={cn(
+          'field-sizing-content min-h-17.5 w-full rounded-[inherit] px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1.5)-1px)] text-foreground outline-none placeholder:text-muted-foreground/72',
+          size === 'sm' &&
+            'min-h-16.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)]',
+          size === 'lg' && 'min-h-18.5 py-[calc(--spacing(2)-1px)]'
         )}
+        {...props}
       />
     </span>
   )
 }
-
-export { FieldPrimitive }

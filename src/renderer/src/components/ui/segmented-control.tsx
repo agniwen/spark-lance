@@ -1,6 +1,6 @@
-import { mergeProps } from '@base-ui/react/merge-props'
-import { useRender } from '@base-ui/react/use-render'
 import React from 'react'
+import { renderElement } from '@renderer/lib/render-element'
+import type { RenderElementProps } from '@renderer/lib/render-element'
 import { cn } from '@renderer/lib/utils'
 
 export type SegmentedControlSize = 'default' | 'lg' | 'sm'
@@ -26,10 +26,11 @@ export function SegmentedControl({
   render,
   size = 'default',
   ...props
-}: useRender.ComponentProps<'div'> & {
+}: RenderElementProps<'div'> & {
   size?: SegmentedControlSize
 }): React.ReactElement {
-  const defaultProps = {
+  const element = renderElement('div', {
+    ...props,
     children: (
       <>
         {children}
@@ -41,12 +42,7 @@ export function SegmentedControl({
       className
     ),
     'data-size': size,
-    'data-slot': 'segmented-control'
-  }
-
-  const element = useRender({
-    defaultTagName: 'div',
-    props: mergeProps<'div'>(defaultProps, props),
+    'data-slot': 'segmented-control',
     render
   })
 
@@ -58,15 +54,16 @@ export function SegmentedControlItem({
   render,
   size,
   ...props
-}: useRender.ComponentProps<'button'> & {
+}: RenderElementProps<'button'> & {
   size?: SegmentedControlSize
 }): React.ReactElement {
   const contextSize = React.useContext(SegmentedControlContext)
   const resolvedSize = size ?? contextSize
 
-  const defaultProps = {
+  return renderElement('button', {
+    ...props,
     className: cn(
-      'relative inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-md border border-transparent font-medium text-muted-foreground/72 outline-2 outline-transparent transition-[color,outline-color] hover:bg-transparent hover:text-muted-foreground focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64 data-disabled:pointer-events-none data-disabled:opacity-64 text-sm',
+      'relative inline-flex shrink-0 cursor-default select-none items-center justify-center whitespace-nowrap rounded-md border border-transparent font-medium text-muted-foreground/72 outline-2 outline-transparent transition-[color,outline-color] hover:bg-transparent hover:text-muted-foreground focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64 data-disabled:pointer-events-none data-disabled:opacity-64 text-sm',
       'data-checked:bg-background data-checked:text-foreground data-checked:shadow-sm/5 dark:data-checked:bg-input',
       'aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-sm/5 dark:aria-[current=page]:bg-input',
       'data-pressed:bg-background data-pressed:text-foreground data-pressed:shadow-sm/5 dark:data-pressed:bg-input',
@@ -76,14 +73,9 @@ export function SegmentedControlItem({
       className
     ),
     'data-size': resolvedSize,
-    'data-slot': 'segmented-control-item'
-  }
-  const buttonProps = render ? defaultProps : { ...defaultProps, type: 'button' as const }
-
-  return useRender({
-    defaultTagName: 'button',
-    props: mergeProps<'button'>(buttonProps, props),
-    render
+    'data-slot': 'segmented-control-item',
+    render,
+    type: render ? undefined : 'button'
   })
 }
 
