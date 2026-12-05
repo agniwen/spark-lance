@@ -6,12 +6,13 @@ import { ListBulletsIcon } from '@phosphor-icons/react/dist/csr/ListBullets'
 import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
 import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
 import { resolveTheme } from '@pierre/diffs'
-import { PatchDiff } from '@pierre/diffs/react'
+import { PatchDiff, WorkerPoolContext } from '@pierre/diffs/react'
 import { themeToTreeStyles } from '@pierre/trees'
 import type { GitStatusEntry, TreeThemeStyles } from '@pierre/trees'
 import { FileTree, useFileTree } from '@pierre/trees/react'
 import { Button } from '@renderer/components/ui/button'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
+import { DIFF_HIGHLIGHT_OPTIONS, getDiffWorkerPool } from '@renderer/lib/diff-worker-pool'
 import { orpc } from '@renderer/lib/orpc'
 import { themeAtom } from '@renderer/state/workspace/settings-atoms'
 import { useQuery } from '@tanstack/react-query'
@@ -239,6 +240,12 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
     }
   })
 
+  const hasDiffEntries = entries.length > 0
+  const workerPool = useMemo(
+    () => (hasDiffEntries ? getDiffWorkerPool() : undefined),
+    [hasDiffEntries]
+  )
+
   const { model } = useFileTree({
     density: 'compact',
     flattenEmptyDirectories: true,
@@ -422,16 +429,17 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
           <ScrollArea className="session-diff-patch" scrollFade>
             {activeEntry ? (
               activeEntry.file.patch ? (
-                <PatchDiff
-                  disableWorkerPool
-                  options={{
-                    diffStyle,
-                    theme: { dark: 'vitesse-dark', light: 'vitesse-light' },
-                    themeType,
-                    unsafeCSS: SHADOW_SCROLLBAR_CSS
-                  }}
-                  patch={activeEntry.file.patch}
-                />
+                <WorkerPoolContext.Provider value={workerPool}>
+                  <PatchDiff
+                    options={{
+                      ...DIFF_HIGHLIGHT_OPTIONS,
+                      diffStyle,
+                      themeType,
+                      unsafeCSS: SHADOW_SCROLLBAR_CSS
+                    }}
+                    patch={activeEntry.file.patch}
+                  />
+                </WorkerPoolContext.Provider>
               ) : (
                 <div className="session-tool-empty">
                   <p className="text-muted-foreground text-sm">No textual patch for this file.</p>
