@@ -1,5 +1,6 @@
 import { atom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
+import { createBooleanAtom } from './persisted-atoms'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 
@@ -9,13 +10,6 @@ export const SUBMIT_WITH_MOD_ENTER_STORAGE_KEY = 'spark-lance:submit-with-mod-en
 const storedTheme = atomWithStorage<unknown>(THEME_STORAGE_KEY, 'system', undefined, {
   getOnInit: true
 })
-
-const storedSubmitWithModEnter = atomWithStorage<unknown>(
-  SUBMIT_WITH_MOD_ENTER_STORAGE_KEY,
-  false,
-  undefined,
-  { getOnInit: true }
-)
 
 export function isThemePreference(value: unknown): value is ThemePreference {
   return value === 'system' || value === 'light' || value === 'dark'
@@ -31,9 +25,4 @@ export const themeAtom = atom(
   }
 )
 
-export const submitWithModEnterAtom = atom(
-  (get): boolean => get(storedSubmitWithModEnter) === true,
-  (_get, set, value: boolean): void => {
-    set(storedSubmitWithModEnter, value)
-  }
-)
+export const submitWithModEnterAtom = createBooleanAtom(SUBMIT_WITH_MOD_ENTER_STORAGE_KEY, false)

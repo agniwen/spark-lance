@@ -1,0 +1,25 @@
+.settings-shell {
+  display: grid;
+  min-block-size: 0;
+  grid-template-rows: minmax(0, 1fr);
+  padding: var(--grid-gap);
+}
+
+.settings-surface {
+  display: grid;
+  min-block-size: 0;
+  grid-template-rows: var(--grid-panel-header-height) minmax(0, 1fr);
+  background: var(--workspace-surface);
+  border: 1px solid var(--workspace-edge);
+  border-radius: var(--grid-panel-radius);
+  overflow: hidden;
+}
+
+.settings-drag-region {
+  app-region: drag;
+  user-select: none;
+}
+
+.workspace-shell[data-sidebar-open='false'] .settings-drag-region {
+  margin-inline-start: calc(var(--collapsed-controls-start) - var(--grid-gap) + 27px);
+}

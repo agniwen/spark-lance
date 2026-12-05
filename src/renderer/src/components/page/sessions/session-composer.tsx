@@ -6,19 +6,26 @@ import {
 import { orpc } from '@renderer/lib/orpc'
 import { useQuery } from '@tanstack/react-query'
 import { memo, useCallback, useId, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import { ChatComposer } from './chat-composer'
+import { useSessionContext } from './session-context'
 
 export interface SessionComposerProps {
+  readonly panelId: string
   readonly streamId?: string
   readonly inputLabel?: string
+  readonly footerSlot?: ReactNode
 }
 
 export const SessionComposer = memo(function SessionComposer({
+  panelId,
   streamId = 'main',
-  inputLabel = 'Task prompt'
+  inputLabel = 'Task prompt',
+  footerSlot
 }: SessionComposerProps): React.JSX.Element {
   const statusId = useId()
   const status = useQuery(orpc.session.status.queryOptions())
+  const { onBeforeFirstSend, registerComposerInsert } = useSessionContext()
   const subscribe = useCallback(
     (listener: () => void) => subscribeAgentStream(listener, streamId),
     [streamId]
@@ -26,11 +33,22 @@ export const SessionComposer = memo(function SessionComposer({
   const getIsStreaming = useCallback(() => getAgentStreamIsStreaming(streamId), [streamId])
   const isStreaming = useSyncExternalStore(subscribe, getIsStreaming)
 
+  const handleRegisterInsert = useCallback(
+    (insert: (text: string) => void) => registerComposerInsert(panelId, insert),
+    [panelId, registerComposerInsert]
+  )
+
   const handleSend = useCallback(
     (text: string) => {
-      void startAgentStream(text, streamId)
+      void (async () => {
+        const proceed = await onBeforeFirstSend(text)
+        if (!proceed) {
+          return
+        }
+        await startAgentStream(text, streamId)
+      })()
     },
-    [streamId]
+    [onBeforeFirstSend, streamId]
   )
 
   const agentConnected = status.data?.agent === 'connected'
@@ -49,7 +67,9 @@ export const SessionComposer = memo(function SessionComposer({
       </span>
       <ChatComposer
         describedBy={statusId}
+        footerSlot={footerSlot}
         inputLabel={inputLabel}
+        onRegisterInsert={handleRegisterInsert}
         onSend={handleSend}
         placeholder="Describe a task…"
         submitDisabled={!agentConnected || isStreaming}

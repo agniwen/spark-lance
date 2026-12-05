@@ -1,0 +1,340 @@
+.session-workspace {
+  --composer-available-height: max(28px, calc(100cqh - var(--grid-panel-header-height) - 104px));
+  display: grid;
+  inline-size: 100%;
+  max-inline-size: 56rem;
+  justify-self: center;
+  grid-template-rows: minmax(0, 1fr) max-content;
+  min-block-size: 0;
+  overflow: auto;
+  padding: 0 var(--workspace-gutter) 16px;
+}
+
+.session-scroll {
+  min-block-size: 0;
+}
+
+.session-scroll [data-slot='scroll-area-content'] {
+  display: flex;
+  min-block-size: 100%;
+  flex-direction: column;
+}
+
+.session-body {
+  display: grid;
+  flex: 1;
+  place-items: center;
+}
+
+.session-body :is(h1, h2) {
+  font-size: 18px;
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+@container (max-width: 720px) {
+  .session-workspace {
+    --workspace-gutter: 24px;
+  }
+}
+
+@container (max-width: 480px) {
+  .session-workspace {
+    --workspace-gutter: 16px;
+  }
+}
+
+@container (max-height: 180px) {
+  .session-workspace {
+    padding-block-end: 8px;
+  }
+}
+
+@container (max-width: 240px) {
+  .session-workspace {
+    --workspace-gutter: 8px;
+  }
+}
+
+.session-draft-env-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 0;
+}
+
+.session-diff-shell,
+.session-terminal-shell {
+  display: grid;
+  min-block-size: 0;
+  min-inline-size: 0;
+  grid-template-rows: 36px minmax(0, 1fr);
+}
+
+.session-tool-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow: hidden;
+  padding-inline: 3px 8px;
+  border-bottom: 1px solid var(--workspace-edge);
+}
+
+.session-tool-empty {
+  display: grid;
+  min-block-size: 0;
+  place-items: center;
+  padding: 24px;
+}
+
+.session-branch-pill {
+  display: inline-flex;
+  max-inline-size: 200px;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-size: 12px;
+}
+
+.session-diff-body {
+  display: grid;
+  min-block-size: 0;
+  min-inline-size: 0;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+}
+
+.session-diff-sidebar {
+  display: flex;
+  min-block-size: 0;
+  min-inline-size: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-inline-end: 1px solid var(--workspace-edge);
+}
+
+.session-diff-sidebar-header {
+  display: flex;
+  block-size: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 9px 6px;
+  border-bottom: 1px solid var(--workspace-edge);
+}
+
+.session-diff-stats,
+.session-diff-row-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-diff-stat-add {
+  color: var(--success-foreground);
+}
+
+.session-diff-stat-del {
+  color: var(--destructive-foreground);
+}
+
+.session-diff-list-row {
+  display: flex;
+  block-size: 26px;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.session-diff-list-row:hover {
+  background: var(--accent);
+}
+
+.session-diff-list-row[data-selected='true'] {
+  background: var(--secondary);
+}
+
+.session-diff-status-badge {
+  display: inline-grid;
+  inline-size: 14px;
+  block-size: 14px;
+  flex: none;
+  place-items: center;
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.session-diff-status-badge[data-status='modified'] {
+  color: var(--warning-foreground);
+}
+
+.session-diff-status-badge[data-status='added'],
+.session-diff-status-badge[data-status='untracked'] {
+  color: var(--success-foreground);
+}
+
+.session-diff-status-badge[data-status='deleted'] {
+  color: var(--destructive-foreground);
+}
+
+.session-diff-status-badge[data-status='renamed'] {
+  color: var(--info-foreground);
+}
+
+.session-diff-patch {
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+@property --tab-fade-left {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tab-fade-right {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes terminal-tabs-fade {
+  0% {
+    --tab-fade-left: 0px;
+    --tab-fade-right: 20px;
+  }
+  5%,
+  95% {
+    --tab-fade-left: 20px;
+    --tab-fade-right: 20px;
+  }
+  100% {
+    --tab-fade-left: 20px;
+    --tab-fade-right: 0px;
+  }
+}
+
+.session-terminal-shell .session-tool-toolbar {
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.session-terminal-tabs {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  block-size: 100%;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  /* Pure CSS scroll-driven edge fade: inactive when tabs fit, fades left/right dynamically on overflow. */
+  /* 纯 CSS 滚动驱动边缘渐隐：未溢出时保持 0px 无遮罩，溢出时按横向滚动位置动态渐隐左右边缘。 */
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--tab-fade-left),
+    #000 calc(100% - var(--tab-fade-right)),
+    transparent
+  );
+  animation: terminal-tabs-fade linear both;
+  animation-timeline: scroll(self inline);
+}
+
+.session-terminal-tabs::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.session-terminal-tab {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  block-size: 24px;
+  max-inline-size: 148px;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  padding-inline: 8px;
+  border-radius: 6px;
+  background: var(--workspace-surface);
+  color: var(--workspace-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.session-terminal-tab[data-active='true'] {
+  /* Use an opaque mix instead of semi-transparent --secondary so dragged tabs fully cover underlying tabs. */
+  /* 使用不透明混合色替代半透明的 --secondary，避免拖拽经过其他 Tab 时透出底层文字。 */
+  background: color-mix(in srgb, var(--workspace-surface) 95%, var(--foreground));
+  color: var(--foreground);
+}
+
+.session-terminal-tab[data-dragging='true'] {
+  z-index: 2;
+  background: color-mix(in srgb, var(--workspace-surface) 95%, var(--foreground));
+  box-shadow: var(--shadow-sm);
+  cursor: grabbing;
+}
+
+.session-terminal-tab-trigger {
+  display: inline-flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.session-terminal-tab-trigger > span {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-terminal-tab-input {
+  inline-size: 88px;
+  min-inline-size: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 16px;
+  outline: none;
+}
+
+.session-terminal-tab-close {
+  display: inline-grid;
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+  place-items: center;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.session-terminal-tab-close:hover {
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}

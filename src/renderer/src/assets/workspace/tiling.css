@@ -1,0 +1,256 @@
+.grid-stage {
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--grid-gap);
+  background: var(--workspace-sidebar);
+  overflow: hidden;
+}
+
+.grid-stage-actions {
+  position: absolute;
+  z-index: 30;
+  inset-block-start: calc(var(--grid-gap) + 1px);
+  inset-inline-end: calc(
+    var(--window-controls-right) + var(--grid-gap) + 1px + var(--grid-panel-header-inset)
+  );
+  display: flex;
+  block-size: var(--grid-panel-header-height);
+  align-items: center;
+  gap: 4px;
+  app-region: no-drag;
+}
+
+.tiling-surface {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.tiling-panel {
+  position: absolute;
+  background: var(--workspace-surface);
+  border: 1px solid var(--workspace-edge);
+  border-radius: var(--grid-panel-radius);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.tiling-sash {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+  app-region: no-drag;
+}
+
+.tiling-sash[data-axis='x'] {
+  cursor: col-resize;
+}
+
+.tiling-sash[data-axis='y'] {
+  cursor: row-resize;
+}
+
+.tiling-sash:not([aria-disabled='true'])::before {
+  position: absolute;
+  content: '';
+  inset: 0;
+}
+
+.tiling-sash[data-axis='x']::before {
+  inset-inline: -2px;
+}
+
+.tiling-sash[data-axis='y']::before {
+  inset-block: -2px;
+}
+
+.tiling-sash[aria-disabled='true'] {
+  pointer-events: none;
+}
+
+.tiling-sash:focus-visible {
+  outline: none;
+  background: var(--workspace-drop-border);
+}
+
+.grid-panel {
+  display: grid;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  grid-template-rows: var(--grid-panel-header-height) minmax(0, 1fr);
+  container-type: size;
+  contain: layout style;
+}
+
+.grid-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  padding-inline: var(--grid-panel-header-inset);
+  user-select: none;
+}
+
+.grid-panel-header-drag {
+  flex: 1;
+  min-inline-size: 0;
+  align-self: stretch;
+  app-region: drag;
+}
+
+/* Electron consumes clicks on draggable regions before the menu can dismiss. */
+/* Electron 会在菜单关闭前拦截可拖拽区域的点击，因此在弹出层打开时临时关闭拖拽。 */
+.workspace-shell:has(.grid-stage-actions [data-popup-open]:not([inert] *))
+  :is(.workspace-sidebar-header-drag, .grid-panel-header-drag) {
+  app-region: no-drag;
+}
+
+.workspace-shell[data-sidebar-open='false']
+  .grid-panel[data-grid-top-left='true']
+  .grid-panel-header {
+  padding-inline-start: calc(var(--collapsed-controls-start) - var(--grid-gap) + 27px);
+}
+
+.grid-panel[data-grid-top-right='true'] .grid-panel-header {
+  padding-inline-end: calc(var(--window-controls-right) + 36px);
+}
+
+.grid-panel-pill {
+  display: inline-flex;
+  block-size: var(--grid-panel-handle-height);
+  max-inline-size: 240px;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 6px 3px;
+  border-radius: 6px;
+  color: var(--workspace-muted);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+  app-region: no-drag;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+
+.grid-panel-pill:hover,
+.grid-panel-pill:focus-within {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.grid-panel-pill[data-dragging='true'] {
+  opacity: 0.45;
+}
+
+.grid-panel-title {
+  display: inline-flex;
+  block-size: 100%;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.grid-panel-title[role='button'] {
+  cursor: grab;
+  touch-action: none;
+  app-region: no-drag;
+}
+
+.grid-panel-title:focus-visible {
+  outline: none;
+}
+
+.grid-panel-title[role='button']:active {
+  cursor: grabbing;
+}
+
+.grid-panel-close {
+  display: inline-grid;
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--workspace-muted);
+  opacity: 0;
+  app-region: no-drag;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.grid-panel-header:hover .grid-panel-close,
+.grid-panel-pill:hover .grid-panel-close,
+.grid-panel-pill:focus-within .grid-panel-close {
+  opacity: 1;
+}
+
+.grid-panel-close:hover {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+}
+
+.grid-panel-body {
+  display: grid;
+  min-inline-size: 0;
+  min-block-size: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.grid-drop-overlay {
+  --drop-transition-duration: 70ms;
+  position: absolute;
+  z-index: 40;
+  border: 2.5px solid var(--workspace-drop-border);
+  /* Match the 3px preview inset in pane-drop-zone.ts. */
+  /* 与 pane-drop-zone.ts 中的 3px 预览内边距保持一致。 */
+  border-radius: calc(var(--grid-panel-radius) - 3px);
+  background: var(--workspace-drop-fill);
+  pointer-events: none;
+  transition:
+    left var(--drop-transition-duration) ease-out,
+    top var(--drop-transition-duration) ease-out,
+    width var(--drop-transition-duration) ease-out,
+    height var(--drop-transition-duration) ease-out,
+    opacity var(--drop-transition-duration) ease-out;
+}
+
+.grid-drop-overlay[data-visible='false'] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid-drop-overlay {
+    --drop-transition-duration: 0ms;
+  }
+}
+
+.pane-drag-ghost {
+  position: fixed;
+  z-index: 50;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: inline-flex;
+  block-size: 28px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--workspace-edge);
+  border-radius: 16px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  will-change: transform;
+}

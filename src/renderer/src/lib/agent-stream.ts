@@ -10,6 +10,7 @@ interface StreamChannel {
   readonly listeners: Set<() => void>
   snapshot: AgentStreamSnapshot
   runId: number
+  activeStream: AsyncIterator<{ readonly text: string }> | null
 }
 
 function readErrorMessage(error: unknown): string {
@@ -38,7 +39,8 @@ function getOrCreateChannel(streamId: string): StreamChannel {
     channel = {
       listeners: new Set(),
       snapshot: idleSnapshot,
-      runId: 0
+      runId: 0,
+      activeStream: null
     }
     channels.set(streamId, channel)
   }
@@ -72,6 +74,17 @@ async function closeStream(stream: AsyncIterator<{ readonly text: string }>): Pr
   await stream.return?.()
 }
 
+function closeActiveStream(channel: StreamChannel): void {
+  const stream = channel.activeStream
+  if (!stream) {
+    return
+  }
+  // Detach and close the pending iterator immediately so it does not stay suspended until the next chunk.
+  // 立即解绑并关闭挂起的迭代器，避免它在没有新 chunk 时一直保持悬停状态。
+  channel.activeStream = null
+  void closeStream(stream).catch(() => {})
+}
+
 export function subscribeAgentStream(
   listener: () => void,
   streamId: string = defaultStreamId
@@ -103,6 +116,7 @@ export function disposeAgentStream(streamId: string): void {
   if (!channel) {
     return
   }
+  closeActiveStream(channel)
   channel.runId += 1
   if (streamId !== defaultStreamId) {
     channels.delete(streamId)
@@ -116,6 +130,7 @@ export async function startAgentStream(
   streamId: string = defaultStreamId
 ): Promise<void> {
   const channel = getOrCreateChannel(streamId)
+  closeActiveStream(channel)
   const id = ++channel.runId
   publish(channel, { phase: 'streaming', text: '' })
 
@@ -125,19 +140,28 @@ export async function startAgentStream(
       channel.runId !== id ||
       (streamId !== defaultStreamId && channels.get(streamId) !== channel)
     ) {
+      // Close superseded streams right after resolution if a newer run or disposal already happened.
+      // 若在等待建流期间已有更新的请求或通道已被销毁，则立即关闭该过期流。
       await closeStream(stream)
       return
     }
 
-    let text = ''
-    for await (const event of stream) {
-      text += event.text
-      if (!publishIfCurrent(streamId, channel, id, { phase: 'streaming', text })) {
-        return
+    channel.activeStream = stream
+    try {
+      let text = ''
+      for await (const event of stream) {
+        text += event.text
+        if (!publishIfCurrent(streamId, channel, id, { phase: 'streaming', text })) {
+          return
+        }
+      }
+
+      publishIfCurrent(streamId, channel, id, { phase: 'done', text })
+    } finally {
+      if (channel.activeStream === stream) {
+        channel.activeStream = null
       }
     }
-
-    publishIfCurrent(streamId, channel, id, { phase: 'done', text })
   } catch (error) {
     publishIfCurrent(streamId, channel, id, {
       phase: 'error',

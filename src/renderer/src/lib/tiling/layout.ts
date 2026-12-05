@@ -1,32 +1,32 @@
-export type DockAxis = 'x' | 'y'
-export type DockSide = 'left' | 'right' | 'top' | 'bottom'
+export type TilingAxis = 'x' | 'y'
+export type TilingSide = 'left' | 'right' | 'top' | 'bottom'
 
-export interface DockPanel {
+export interface TilingPanel {
   readonly type: 'panel'
   readonly id: string
 }
 
-interface DockTrack {
-  readonly node: DockNode
+interface TilingTrack {
+  readonly node: TilingNode
   readonly weight: number
 }
 
-interface DockSplit {
+interface TilingSplit {
   readonly type: 'split'
-  readonly axis: DockAxis
-  readonly tracks: ReadonlyArray<DockTrack>
+  readonly axis: TilingAxis
+  readonly tracks: ReadonlyArray<TilingTrack>
 }
 
-export type DockNode = DockPanel | DockSplit
+export type TilingNode = TilingPanel | TilingSplit
 
-export interface DockRect {
+export interface TilingRect {
   readonly left: number
   readonly top: number
   readonly width: number
   readonly height: number
 }
 
-export interface DockViewport {
+export interface TilingViewport {
   readonly width: number
   readonly height: number
   readonly minWidth: number
@@ -34,17 +34,17 @@ export interface DockViewport {
   readonly gap: number
 }
 
-export interface DockSash {
+export interface TilingSash {
   readonly path: ReadonlyArray<number>
   readonly index: number
-  readonly axis: DockAxis
-  readonly rect: DockRect
+  readonly axis: TilingAxis
+  readonly rect: TilingRect
   readonly size: number
   readonly min: number
   readonly max: number
 }
 
-interface DockSize {
+interface TilingSize {
   readonly width: number
   readonly height: number
 }
@@ -54,23 +54,23 @@ interface MeasuredSplit {
   readonly gap: number
 }
 
-export interface DockLayout {
-  readonly root: DockNode
-  readonly viewport: DockViewport
-  readonly panels: ReadonlyMap<string, DockRect>
-  readonly sashes: ReadonlyArray<DockSash>
-  readonly splits: ReadonlyMap<DockSplit, MeasuredSplit>
+export interface TilingLayout {
+  readonly root: TilingNode
+  readonly viewport: TilingViewport
+  readonly panels: ReadonlyMap<string, TilingRect>
+  readonly sashes: ReadonlyArray<TilingSash>
+  readonly splits: ReadonlyMap<TilingSplit, MeasuredSplit>
 }
 
-export function dockPanel(id: string): DockPanel {
+export function createTilingPanel(id: string): TilingPanel {
   return { type: 'panel', id }
 }
 
-function axisSize(rect: DockRect, axis: DockAxis): number {
+function axisSize(rect: TilingRect, axis: TilingAxis): number {
   return axis === 'x' ? rect.width : rect.height
 }
 
-function axisRect(rect: DockRect, axis: DockAxis, offset: number, size: number): DockRect {
+function axisRect(rect: TilingRect, axis: TilingAxis, offset: number, size: number): TilingRect {
   return axis === 'x'
     ? { ...rect, left: rect.left + offset, width: size }
     : { ...rect, top: rect.top + offset, height: size }
@@ -86,11 +86,14 @@ function allocate(
   available: number
 ): Array<number> {
   const minTotal = sum(minimums)
+  // Scale down proportionally when the viewport is smaller than the combined minimums so panes never overflow.
+  // 当视口小于各轨道最小尺寸之和时按比例缩放，确保面板不会溢出容器。
   if (available <= minTotal && minTotal > 0) {
     return minimums.map((minimum) => (available * minimum) / minTotal)
   }
 
   // Freeze undersized tracks at their minimum, then share the rest by weight.
+  // 先将不足最小值的轨道锁定在最小尺寸，再按权重分配剩余空间。
   const sizes = weights.map(() => 0)
   let flexible = weights.map((_, index) => index)
   let remaining = available
@@ -115,13 +118,13 @@ function allocate(
   return sizes
 }
 
-export function measureDock(root: DockNode, viewport: DockViewport): DockLayout {
-  const panels = new Map<string, DockRect>()
-  const sashes: Array<DockSash> = []
-  const splits = new Map<DockSplit, MeasuredSplit>()
-  const minimums = new Map<DockNode, DockSize>()
+export function measureTilingLayout(root: TilingNode, viewport: TilingViewport): TilingLayout {
+  const panels = new Map<string, TilingRect>()
+  const sashes: Array<TilingSash> = []
+  const splits = new Map<TilingSplit, MeasuredSplit>()
+  const minimums = new Map<TilingNode, TilingSize>()
 
-  const getMinimum = (node: DockNode): DockSize => {
+  const getMinimum = (node: TilingNode): TilingSize => {
     const cached = minimums.get(node)
     if (cached) {
       return cached
@@ -141,7 +144,7 @@ export function measureDock(root: DockNode, viewport: DockViewport): DockLayout 
     return minimum
   }
 
-  const walk = (node: DockNode, rect: DockRect, path: ReadonlyArray<number>): void => {
+  const walk = (node: TilingNode, rect: TilingRect, path: ReadonlyArray<number>): void => {
     if (node.type === 'panel') {
       panels.set(node.id, rect)
       return
@@ -183,7 +186,7 @@ export function measureDock(root: DockNode, viewport: DockViewport): DockLayout 
   return { root, viewport, panels, sashes, splits }
 }
 
-function findPanel(node: DockNode, id: string): ReadonlyArray<number> | undefined {
+function findPanel(node: TilingNode, id: string): ReadonlyArray<number> | undefined {
   if (node.type === 'panel') {
     return node.id === id ? [] : undefined
   }
@@ -197,10 +200,10 @@ function findPanel(node: DockNode, id: string): ReadonlyArray<number> | undefine
 }
 
 function editNode(
-  node: DockNode,
+  node: TilingNode,
   path: ReadonlyArray<number>,
-  edit: (node: DockNode) => DockNode
-): DockNode {
+  edit: (node: TilingNode) => TilingNode
+): TilingNode {
   const [index, ...rest] = path
   if (index === undefined) {
     return edit(node)
@@ -218,26 +221,26 @@ function editNode(
       }
 }
 
-function axisFor(side: DockSide): DockAxis {
+function axisFor(side: TilingSide): TilingAxis {
   return side === 'left' || side === 'right' ? 'x' : 'y'
 }
 
-function insertAfter(side: DockSide): boolean {
+function insertAfter(side: TilingSide): boolean {
   return side === 'right' || side === 'bottom'
 }
 
-export function addDockPanel(
-  root: DockNode,
+export function addTilingPanel(
+  root: TilingNode,
   panelId: string,
   targetId: string,
-  side: DockSide,
-  viewport: DockViewport
-): DockNode {
+  side: TilingSide,
+  viewport: TilingViewport
+): TilingNode {
   const path = findPanel(root, targetId)
   if (!path || findPanel(root, panelId)) {
     return root
   }
-  const layout = measureDock(root, viewport)
+  const layout = measureTilingLayout(root, viewport)
   const rect = layout.panels.get(targetId)
   if (!rect) {
     return root
@@ -249,9 +252,9 @@ export function addDockPanel(
     return root
   }
   const index = path.at(-1)
-  const next = dockPanel(panelId)
+  const next = createTilingPanel(panelId)
   const weight = (extent - viewport.gap) / 2
-  const pair = (node: DockNode): ReadonlyArray<DockTrack> =>
+  const pair = (node: TilingNode): ReadonlyArray<TilingTrack> =>
     (insertAfter(side) ? [node, next] : [next, node]).map((child) => ({ node: child, weight }))
 
   return editNode(root, path.slice(0, -1), (parent) => {
@@ -267,7 +270,7 @@ export function addDockPanel(
           if (i === index && parent.axis === axis) {
             return pair(target)
           }
-          const node: DockNode =
+          const node: TilingNode =
             i === index ? { type: 'split', axis, tracks: pair(target) } : track.node
           return [{ node, weight: sizes[i] }]
         })
@@ -277,12 +280,12 @@ export function addDockPanel(
   })
 }
 
-export function removeDockPanel(
-  root: DockNode,
+export function removeTilingPanel(
+  root: TilingNode,
   panelId: string,
-  viewport: DockViewport,
+  viewport: TilingViewport,
   protectedId?: string
-): DockNode {
+): TilingNode {
   const path = findPanel(root, panelId)
   const index = path?.at(-1)
   if (!path || index === undefined) {
@@ -293,16 +296,19 @@ export function removeDockPanel(
   const protectedIndex = parentPath.every((part, i) => protectedPath?.[i] === part)
     ? protectedPath?.[parentPath.length]
     : undefined
-  const layout = measureDock(root, viewport)
+  const layout = measureTilingLayout(root, viewport)
 
   return editNode(root, parentPath, (parent) => {
     if (parent.type === 'panel') {
       return parent
     }
+    // Collapse a 2-track split directly into its remaining child to keep the tree minimal.
+    // 两轨道分割移除其中一项时直接折叠为剩余子节点，保持布局树精简。
     if (parent.tracks.length === 2) {
       return parent.tracks[index === 0 ? 1 : 0].node
     }
     // Prefer the preceding neighbor, but don't grow the drop target when another track can fill.
+    // 优先由前一个相邻轨道承接空余空间；若另一侧有可用轨道，则避免直接放大放置目标。
     const neighbors = [
       ...Array.from({ length: index }, (_, i) => index - i - 1),
       ...Array.from({ length: parent.tracks.length - index - 1 }, (_, i) => index + i + 1)
@@ -324,13 +330,13 @@ export function removeDockPanel(
   })
 }
 
-export function moveDockPanel(
-  root: DockNode,
+export function moveTilingPanel(
+  root: TilingNode,
   sourceId: string,
   targetId: string,
-  side: DockSide,
-  viewport: DockViewport
-): DockNode {
+  side: TilingSide,
+  viewport: TilingViewport
+): TilingNode {
   const from = findPanel(root, sourceId)
   const to = findPanel(root, targetId)
   if (!from || !to || sourceId === targetId) {
@@ -345,11 +351,13 @@ export function moveDockPanel(
     from.length === to.length &&
     parentPath.every((part, i) => part === to[i])
   ) {
-    const parent = parentPath.reduce<DockNode>(
+    const parent = parentPath.reduce<TilingNode>(
       (node, i) => (node.type === 'split' ? node.tracks[i].node : node),
       root
     )
     if (parent.type === 'split' && parent.axis === axisFor(side)) {
+      // Removing the source shifts indices after it left by 1; dropping after the target adds 1.
+      // 先移除源轨道会使后面的索引左移 1 位；若放在目标之后则再加 1 位。
       const destination = toIndex - Number(fromIndex < toIndex) + Number(insertAfter(side))
       if (destination === fromIndex) {
         return root
@@ -361,12 +369,16 @@ export function moveDockPanel(
     }
   }
 
-  const detached = removeDockPanel(root, sourceId, viewport, targetId)
-  const moved = addDockPanel(detached, sourceId, targetId, side, viewport)
+  const detached = removeTilingPanel(root, sourceId, viewport, targetId)
+  const moved = addTilingPanel(detached, sourceId, targetId, side, viewport)
   return moved === detached ? root : moved
 }
 
-export function resizeDock(layout: DockLayout, sash: DockSash, desiredSize: number): DockNode {
+export function resizeTilingLayout(
+  layout: TilingLayout,
+  sash: TilingSash,
+  desiredSize: number
+): TilingNode {
   const { root } = layout
   const current = layout.sashes.find(
     ({ path, index, axis }) =>

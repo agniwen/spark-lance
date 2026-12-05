@@ -1,21 +1,16 @@
 import { RPCHandler } from '@orpc/server/message-port'
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { traceRpc } from '../shared/rpc-log'
 import icon from '../../resources/icon.png?asset'
-import { router } from './router'
-
-const handler = new RPCHandler(router, {
-  clientInterceptors: [
-    (options) => traceRpc('server', options.path, options.input, () => options.next())
-  ]
-})
+import { createWorkspaceDb } from './db'
+import { createRouter } from './router'
 
 function windowOptions(): Electron.BrowserWindowConstructorOptions {
   const options: Electron.BrowserWindowConstructorOptions = {
-    width: 900,
-    height: 670,
+    width: 1120,
+    height: 760,
     minWidth: 500,
     minHeight: 520,
     show: false,
@@ -40,6 +35,15 @@ function windowOptions(): Electron.BrowserWindowConstructorOptions {
   return options
 }
 
+function isAllowedExternalUrl(rawUrl: string): boolean {
+  try {
+    const { protocol } = new URL(rawUrl)
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 function createWindow(): void {
   const mainWindow = new BrowserWindow(windowOptions())
 
@@ -48,12 +52,16 @@ function createWindow(): void {
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    void shell.openExternal(details.url)
+    // Allow only standard web protocols so untrusted links cannot launch custom OS handlers.
+    // 仅放行标准 Web 协议，防止不可信链接拉起任意系统自定义协议处理器。
+    if (isAllowedExternalUrl(details.url)) {
+      void shell.openExternal(details.url)
+    }
     return { action: 'deny' }
   })
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
+  // HMR for renderer base on electron-vite cli. / 基于 electron-vite CLI 的渲染进程热更新。
+  // Load the remote URL for development or the local html file for production. / 开发环境加载远程 URL，生产环境加载本地 HTML 文件。
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
@@ -62,15 +70,41 @@ function createWindow(): void {
 }
 
 // Electron's main bundle is CommonJS, which cannot use top-level await.
+// Electron 主进程产物为 CommonJS 格式，不支持顶层 await。
 async function start(): Promise<void> {
   await app.whenReady()
+
+  const db = createWorkspaceDb(join(app.getPath('userData'), 'spark-lance.sqlite'))
+  app.on('before-quit', () => {
+    db.close()
+  })
+
+  const router = createRouter({
+    db,
+    pickDirectories: async () => {
+      const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      const options: Electron.OpenDialogOptions = {
+        properties: ['openDirectory', 'multiSelections']
+      }
+      const result = parent
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options)
+      return result.canceled ? [] : result.filePaths
+    }
+  })
+
+  const handler = new RPCHandler(router, {
+    clientInterceptors: [
+      (options) => traceRpc('server', options.path, options.input, () => options.next())
+    ]
+  })
 
   if (is.dev && process.platform === 'darwin') {
     app.dock?.setIcon(icon)
   }
 
-  // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  // Set app user model id for windows / 设置 Windows 应用用户模型 ID
+  electronApp.setAppUserModelId('com.sparklance.app')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
@@ -116,7 +150,7 @@ async function start(): Promise<void> {
   })
 }
 
-// oxlint-disable-next-line unicorn/prefer-top-level-await -- the main bundle is CommonJS, which cannot use top-level await
+// oxlint-disable-next-line unicorn/prefer-top-level-await -- the main bundle is CommonJS, which cannot use top-level await / 主进程产物为 CommonJS，不支持顶层 await
 void start()
 
 // Quit when all windows are closed, except on macOS. There, it's common
@@ -127,6 +161,3 @@ app.on('window-all-closed', () => {
     app.quit()
   }
 })
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.

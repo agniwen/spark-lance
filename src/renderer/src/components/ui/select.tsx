@@ -3,6 +3,7 @@ import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { useRender } from '@base-ui/react/use-render'
 import { cva } from 'class-variance-authority'
 import type { VariantProps } from 'class-variance-authority'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretUpDownIcon } from '@phosphor-icons/react/dist/csr/CaretUpDown'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
@@ -14,13 +15,19 @@ export const selectTriggerVariants = cva(
   "relative inline-flex w-full min-w-36 select-none items-center justify-between gap-2 rounded-lg border border-input bg-background not-dark:bg-clip-padding px-[calc(--spacing(3)-1px)] text-left text-foreground shadow-xs/5 outline-none transition-shadow before:pointer-events-none before:absolute before:inset-px before:rounded-[calc(var(--radius-lg)-1px)] not-data-disabled:not-aria-invalid:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 data-disabled:pointer-events-none data-disabled:opacity-64 min-h-8 text-sm dark:bg-input/32 dark:not-data-disabled:not-aria-invalid:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 [[data-disabled],[aria-invalid],[data-pressed]]:shadow-none",
   {
     defaultVariants: {
-      size: 'default'
+      size: 'default',
+      variant: 'default'
     },
     variants: {
       size: {
         default: '',
         lg: 'min-h-9',
         sm: 'gap-1.5 px-[calc(--spacing(2.5)-1px)] min-h-7'
+      },
+      variant: {
+        default: '',
+        ghost:
+          'border-transparent bg-transparent text-muted-foreground shadow-none before:hidden hover:bg-accent hover:text-foreground dark:bg-transparent'
       }
     }
   }
@@ -67,18 +74,23 @@ export function SelectButton({
 export function SelectTrigger({
   className,
   size = 'default',
+  variant = 'default',
   children,
   ...props
 }: SelectPrimitive.Trigger.Props & VariantProps<typeof selectTriggerVariants>): React.ReactElement {
   return (
     <SelectPrimitive.Trigger
-      className={cn(selectTriggerVariants({ size }), className)}
+      className={cn(selectTriggerVariants({ size, variant }), className)}
       data-slot="select-trigger"
       {...props}
     >
       {children}
       <SelectPrimitive.Icon data-slot="select-icon">
-        <CaretUpDownIcon className={selectTriggerIconClassName} />
+        {variant === 'ghost' ? (
+          <CaretDownIcon className="size-3 opacity-60" />
+        ) : (
+          <CaretUpDownIcon className={selectTriggerIconClassName} />
+        )}
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   )

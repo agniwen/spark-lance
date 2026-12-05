@@ -1,0 +1,482 @@
+:root {
+  --workspace-sidebar: #f4f4f3;
+  --workspace-surface: var(--background);
+  --workspace-edge: #e7e7e5;
+  --workspace-muted: #6a6a6a;
+  --workspace-accent: #355e74;
+  --workspace-drop-border: #acc8dc;
+  --workspace-drop-fill: color-mix(in srgb, #acc8dc 26%, transparent);
+  --grid-gap: 4px;
+  --grid-panel-header-height: 30px;
+  --grid-panel-handle-height: 24px;
+  --grid-panel-header-inset: calc(
+    (var(--grid-panel-header-height) - var(--grid-panel-handle-height)) / 2
+  );
+}
+
+.dark {
+  --workspace-sidebar: #121212;
+  --workspace-surface: #1b1b1b;
+  --workspace-edge: rgb(255 255 255 / 8%);
+  --workspace-muted: #9a9a9a;
+  --workspace-accent: #6ea8c7;
+  --workspace-drop-border: color-mix(in srgb, var(--workspace-accent) 60%, transparent);
+  --workspace-drop-fill: color-mix(in srgb, var(--workspace-accent) 18%, transparent);
+}
+
+.workspace-shell {
+  --sidebar-column: var(--sidebar-preview-width, var(--sidebar-width));
+  --workspace-gutter: 40px;
+  --window-controls-left: env(titlebar-area-x, 0px);
+  --window-controls-right: max(
+    0px,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+  );
+  --workspace-header-height: max(40px, env(titlebar-area-height, 0px));
+  --window-corner-radius: 12px;
+  --grid-panel-radius: max(6px, calc(var(--window-corner-radius) - var(--grid-gap)));
+  --sidebar-controls-start: 8px;
+  --collapsed-controls-start: calc(var(--window-controls-left) + var(--grid-gap) + 9px);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sidebar-column) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  block-size: 100dvh;
+  overflow: hidden;
+  background: var(--workspace-sidebar);
+}
+
+.workspace-shell[data-mac-window-controls='true'] {
+  /* macOS reports a temporary smaller left inset while the window is resizing. */
+  /* macOS 在窗口缩放期间会短暂上报较小的左侧 inset，这里固定为常量避免控件抖动。 */
+  --window-controls-left: 80px;
+  --window-controls-right: 0px;
+  --window-corner-radius: 17px;
+  --sidebar-controls-start: 80px;
+  --collapsed-controls-start: 80px;
+}
+
+.workspace-shell[data-sidebar-open='false'] {
+  --sidebar-column: 0px;
+}
+
+.workspace-shell[data-pane-resizing='true'],
+.grid-stage[data-pane-dragging='true'] {
+  user-select: none;
+}
+
+.grid-stage[data-pane-dragging='true'] {
+  cursor: grabbing;
+}
+
+.workspace-shell[data-pane-resizing='true'] :is(.workspace-sidebar, .workspace-main),
+.grid-stage[data-pane-dragging='true'] .grid-panel {
+  pointer-events: none;
+}
+
+.workspace-sidebar {
+  display: grid;
+  grid-column: 1;
+  grid-row: 1;
+  grid-template-rows: calc(var(--grid-panel-header-height) + var(--grid-gap) + 1px) minmax(0, 1fr);
+  min-block-size: 0;
+  background: var(--workspace-sidebar);
+  contain: layout style;
+}
+
+.workspace-sidebar-header {
+  display: flex;
+  align-items: center;
+  padding-block-start: calc(var(--grid-gap) + 1px);
+  padding-inline-start: var(--sidebar-controls-start);
+  user-select: none;
+}
+
+.workspace-sidebar-header-drag {
+  flex: 1;
+  align-self: stretch;
+  app-region: drag;
+}
+
+.workspace-sidebar-content {
+  display: flex;
+  min-block-size: 0;
+  flex-direction: column;
+}
+
+.workspace-collapsed-controls {
+  position: absolute;
+  z-index: 30;
+  inset-block-start: calc(var(--grid-gap) + 1px);
+  inset-inline-start: var(--collapsed-controls-start);
+  display: flex;
+  block-size: var(--grid-panel-header-height);
+  align-items: center;
+  app-region: no-drag;
+}
+
+.workspace-sidebar-toggle {
+  border-radius: 6px;
+  color: var(--workspace-muted);
+  app-region: no-drag;
+}
+
+.workspace-sidebar-toggle .workspace-icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.workspace-sidebar-toggle:hover,
+.workspace-sidebar-toggle:focus-visible {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.workspace-sidebar-toggle[data-active='true'] {
+  background: var(--secondary);
+  color: var(--workspace-accent);
+}
+
+.pane-divider {
+  position: relative;
+  z-index: 1;
+  app-region: no-drag;
+  touch-action: none;
+}
+
+.pane-divider[data-orientation='vertical'] {
+  cursor: col-resize;
+}
+
+.pane-divider[data-orientation='horizontal'] {
+  cursor: row-resize;
+}
+
+.pane-divider:focus-visible {
+  outline: none;
+}
+
+.pane-divider[data-variant='overlay'] {
+  background: transparent;
+}
+
+.workspace-sidebar-resize {
+  position: absolute;
+  z-index: 20;
+  inset-block: 0;
+  inset-inline-start: calc(var(--sidebar-column) - 2px);
+  inline-size: 8px;
+}
+
+.workspace-sidebar-resize::before {
+  position: absolute;
+  inset-block: 10px;
+  inset-inline: 3px;
+  border-radius: 999px;
+  background: var(--workspace-drop-border);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-sidebar-resize:focus-visible::before {
+  opacity: 1;
+}
+
+.workspace-navigation {
+  display: flex;
+  min-block-size: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 4px 12px 8px;
+}
+
+.workspace-navigation-label {
+  margin: 0 8px 8px;
+  color: var(--workspace-muted);
+  font-size: 12px;
+}
+
+.workspace-navigation-footer {
+  margin-block-start: auto;
+}
+
+.workspace-sidebar-link {
+  inline-size: 100%;
+  justify-content: flex-start;
+  padding-inline: 8px;
+  font-size: 13px;
+  font-weight: var(--font-weight-normal);
+}
+
+.workspace-sidebar-link .workspace-icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.workspace-sidebar :focus-visible,
+.workspace-sidebar-toggle:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.workspace-sidebar-link:focus-visible,
+.workspace-sidebar-toggle:focus-visible {
+  background: var(--accent);
+}
+
+.workspace-sidebar-link[aria-selected='true'],
+.workspace-sidebar-link[aria-current='page'] {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.workspace-sidebar-link[aria-selected='true'] .workspace-icon,
+.workspace-sidebar-link[aria-current='page'] .workspace-icon {
+  color: var(--workspace-accent);
+}
+
+.workspace-tab-row {
+  --tab-inline-padding: 8px;
+  --tab-icon-size: 16px;
+  --tab-icon-gap: 6px;
+  --tab-label-start: calc(
+    1px + var(--tab-inline-padding) + var(--tab-icon-size) + var(--tab-icon-gap)
+  );
+  --tab-label-end: 31px;
+  --tab-label-line-height: 20px;
+  position: relative;
+  min-inline-size: 0;
+}
+
+.workspace-tab-row .workspace-sidebar-link {
+  gap: var(--tab-icon-gap);
+  padding-inline: var(--tab-inline-padding) calc(var(--tab-label-end) - 1px);
+  line-height: var(--tab-label-line-height);
+}
+
+.workspace-tab-row .workspace-icon {
+  inline-size: var(--tab-icon-size);
+}
+
+.workspace-tab-name-input {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--tab-label-start) var(--tab-label-end);
+  block-size: var(--tab-label-line-height);
+  min-inline-size: 0;
+  margin-block: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: var(--font-weight-normal);
+  line-height: var(--tab-label-line-height);
+  outline: none;
+}
+
+.workspace-tab-close {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 4px;
+  display: grid;
+  inline-size: 20px;
+  block-size: 20px;
+  margin-block: auto;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--workspace-muted);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-tab-row:hover .workspace-tab-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.workspace-tab-close:hover,
+.workspace-tab-close:focus-visible {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+}
+
+.workspace-icon {
+  display: inline-grid;
+  inline-size: 24px;
+  block-size: 24px;
+  flex: none;
+  place-items: center;
+}
+
+.workspace-main {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--workspace-sidebar);
+  contain: style;
+}
+
+.workspace-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline-end: 4px;
+  margin-block-end: 4px;
+}
+
+.workspace-section-header .workspace-navigation-label {
+  margin-block-end: 0;
+}
+
+.workspace-section-action {
+  display: inline-grid;
+  inline-size: 20px;
+  block-size: 20px;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--workspace-muted);
+  cursor: pointer;
+}
+
+.workspace-section-action:hover,
+.workspace-section-action:focus-visible {
+  background: var(--secondary);
+  color: var(--foreground);
+  outline: none;
+}
+
+.workspace-project-group {
+  display: grid;
+  gap: 2px;
+}
+
+.workspace-project-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  padding-inline: 0 4px;
+  border-radius: 6px;
+}
+
+.workspace-project-header:hover {
+  background: var(--accent);
+}
+
+.workspace-project-toggle {
+  display: inline-flex;
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 28px;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 8px;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace-project-toggle .workspace-icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.workspace-project-roots-count {
+  flex: none;
+  padding-inline: 5px;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--workspace-muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.workspace-project-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+}
+
+.workspace-project-header:hover .workspace-project-actions,
+.workspace-project-header:focus-within .workspace-project-actions {
+  opacity: 1;
+}
+
+.workspace-project-sessions {
+  display: grid;
+  gap: 2px;
+}
+
+.workspace-project-sessions .workspace-tab-row {
+  /* Align child session icon (1px button border + 24px padding = 25px) with project folder icon (8px + 11px caret + 6px gap = 25px). */
+  /* 将子 Session 图标起始位置（1px 边框 + 24px 内边距 = 25px）与 Project 文件夹图标（8px + 11px 箭头 + 6px 间距 = 25px）像素级对齐。 */
+  --tab-inline-padding: 24px;
+}
+
+.workspace-session-dot {
+  display: inline-block;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 999px;
+  background: var(--workspace-muted);
+}
+
+.workspace-session-dot[data-status='running'] {
+  background: var(--info);
+}
+
+.workspace-session-dot[data-status='awaiting_approval'] {
+  background: var(--warning);
+}
+
+.workspace-session-dot[data-status='error'] {
+  background: var(--destructive);
+}
+
+.workspace-session-dot[data-status='unread'] {
+  background: var(--workspace-accent);
+}
+
+.workspace-session-branch {
+  display: inline-flex;
+  max-inline-size: 76px;
+  min-inline-size: 0;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: auto;
+  color: var(--workspace-muted);
+  font-size: 11px;
+}
+
+.workspace-archived-toggle {
+  color: var(--workspace-muted);
+  font-size: 12px;
+  font-weight: var(--font-weight-normal);
+}
+
+.workspace-archived-row {
+  display: flex;
+  block-size: 26px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-inline: 12px 4px;
+  border-radius: 6px;
+}
+
+.workspace-archived-row:hover {
+  background: var(--accent);
+}

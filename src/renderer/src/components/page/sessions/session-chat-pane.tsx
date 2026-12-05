@@ -1,21 +1,26 @@
 import { memo } from 'react'
+import type { ReactNode } from 'react'
 import { SessionComposer } from './session-composer'
 import { SessionMessages } from './session-messages'
 
 export interface SessionChatPaneProps {
+  readonly panelId?: string
   readonly title?: string
   readonly streamId?: string
   readonly headingLevel?: 'h1' | 'h2'
   readonly headingId?: string
   readonly inputLabel?: string
+  readonly composerFooter?: ReactNode
 }
 
 export const SessionChatPane = memo(function SessionChatPane({
+  panelId = 'primary',
   title = 'New session',
   streamId = 'main',
   headingLevel = 'h1',
   headingId,
-  inputLabel
+  inputLabel,
+  composerFooter
 }: SessionChatPaneProps): React.JSX.Element {
   return (
     <section
@@ -24,7 +29,12 @@ export const SessionChatPane = memo(function SessionChatPane({
       className="session-workspace"
     >
       <SessionMessages headingId={headingId} headingLevel={headingLevel} streamId={streamId} />
-      <SessionComposer inputLabel={inputLabel ?? `${title} prompt`} streamId={streamId} />
+      <SessionComposer
+        footerSlot={composerFooter}
+        inputLabel={inputLabel ?? `${title} prompt`}
+        panelId={panelId}
+        streamId={streamId}
+      />
     </section>
   )
 })

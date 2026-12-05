@@ -1,0 +1,409 @@
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
+import { AtIcon } from '@phosphor-icons/react/dist/csr/At'
+import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns'
+import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
+import { ListBulletsIcon } from '@phosphor-icons/react/dist/csr/ListBullets'
+import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
+import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
+import { PatchDiff } from '@pierre/diffs/react'
+import type { GitStatusEntry } from '@pierre/trees'
+import { FileTree, useFileTree } from '@pierre/trees/react'
+import { Button } from '@renderer/components/ui/button'
+import { ScrollArea } from '@renderer/components/ui/scroll-area'
+import { orpc } from '@renderer/lib/orpc'
+import { themeAtom } from '@renderer/state/workspace/settings-atoms'
+import { useQuery } from '@tanstack/react-query'
+import { useAtomValue } from 'jotai'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { GitDiffFileDto, GitDiffStatus, GitRepoDiffDto } from '../../../../../shared/contract'
+import { useSessionContext } from './session-context'
+
+interface FlattenedDiffEntry {
+  readonly treePath: string
+  readonly repoName: string
+  readonly file: GitDiffFileDto
+}
+
+const PIERRE_TREE_UNSAFE_CSS = `
+  :host {
+    --trees-bg-override: transparent;
+    --trees-fg-override: var(--foreground);
+    --trees-fg-muted-override: var(--workspace-muted);
+    --trees-selected-bg-override: color-mix(in srgb, currentColor 10%, transparent);
+    --trees-hover-bg-override: color-mix(in srgb, currentColor 6%, transparent);
+    --trees-border-color-override: color-mix(in srgb, currentColor 12%, transparent);
+    --trees-font-family-override: var(--font-sans);
+    --trees-font-size-override: 0.75rem;
+  }
+  [data-truncate-content='visible'] { overflow: hidden; text-overflow: ellipsis; }
+  [data-truncate-marker] { display: none; }
+  button[data-type='item'], button[data-type='item']::before { border-radius: 6px; }
+`
+
+const statusBadges: Record<GitDiffStatus, string> = {
+  modified: 'M',
+  added: 'A',
+  deleted: 'D',
+  renamed: 'R',
+  untracked: 'U'
+}
+
+interface SplitFilePathResult {
+  readonly name: string
+  readonly dir: string
+}
+
+function splitFilePath(path: string): SplitFilePathResult {
+  const slashIndex = path.lastIndexOf('/')
+  if (slashIndex === -1) {
+    return { name: path, dir: '' }
+  }
+  return {
+    name: path.slice(slashIndex + 1),
+    dir: path.slice(0, slashIndex)
+  }
+}
+
+function useResolvedThemeType(): 'light' | 'dark' {
+  const theme = useAtomValue(themeAtom)
+  if (theme === 'dark') {
+    return 'dark'
+  }
+  if (theme === 'light') {
+    return 'light'
+  }
+  return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+}
+
+function useLatestCallback<Args extends ReadonlyArray<unknown>>(
+  fn: (...args: Args) => void
+): (...args: Args) => void {
+  const ref = useRef(fn)
+  useEffect(() => {
+    ref.current = fn
+  }, [fn])
+  return useCallback((...args: Args) => ref.current(...args), [])
+}
+
+// Keep @pierre/trees model synchronized when polled git diffs or active selection change.
+// 当轮询的 Git Diff 或当前选中文件发生变化时，同步更新 @pierre/trees 树模型。
+function useSyncDiffFileTree(
+  model: ReturnType<typeof useFileTree>['model'],
+  paths: ReadonlyArray<string>,
+  gitStatus: ReadonlyArray<GitStatusEntry>,
+  selectedPath: string | null,
+  syncingSelectionRef: React.RefObject<boolean>
+): void {
+  useEffect(() => {
+    model.resetPaths(paths)
+    model.setGitStatus(gitStatus)
+  }, [gitStatus, model, paths])
+
+  useEffect(() => {
+    if (!selectedPath) {
+      return
+    }
+    const item = model.getItem(selectedPath)
+    if (!item || item.isDirectory()) {
+      return
+    }
+    syncingSelectionRef.current = true
+    for (const current of model.getSelectedPaths()) {
+      if (current !== selectedPath) {
+        model.getItem(current)?.deselect()
+      }
+    }
+    let ancestor = ''
+    for (const segment of selectedPath.split('/').slice(0, -1)) {
+      ancestor += `${segment}/`
+      const dir = model.getItem(ancestor)
+      if (dir && 'expand' in dir) {
+        dir.expand()
+      }
+    }
+    item.select()
+    model.scrollToPath(selectedPath, { offset: 'nearest' })
+    queueMicrotask(() => {
+      syncingSelectionRef.current = false
+    })
+  }, [model, paths, selectedPath, syncingSelectionRef])
+}
+
+export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Element {
+  const { isScratch, isMultiRoot, roots, worktreePath, citeReference } = useSessionContext()
+  const activeRoots = useMemo(
+    () => (worktreePath ? [worktreePath] : [...roots]),
+    [roots, worktreePath]
+  )
+  const themeType = useResolvedThemeType()
+  const [diffStyle, setDiffStyle] = useState<'split' | 'unified'>('unified')
+  const [sidebarMode, setSidebarMode] = useState<'tree' | 'list'>('tree')
+  const [selectedPath, setSelectedPath] = useState<string | null>(null)
+  const syncingSelectionRef = useRef(false)
+
+  const diffQuery = useQuery({
+    ...orpc.git.diff.queryOptions({ input: { roots: activeRoots } }),
+    enabled: !isScratch && activeRoots.length > 0,
+    refetchInterval: 5000
+  })
+
+  const repos: ReadonlyArray<GitRepoDiffDto> = useMemo(() => diffQuery.data ?? [], [diffQuery.data])
+  const entries = useMemo<ReadonlyArray<FlattenedDiffEntry>>(() => {
+    return repos.flatMap((repo) =>
+      repo.files.map((file) => ({
+        // Prefix multi-root entries with repoName so paths never collide across repositories.
+        // 多仓库 Project 下为树路径加上仓库名前缀，避免不同仓库出现同名路径冲突。
+        treePath: isMultiRoot ? `${repo.repoName}/${file.path}` : file.path,
+        repoName: repo.repoName,
+        file
+      }))
+    )
+  }, [isMultiRoot, repos])
+
+  const { totalAdditions, totalDeletions } = useMemo(() => {
+    let additions = 0
+    let deletions = 0
+    for (const entry of entries) {
+      additions += entry.file.additions
+      deletions += entry.file.deletions
+    }
+    return { totalAdditions: additions, totalDeletions: deletions }
+  }, [entries])
+
+  const entryByTreePath = useMemo(
+    () => new Map(entries.map((entry) => [entry.treePath, entry])),
+    [entries]
+  )
+  const treePaths = useMemo(() => entries.map((entry) => entry.treePath), [entries])
+  const gitStatus = useMemo<ReadonlyArray<GitStatusEntry>>(
+    () =>
+      entries.map((entry) => ({
+        path: entry.treePath,
+        status: entry.file.status
+      })),
+    [entries]
+  )
+
+  const activeEntry = useMemo(() => {
+    if (selectedPath) {
+      const matched = entryByTreePath.get(selectedPath)
+      if (matched) {
+        return matched
+      }
+    }
+    return entries[0] ?? null
+  }, [entries, entryByTreePath, selectedPath])
+
+  const handleSelectionChange = useLatestCallback((selected: ReadonlyArray<string>): void => {
+    if (syncingSelectionRef.current) {
+      return
+    }
+    const next = selected.at(-1)
+    if (next && entryByTreePath.has(next)) {
+      setSelectedPath(next)
+    }
+  })
+
+  const { model } = useFileTree({
+    density: 'compact',
+    flattenEmptyDirectories: true,
+    initialExpansion: 'open',
+    paths: [],
+    search: false,
+    unsafeCSS: PIERRE_TREE_UNSAFE_CSS,
+    onSelectionChange: handleSelectionChange
+  })
+
+  useSyncDiffFileTree(
+    model,
+    treePaths,
+    gitStatus,
+    activeEntry?.treePath ?? null,
+    syncingSelectionRef
+  )
+
+  if (isScratch || activeRoots.length === 0) {
+    return (
+      <div className="session-tool-empty">
+        <p className="text-muted-foreground text-sm">
+          Scratch sessions are not linked to a local directory.
+        </p>
+      </div>
+    )
+  }
+
+  const anyGitRepo = repos.some((repo) => repo.isGitRepo)
+  if (!diffQuery.isPending && repos.length > 0 && !anyGitRepo) {
+    return (
+      <div className="session-tool-empty">
+        <p className="text-muted-foreground text-sm">This directory is not a Git repository.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="session-diff-shell">
+      <div className="session-tool-toolbar">
+        <div className="flex min-w-0 items-center gap-2">
+          {repos.flatMap((repo) =>
+            repo.isGitRepo && repo.branch
+              ? [
+                  <span className="session-branch-pill" key={repo.rootPath}>
+                    <GitBranchIcon size={12} />
+                    <span className="truncate">
+                      {isMultiRoot ? `${repo.repoName}: ${repo.branch}` : repo.branch}
+                    </span>
+                  </span>
+                ]
+              : []
+          )}
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {entries.length === 0 ? 'Clean working tree' : `${entries.length} files`}
+          </span>
+          {entries.length > 0 ? (
+            <span className="session-diff-stats">
+              {totalAdditions > 0 ? (
+                <span className="session-diff-stat-add">+{totalAdditions}</span>
+              ) : null}
+              {totalDeletions > 0 ? (
+                <span className="session-diff-stat-del">-{totalDeletions}</span>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-1">
+          {activeEntry ? (
+            <Button
+              aria-label="Cite file in chat"
+              onClick={() => citeReference(`@${activeEntry.file.path}`)}
+              size="xs"
+              title="Cite file in chat"
+              variant="ghost"
+            >
+              <AtIcon size={14} />
+              <span>Cite</span>
+            </Button>
+          ) : null}
+          <Button
+            aria-label={diffStyle === 'unified' ? 'Switch to split diff' : 'Switch to unified diff'}
+            onClick={() => setDiffStyle((current) => (current === 'unified' ? 'split' : 'unified'))}
+            size="icon-xs"
+            title={diffStyle === 'unified' ? 'Split view' : 'Unified view'}
+            variant="ghost"
+          >
+            {diffStyle === 'unified' ? <ColumnsIcon size={14} /> : <RowsIcon size={14} />}
+          </Button>
+          <Button
+            aria-label="Refresh diff"
+            onClick={() => void diffQuery.refetch()}
+            size="icon-xs"
+            title="Refresh diff"
+            variant="ghost"
+          >
+            <ArrowsClockwiseIcon size={14} />
+          </Button>
+        </div>
+      </div>
+
+      {entries.length === 0 ? (
+        <div className="session-tool-empty">
+          <p className="text-muted-foreground text-sm">
+            {diffQuery.isPending ? 'Loading diff…' : 'No local changes.'}
+          </p>
+        </div>
+      ) : (
+        <div className="session-diff-body">
+          <div className="session-diff-sidebar">
+            <div className="session-diff-sidebar-header">
+              <span className="font-medium text-foreground text-xs">Files</span>
+              <div className="flex items-center gap-1">
+                <span className="text-muted-foreground text-xs tabular-nums">{entries.length}</span>
+                <Button
+                  aria-label={
+                    sidebarMode === 'tree' ? 'Switch to flat file list' : 'Switch to file tree'
+                  }
+                  onClick={() => setSidebarMode((mode) => (mode === 'tree' ? 'list' : 'tree'))}
+                  size="icon-xs"
+                  title={sidebarMode === 'tree' ? 'Flat list' : 'Tree view'}
+                  variant="ghost"
+                >
+                  {sidebarMode === 'tree' ? (
+                    <ListBulletsIcon size={14} />
+                  ) : (
+                    <TreeStructureIcon size={14} />
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            {sidebarMode === 'tree' ? (
+              // Render FileTree directly in a flex column so the Web Component keeps a non-zero viewport height.
+              // 将 FileTree 直接放在 flex 列容器中，避免被 ScrollArea 包裹导致自定义元素高度塌陷为 0。
+              <FileTree
+                aria-label="Changed files"
+                className="min-h-0 flex-1 overflow-hidden px-1.5 py-1"
+                model={model}
+                style={{ colorScheme: themeType }}
+              />
+            ) : (
+              <ScrollArea className="min-h-0 flex-1" scrollFade>
+                <div className="grid gap-0.5 p-1.5" role="list">
+                  {entries.map((entry) => {
+                    const { name, dir } = splitFilePath(entry.treePath)
+                    const isSelected = activeEntry?.treePath === entry.treePath
+                    return (
+                      <button
+                        className="session-diff-list-row"
+                        data-selected={isSelected}
+                        key={entry.treePath}
+                        onClick={() => setSelectedPath(entry.treePath)}
+                        title={entry.treePath}
+                        type="button"
+                      >
+                        <span className="session-diff-status-badge" data-status={entry.file.status}>
+                          {statusBadges[entry.file.status]}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-left">
+                          <span className="text-foreground">{name}</span>
+                          {dir ? <span className="ms-1.5 text-muted-foreground">{dir}</span> : null}
+                        </span>
+                        <span className="session-diff-row-counts">
+                          {entry.file.additions > 0 ? (
+                            <span className="session-diff-stat-add">+{entry.file.additions}</span>
+                          ) : null}
+                          {entry.file.deletions > 0 ? (
+                            <span className="session-diff-stat-del">-{entry.file.deletions}</span>
+                          ) : null}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </ScrollArea>
+            )}
+          </div>
+
+          <ScrollArea className="session-diff-patch" scrollFade>
+            {activeEntry ? (
+              activeEntry.file.patch ? (
+                <PatchDiff
+                  disableWorkerPool
+                  options={{
+                    diffStyle,
+                    themeType
+                  }}
+                  patch={activeEntry.file.patch}
+                />
+              ) : (
+                <div className="session-tool-empty">
+                  <p className="text-muted-foreground text-sm">No textual patch for this file.</p>
+                </div>
+              )
+            ) : null}
+          </ScrollArea>
+        </div>
+      )}
+    </div>
+  )
+})

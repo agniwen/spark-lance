@@ -4,7 +4,7 @@ interface Token {
   readonly text: string
 }
 
-const queued: Array<() => AsyncGenerator<Token>> = []
+const queued: Array<() => AsyncIterableIterator<Token>> = []
 
 mock.module('./orpc', () => ({
   client: {
@@ -40,6 +40,27 @@ function failing(delayMs: number): AsyncGenerator<Token> {
     yield { text: 'stale' }
     throw new Error('late failure')
   })()
+}
+
+function pendingIterator(onReturn: () => void): AsyncIterableIterator<Token> {
+  let resolveNext: ((result: IteratorResult<Token>) => void) | null = null
+  const iterator: AsyncIterableIterator<Token> = {
+    [Symbol.asyncIterator]() {
+      return iterator
+    },
+    next() {
+      return new Promise<IteratorResult<Token>>((resolve) => {
+        resolveNext = resolve
+      })
+    },
+    return() {
+      onReturn()
+      resolveNext?.({ done: true, value: undefined })
+      resolveNext = null
+      return Promise.resolve({ done: true, value: undefined })
+    }
+  }
+  return iterator
 }
 
 test.serial('a slower earlier run cannot overwrite a later run', async () => {
@@ -92,4 +113,33 @@ test.serial('separate streamIds stay isolated and dispose cleanly', async () => 
   disposeAgentStream('side-chat-1')
   expect(getAgentStreamSnapshot('side-chat-1')).toEqual({ phase: 'idle' })
   expect(getAgentStreamSnapshot('main')).toEqual({ phase: 'done', text: 'main-reply' })
+})
+
+test.serial('disposeAgentStream immediately closes a pending iterator', async () => {
+  let closed = false
+  queued.push(() => pendingIterator(() => (closed = true)))
+
+  const run = startAgentStream('stalled', 'panel-1')
+  await Promise.resolve()
+  disposeAgentStream('panel-1')
+  await run
+
+  expect(closed).toEqual(true)
+  expect(getAgentStreamSnapshot('panel-1')).toEqual({ phase: 'idle' })
+})
+
+test.serial('starting a new run immediately closes the previous pending iterator', async () => {
+  let closed = false
+  queued.push(
+    () => pendingIterator(() => (closed = true)),
+    () => tokens('fresh', 5)
+  )
+
+  const first = startAgentStream('first', 'panel-2')
+  await Promise.resolve()
+  const second = startAgentStream('second', 'panel-2')
+  await Promise.all([first, second])
+
+  expect(closed).toEqual(true)
+  expect(getAgentStreamSnapshot('panel-2')).toEqual({ phase: 'done', text: 'fresh' })
 })

@@ -1,4 +1,5 @@
-import type { DockLayout, DockRect } from './layout'
+import { TILING_PREVIEW_TARGET_SELECTOR } from './dom-attributes'
+import type { TilingLayout, TilingRect } from './layout'
 
 const rectProperties = ['left', 'top', 'width', 'height'] as const
 
@@ -6,11 +7,11 @@ interface PreviewTarget {
   readonly element: HTMLElement
   readonly panelId: string | undefined
   readonly sashIndex: number
-  readonly base: DockRect
-  current: DockRect
+  readonly base: TilingRect
+  current: TilingRect
 }
 
-function applyRect(target: PreviewTarget, rect: DockRect): void {
+function applyRect(target: PreviewTarget, rect: TilingRect): void {
   for (const property of rectProperties) {
     if (target.current[property] !== rect[property]) {
       target.element.style[property] = `${rect[property]}px`
@@ -19,21 +20,19 @@ function applyRect(target: PreviewTarget, rect: DockRect): void {
   target.current = rect
 }
 
-export function createDockResizePreview(surface: HTMLElement, layout: DockLayout) {
+export function createTilingResizePreview(surface: HTMLElement, layout: TilingLayout) {
   const targets: Array<PreviewTarget> = []
-  const elements = surface.querySelectorAll<HTMLElement>(
-    ':scope > :is([data-grid-panel-id], [data-dock-sash-index])'
-  )
+  const elements = surface.querySelectorAll<HTMLElement>(TILING_PREVIEW_TARGET_SELECTOR)
   for (const element of elements) {
-    const { gridPanelId: panelId, dockSashIndex } = element.dataset
-    const sashIndex = Number(dockSashIndex)
+    const { tilingPanelId: panelId, tilingSashIndex } = element.dataset
+    const sashIndex = Number(tilingSashIndex)
     const rect = panelId ? layout.panels.get(panelId) : layout.sashes[sashIndex]?.rect
     if (rect) {
       targets.push({ element, panelId, sashIndex, base: rect, current: rect })
     }
   }
   return {
-    update: (next: DockLayout): void => {
+    update: (next: TilingLayout): void => {
       for (const target of targets) {
         const rect = target.panelId
           ? next.panels.get(target.panelId)
@@ -43,7 +42,7 @@ export function createDockResizePreview(surface: HTMLElement, layout: DockLayout
         }
       }
     },
-    restore: (committed: DockLayout): void => {
+    restore: (committed: TilingLayout): void => {
       for (const target of targets) {
         const { element } = target
         if (element.parentElement !== surface) {
@@ -54,11 +53,12 @@ export function createDockResizePreview(surface: HTMLElement, layout: DockLayout
             ? target.base
             : target.panelId
               ? committed.panels.get(target.panelId)
-              : committed.sashes[Number(element.dataset.dockSashIndex)]?.rect
+              : committed.sashes[Number(element.dataset.tilingSashIndex)]?.rect
         if (!rect) {
           continue
         }
         // React diffs against the committed style, not the imperatively previewed style.
+        // React 只会对比已提交的 style，不会感知命令式写入的预览样式，因此结束时需要手动还原。
         for (const property of rectProperties) {
           if (target.current[property] !== target.base[property]) {
             element.style[property] = `${rect[property]}px`
