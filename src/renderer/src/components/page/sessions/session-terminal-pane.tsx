@@ -1,3 +1,5 @@
+import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
+import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { TerminalWindowIcon } from '@phosphor-icons/react/dist/csr/TerminalWindow'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
@@ -14,6 +16,7 @@ import { client } from '../../../lib/orpc'
 import { useSessionContext } from './session-context'
 import { useTerminalTabDrag } from './use-terminal-tab-drag'
 import { useWtermTerminal } from './use-wterm-terminal'
+import type { TerminalSearchState } from './use-wterm-terminal'
 
 function directoryLabel(cwd: string | null): string {
   if (!cwd) {
@@ -87,6 +90,125 @@ function TerminalTabNameInput({
   )
 }
 
+function TerminalSearchBar({
+  query,
+  caseSensitive,
+  searchState,
+  focusNonce,
+  onQueryChange,
+  onToggleCaseSensitive,
+  onFindNext,
+  onFindPrevious,
+  onClose
+}: {
+  readonly query: string
+  readonly caseSensitive: boolean
+  readonly searchState: TerminalSearchState
+  readonly focusNonce: number
+  readonly onQueryChange: (value: string) => void
+  readonly onToggleCaseSensitive: () => void
+  readonly onFindNext: () => void
+  readonly onFindPrevious: () => void
+  readonly onClose: () => void
+}): React.JSX.Element {
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useLayoutEffect(() => {
+    const input = inputRef.current
+    if (!input) {
+      return
+    }
+    input.focus()
+    input.select()
+  }, [focusNonce])
+
+  const matchLabel =
+    query.length === 0
+      ? null
+      : searchState.count === 0
+        ? '0/0'
+        : `${searchState.activeIndex + 1}/${searchState.limited ? '10000+' : searchState.count}`
+
+  return (
+    <div
+      aria-label="Search terminal"
+      className="session-terminal-search"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          onClose()
+        }
+      }}
+      role="search"
+    >
+      <input
+        ref={inputRef}
+        aria-label="Search terminal"
+        className="session-terminal-search-input"
+        onChange={(event) => onQueryChange(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) {
+            return
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            if (event.shiftKey) {
+              onFindPrevious()
+            } else {
+              onFindNext()
+            }
+          }
+        }}
+        placeholder="Find…"
+        type="text"
+        value={query}
+      />
+      {matchLabel ? <span className="session-terminal-search-count">{matchLabel}</span> : null}
+      <button
+        aria-label="Match case"
+        aria-pressed={caseSensitive}
+        className="session-terminal-search-toggle"
+        data-active={caseSensitive}
+        onClick={onToggleCaseSensitive}
+        title="Match case"
+        type="button"
+      >
+        Aa
+      </button>
+      <Button
+        aria-label="Previous match"
+        disabled={searchState.count === 0}
+        onClick={onFindPrevious}
+        size="icon-xs"
+        title="Previous match (Shift+Enter)"
+        variant="ghost"
+      >
+        <ArrowUpIcon size={12} />
+      </Button>
+      <Button
+        aria-label="Next match"
+        disabled={searchState.count === 0}
+        onClick={onFindNext}
+        size="icon-xs"
+        title="Next match (Enter)"
+        variant="ghost"
+      >
+        <ArrowDownIcon size={12} />
+      </Button>
+      <Button
+        aria-label="Close search"
+        onClick={onClose}
+        size="icon-xs"
+        title="Close search (Esc)"
+        variant="ghost"
+      >
+        <XIcon size={12} />
+      </Button>
+    </div>
+  )
+}
+
 const TerminalTabViewport = memo(function TerminalTabViewport({
   terminalId,
   cwd,
@@ -96,15 +218,73 @@ const TerminalTabViewport = memo(function TerminalTabViewport({
   readonly cwd: string | null
   readonly active: boolean
 }): React.JSX.Element {
-  const { containerRef, status, exitCode, errorMessage, restart } = useWtermTerminal({
+  const {
+    containerRef,
+    status,
+    exitCode,
+    errorMessage,
+    searchState,
+    search,
+    findNext,
+    findPrevious,
+    clearSearch,
+    focus,
+    restart
+  } = useWtermTerminal({
     terminalId,
     cwd,
     active
   })
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [caseSensitive, setCaseSensitive] = useState(false)
+  const [focusNonce, setFocusNonce] = useState(0)
+
+  const closeSearch = useCallback((): void => {
+    setSearchOpen(false)
+    clearSearch()
+    focus()
+  }, [clearSearch, focus])
 
   return (
-    <div className="session-terminal-viewport" data-active={active}>
+    <div
+      className="session-terminal-viewport"
+      data-active={active}
+      onKeyDownCapture={(event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+          event.preventDefault()
+          event.stopPropagation()
+          setSearchOpen(true)
+          setFocusNonce((current) => current + 1)
+          if (searchQuery.length > 0) {
+            search(searchQuery, { caseSensitive })
+          }
+        }
+      }}
+    >
       <div className="session-terminal-surface" data-selectable ref={containerRef} />
+      {searchOpen ? (
+        <TerminalSearchBar
+          caseSensitive={caseSensitive}
+          focusNonce={focusNonce}
+          onClose={closeSearch}
+          onFindNext={findNext}
+          onFindPrevious={findPrevious}
+          onQueryChange={(nextQuery) => {
+            setSearchQuery(nextQuery)
+            search(nextQuery, { caseSensitive })
+          }}
+          onToggleCaseSensitive={() => {
+            const nextCaseSensitive = !caseSensitive
+            setCaseSensitive(nextCaseSensitive)
+            if (searchQuery.length > 0) {
+              search(searchQuery, { caseSensitive: nextCaseSensitive })
+            }
+          }}
+          query={searchQuery}
+          searchState={searchState}
+        />
+      ) : null}
       {status === 'exited' || status === 'error' ? (
         <div className="session-terminal-banner">
           <span className="truncate">
@@ -183,14 +363,11 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
 
   function closeTab(id: string): void {
     updatePaneState((current) => {
-      if (current.tabs.length <= 1) {
-        return current
-      }
       const nextTabs = current.tabs.filter((tab) => tab.id !== id)
       return {
         ...current,
         tabs: nextTabs,
-        activeId: current.activeId === id ? nextTabs[0].id : current.activeId
+        activeId: current.activeId === id ? (nextTabs[0]?.id ?? '') : current.activeId
       }
     })
     void client.terminal.kill({ id: `${sessionId}:${id}` })
@@ -259,17 +436,15 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
                     <span>{tab.title}</span>
                   </button>
                 )}
-                {tabs.length > 1 ? (
-                  <button
-                    aria-label={`Close ${tab.title}`}
-                    className="session-terminal-tab-close"
-                    onClick={() => closeTab(tab.id)}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    type="button"
-                  >
-                    <XIcon size={10} />
-                  </button>
-                ) : null}
+                <button
+                  aria-label={`Close ${tab.title}`}
+                  className="session-terminal-tab-close"
+                  onClick={() => closeTab(tab.id)}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  type="button"
+                >
+                  <XIcon size={10} />
+                </button>
               </div>
             )
           })}
@@ -309,14 +484,25 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
       </div>
 
       <div className="session-terminal-body">
-        {tabs.map((tab) => (
-          <TerminalTabViewport
-            active={tab.id === activeTab?.id}
-            cwd={tab.cwd}
-            key={tab.id}
-            terminalId={`${sessionId}:${tab.id}`}
-          />
-        ))}
+        {tabs.length === 0 ? (
+          <div className="session-tool-empty">
+            <div className="flex flex-col items-center gap-2">
+              <p className="text-muted-foreground text-sm">No open terminals</p>
+              <Button onClick={() => addTab(cwd)} size="xs" variant="outline">
+                New terminal
+              </Button>
+            </div>
+          </div>
+        ) : (
+          tabs.map((tab) => (
+            <TerminalTabViewport
+              active={tab.id === activeTab?.id}
+              cwd={tab.cwd}
+              key={tab.id}
+              terminalId={`${sessionId}:${tab.id}`}
+            />
+          ))
+        )}
       </div>
     </div>
   )

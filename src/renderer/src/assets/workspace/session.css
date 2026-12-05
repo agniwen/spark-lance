@@ -412,6 +412,8 @@
   --term-fg: #393a34;
   --term-cursor: #393a34;
   --term-selection-bg: #22222218;
+  --term-search-match: rgba(234, 179, 8, 0.28);
+  --term-search-active: rgba(234, 179, 8, 0.62);
   --term-color-0: #121212;
   --term-color-1: #ab5959;
   --term-color-2: #1e754f;
@@ -432,12 +434,13 @@
     'SF Mono', Menlo, Monaco, 'Hack Nerd Font Mono', 'Hack Nerd Font', 'MesloLGS NF',
     'JetBrainsMono Nerd Font Mono', 'Symbols Nerd Font Mono', Consolas, 'Liberation Mono', monospace;
   --term-font-size: 13px;
-  --term-line-height: 1.35;
+  --term-line-height: 18px;
   --term-row-height: 18px;
   box-sizing: border-box;
   inline-size: 100%;
   block-size: 100%;
   padding: 10px 12px;
+  overflow-x: hidden;
   overflow-y: auto;
   border-radius: 0;
   box-shadow: none;
@@ -451,6 +454,8 @@
   --term-fg: #dbd7ca;
   --term-cursor: #dbd7ca;
   --term-selection-bg: #eeeeee18;
+  --term-search-match: rgba(250, 204, 21, 0.25);
+  --term-search-active: rgba(250, 204, 21, 0.55);
   --term-color-0: #393a34;
   --term-color-1: #cb7676;
   --term-color-2: #4d9375;
@@ -484,4 +489,65 @@
   background: color-mix(in srgb, var(--workspace-surface) 92%, var(--foreground));
   color: var(--foreground);
   font-size: 12px;
+}
+
+.session-terminal-search {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 12px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--workspace-surface);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.session-terminal-search-input {
+  inline-size: 150px;
+  min-inline-size: 0;
+  border: none;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 18px;
+  outline: none;
+}
+
+.session-terminal-search-input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.session-terminal-search-count {
+  padding-inline: 4px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.session-terminal-search-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 20px;
+  padding-inline: 5px;
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  cursor: default;
+}
+
+.session-terminal-search-toggle:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.session-terminal-search-toggle[data-active='true'] {
+  background: var(--secondary);
+  color: var(--foreground);
 }

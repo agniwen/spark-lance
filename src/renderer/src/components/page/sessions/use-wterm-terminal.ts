@@ -3,8 +3,27 @@ import { GhosttyCore } from '@wterm/ghostty'
 import ghosttyWasmUrl from '@wterm/ghostty/ghostty-vt.wasm?url'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { client } from '../../../lib/orpc'
+import { resolveClickedTerminalUrl } from './terminal-links'
 
 export type TerminalStatus = 'connecting' | 'ready' | 'exited' | 'error'
+
+export interface TerminalSearchState {
+  readonly query: string
+  readonly caseSensitive: boolean
+  readonly count: number
+  readonly activeIndex: number
+  readonly searching: boolean
+  readonly limited: boolean
+}
+
+const EMPTY_SEARCH_STATE: TerminalSearchState = {
+  query: '',
+  caseSensitive: false,
+  count: 0,
+  activeIndex: -1,
+  searching: false,
+  limited: false
+}
 
 export interface UseWtermTerminalOptions {
   readonly terminalId: string
@@ -17,6 +36,12 @@ export interface UseWtermTerminalResult {
   readonly status: TerminalStatus
   readonly exitCode: number | null
   readonly errorMessage: string | null
+  readonly searchState: TerminalSearchState
+  readonly search: (query: string, options?: { readonly caseSensitive?: boolean }) => void
+  readonly findNext: () => void
+  readonly findPrevious: () => void
+  readonly clearSearch: () => void
+  readonly focus: () => void
   readonly restart: () => void
 }
 
@@ -40,6 +65,7 @@ export function useWtermTerminal({
   const [status, setStatus] = useState<TerminalStatus>('connecting')
   const [exitCode, setExitCode] = useState<number | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [searchState, setSearchState] = useState<TerminalSearchState>(EMPTY_SEARCH_STATE)
   const [generation, setGeneration] = useState(0)
 
   useEffect(() => {
@@ -116,10 +142,30 @@ export function useWtermTerminal({
       })
     }
 
+    const handleLinkClick = (event: MouseEvent): void => {
+      if (!(event.metaKey || event.ctrlKey) || event.button !== 0) {
+        return
+      }
+      if (
+        event
+          .composedPath()
+          .some((node) => typeof node === 'object' && node !== null && 'tagName' in node && node.tagName === 'A')
+      ) {
+        return
+      }
+      const url = resolveClickedTerminalUrl(container, event.clientX, event.clientY)
+      if (!url) {
+        return
+      }
+      event.preventDefault()
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
+
     async function mountAndConnect(): Promise<void> {
       setStatus('connecting')
       setExitCode(null)
       setErrorMessage(null)
+      setSearchState(EMPTY_SEARCH_STATE)
 
       try {
         // Load libghostty-vt WASM via Vite asset URL so dev and file:// builds both resolve it.
@@ -147,6 +193,9 @@ export function useWtermTerminal({
           },
           onClipboardWrite: (text) => {
             void navigator.clipboard.writeText(text)
+          },
+          onSearchChange: (nextState) => {
+            setSearchState(nextState)
           }
         })
         termRef.current = term
@@ -194,6 +243,7 @@ export function useWtermTerminal({
           }, RESIZE_SETTLE_MS)
         })
         resizeObserver.observe(container)
+        container.addEventListener('click', handleLinkClick)
         window.addEventListener('pointerup', handlePointerUp)
 
         await client.terminal.ensure({
@@ -241,6 +291,7 @@ export function useWtermTerminal({
       controller.abort()
       clearPendingResize()
       window.removeEventListener('pointerup', handlePointerUp)
+      container.removeEventListener('click', handleLinkClick)
       resizeObserver?.disconnect()
       themeObserver?.disconnect()
       termRef.current = null
@@ -248,6 +299,37 @@ export function useWtermTerminal({
       core?.dispose()
     }
   }, [terminalId, cwd, generation])
+
+  const search = useCallback(
+    (query: string, options?: { readonly caseSensitive?: boolean }): void => {
+      const term = termRef.current
+      if (!term) {
+        return
+      }
+      if (query.length === 0) {
+        term.clearSearch()
+        return
+      }
+      term.search(query, options)
+    },
+    []
+  )
+
+  const findNext = useCallback((): void => {
+    termRef.current?.findNext()
+  }, [])
+
+  const findPrevious = useCallback((): void => {
+    termRef.current?.findPrevious()
+  }, [])
+
+  const clearSearch = useCallback((): void => {
+    termRef.current?.clearSearch()
+  }, [])
+
+  const focus = useCallback((): void => {
+    termRef.current?.focus()
+  }, [])
 
   const restart = useCallback(() => {
     void client.terminal.kill({ id: terminalId }).finally(() => {
@@ -260,6 +342,12 @@ export function useWtermTerminal({
     status,
     exitCode,
     errorMessage,
+    searchState,
+    search,
+    findNext,
+    findPrevious,
+    clearSearch,
+    focus,
     restart
   }
 }
