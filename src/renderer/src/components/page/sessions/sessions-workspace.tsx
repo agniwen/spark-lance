@@ -9,9 +9,13 @@ import {
   AlertDialogTitle
 } from '@renderer/components/ui/alert-dialog'
 import { Button } from '@renderer/components/ui/button'
-import { TabsPrimitive } from '@renderer/components/ui/tabs'
 import { disposeAgentStream } from '@renderer/lib/agent-stream'
-import { orpc } from '@renderer/lib/orpc'
+import { client, orpc } from '@renderer/lib/orpc'
+import {
+  clearSessionUiStateAtom,
+  draftSessionAtom,
+  terminalPaneStatesAtom
+} from '@renderer/state/workspace/session-ui-store'
 import type {
   EnvMode,
   GitRepoInfoDto,
@@ -20,8 +24,18 @@ import type {
   WorktreeInspectDto
 } from '../../../../../shared/contract'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, useCallback, useMemo, useRef, useState } from 'react'
-import { panelStreamId, SessionGrid } from './session-grid'
+import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
+import { useAtom, useSetAtom, useStore } from 'jotai'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { panelStreamId } from './session-grid'
 import {
   createDefaultSessionTiling,
   PRIMARY_PANEL_ID,
@@ -47,7 +61,7 @@ function basenameOf(path: string): string {
   return parts.at(-1) ?? path
 }
 
-function createDraftSession(project: ProjectDto | null): SessionDto {
+export function createDraftSession(project: ProjectDto | null): SessionDto {
   const now = Date.now()
   const defaultLayout = createDefaultSessionTiling()
   const primaryCwd = project?.roots[0] ?? null
@@ -76,8 +90,47 @@ function deriveTitleFromPrompt(prompt: string): string {
   return firstLine.length > 48 ? `${firstLine.slice(0, 48)}…` : firstLine
 }
 
-export function NewSessionPage({ visible }: { readonly visible: boolean }): React.JSX.Element {
+export interface SessionsWorkspaceContextValue {
+  readonly projectsById: ReadonlyMap<string, ProjectDto>
+  readonly activePersisted: ReadonlyArray<SessionDto>
+  readonly repoInfoByRoot: ReadonlyMap<string, GitRepoInfoDto>
+  readonly isSessionsPending: boolean
+  readonly draftSession: SessionDto | null
+  readonly hotkeysEnabled: boolean
+  readonly ensureDraftSession: () => void
+  readonly onUpdateLayout: (sessionId: string, layoutJson: string, activePanelId: string) => void
+  readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
+  readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<boolean>
+}
+
+const SessionsWorkspaceContext = createContext<SessionsWorkspaceContextValue | null>(null)
+
+export function useSessionsWorkspace(): SessionsWorkspaceContextValue {
+  const value = useContext(SessionsWorkspaceContext)
+  if (!value) {
+    throw new Error('useSessionsWorkspace must be used within SessionsWorkspaceLayout')
+  }
+  return value
+}
+
+export function useEnsureDraftSession(): SessionDto | null {
+  const { draftSession, ensureDraftSession } = useSessionsWorkspace()
+  useEffect(() => {
+    if (!draftSession) {
+      ensureDraftSession()
+    }
+  }, [draftSession, ensureDraftSession])
+  return draftSession
+}
+
+export function SessionsWorkspaceLayout(): React.JSX.Element {
   const queryClient = useQueryClient()
+  const store = useStore()
+  const navigate = useNavigate()
+  const params = useParams({ strict: false })
+  const activeRouteSessionId =
+    'sessionId' in params && typeof params.sessionId === 'string' ? params.sessionId : null
+
   const sidebarRef = useRef<HTMLElement>(null)
   const closeOrigin = useRef<HTMLElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -104,12 +157,8 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
     [repoInfoQuery.data]
   )
 
-  const [draftSession, setDraftSession] = useState<SessionDto | null>(() =>
-    createDraftSession(null)
-  )
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
-    () => draftSession?.id ?? null
-  )
+  const [draftSession, setDraftSession] = useAtom(draftSessionAtom)
+  const clearSessionUiState = useSetAtom(clearSessionUiStateAtom)
   const [dialogState, setDialogState] = useState<PendingDialog | null>(null)
 
   const projectsById = useMemo(
@@ -127,27 +176,12 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
   )
 
   const activeSessions = useMemo<ReadonlyArray<SidebarSessionItem>>(() => {
-    const items: Array<SidebarSessionItem> = activePersisted.map((session) => ({
+    return activePersisted.map((session) => ({
       session,
       isDraft: false,
       attentionStatus: 'idle'
     }))
-    if (draftSession && !activePersisted.some((entry) => entry.id === draftSession.id)) {
-      items.unshift({
-        session: draftSession,
-        isDraft: true,
-        attentionStatus: 'idle'
-      })
-    }
-    return items
-  }, [activePersisted, draftSession])
-
-  const effectiveActiveId = useMemo(() => {
-    if (selectedSessionId && activeSessions.some((item) => item.session.id === selectedSessionId)) {
-      return selectedSessionId
-    }
-    return activeSessions[0]?.session.id ?? null
-  }, [activeSessions, selectedSessionId])
+  }, [activePersisted])
 
   const invalidateWorkspace = useCallback(async () => {
     await Promise.all([
@@ -156,19 +190,19 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
     ])
   }, [queryClient])
 
-  const handleSelectSession = useCallback(
-    (nextId: string | null): void => {
-      if (nextId === null) {
-        return
+  const ensureDraftSession = useCallback((): void => {
+    setDraftSession((current) => current ?? createDraftSession(null))
+  }, [setDraftSession])
+
+  const killSessionTerminals = useCallback(
+    (sessionId: string): void => {
+      const paneState = store.get(terminalPaneStatesAtom)[sessionId]
+      const tabIds = paneState ? paneState.tabs.map((tab) => tab.id) : ['term-1']
+      for (const tabId of tabIds) {
+        void client.terminal.kill({ id: `${sessionId}:${tabId}` })
       }
-      // Discard untouched Draft Sessions automatically when switching away.
-      // 切走时自动丢弃未发生修改的空 Draft Session，避免产生空壳记录。
-      if (draftSession && nextId !== draftSession.id) {
-        setDraftSession(null)
-      }
-      setSelectedSessionId(nextId)
     },
-    [draftSession]
+    [store]
   )
 
   const handleCreateDraftSession = useCallback(
@@ -176,9 +210,9 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
       const project = projectId ? (projectsById.get(projectId) ?? null) : null
       const draft = createDraftSession(project)
       setDraftSession(draft)
-      setSelectedSessionId(draft.id)
+      void navigate({ to: '/' })
     },
-    [projectsById]
+    [navigate, projectsById, setDraftSession]
   )
 
   const handleAddProject = useCallback(async (): Promise<void> => {
@@ -196,8 +230,8 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
     await invalidateWorkspace()
     const draft = createDraftSession(created)
     setDraftSession(draft)
-    setSelectedSessionId(draft.id)
-  }, [invalidateWorkspace])
+    void navigate({ to: '/' })
+  }, [invalidateWorkspace, navigate, setDraftSession])
 
   const handleAddProjectRoot = useCallback(
     async (project: ProjectDto): Promise<void> => {
@@ -235,7 +269,14 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
           updatedAtMs: Date.now()
         }
         setDraftSession(null)
-        void orpc.session.save.call(promoted).then(() => invalidateWorkspace())
+        void orpc.session.save.call(promoted).then(async () => {
+          await invalidateWorkspace()
+          await navigate({
+            to: '/sessions/$sessionId',
+            params: { sessionId: promoted.id },
+            replace: true
+          })
+        })
         return
       }
       const existing = activePersisted.find((session) => session.id === sessionId)
@@ -250,7 +291,7 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
         })
         .then(() => invalidateWorkspace())
     },
-    [activePersisted, draftSession, invalidateWorkspace]
+    [activePersisted, draftSession, invalidateWorkspace, navigate, setDraftSession]
   )
 
   const handleChangeDraftEnv = useCallback(
@@ -267,7 +308,7 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
         .call({ ...existing, envMode, branch })
         .then(() => invalidateWorkspace())
     },
-    [activePersisted, draftSession, invalidateWorkspace]
+    [activePersisted, draftSession, invalidateWorkspace, setDraftSession]
   )
 
   const handleBeforeFirstSend = useCallback(
@@ -319,11 +360,23 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
       if (draftSession?.id === sessionId) {
         setDraftSession(null)
       }
-      setSelectedSessionId(saved.id)
       await invalidateWorkspace()
+      await navigate({
+        to: '/sessions/$sessionId',
+        params: { sessionId: saved.id },
+        replace: true
+      })
       return true
     },
-    [activePersisted, draftSession, invalidateWorkspace, projectsById, repoInfoByRoot]
+    [
+      activePersisted,
+      draftSession,
+      invalidateWorkspace,
+      navigate,
+      projectsById,
+      repoInfoByRoot,
+      setDraftSession
+    ]
   )
 
   const handleRenameSession = useCallback(
@@ -333,6 +386,11 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
         setDraftSession(null)
         await orpc.session.save.call(promoted)
         await invalidateWorkspace()
+        await navigate({
+          to: '/sessions/$sessionId',
+          params: { sessionId: promoted.id },
+          replace: true
+        })
         return
       }
       const existing = activePersisted.find((session) => session.id === sessionId)
@@ -342,12 +400,14 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
       await orpc.session.save.call({ ...existing, title })
       await invalidateWorkspace()
     },
-    [activePersisted, draftSession, invalidateWorkspace]
+    [activePersisted, draftSession, invalidateWorkspace, navigate, setDraftSession]
   )
 
   const finalizeArchive = useCallback(
     async (session: SessionDto, removeWorktree: boolean, repoRoot: string | null) => {
       disposeAgentStream(panelStreamId(session.id, PRIMARY_PANEL_ID))
+      killSessionTerminals(session.id)
+      clearSessionUiState(session.id)
       if (removeWorktree && session.worktreePath && repoRoot) {
         await orpc.worktree.remove.call({
           repoRoot,
@@ -357,8 +417,27 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
       }
       await orpc.session.archive.call({ id: session.id })
       await invalidateWorkspace()
+      if (activeRouteSessionId === session.id) {
+        const remaining = activePersisted.find((item) => item.id !== session.id)
+        if (remaining) {
+          await navigate({
+            to: '/sessions/$sessionId',
+            params: { sessionId: remaining.id },
+            replace: true
+          })
+        } else {
+          await navigate({ to: '/', replace: true })
+        }
+      }
     },
-    [invalidateWorkspace]
+    [
+      activePersisted,
+      activeRouteSessionId,
+      clearSessionUiState,
+      invalidateWorkspace,
+      killSessionTerminals,
+      navigate
+    ]
   )
 
   const handleRequestArchiveSession = useCallback(
@@ -385,98 +464,89 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
         await finalizeArchive(session, false, null)
       })()
     },
-    [draftSession, finalizeArchive, projectsById]
+    [draftSession, finalizeArchive, projectsById, setDraftSession]
   )
 
   const handleRestoreSession = useCallback(
     async (sessionId: string): Promise<void> => {
       await orpc.session.unarchive.call({ id: sessionId })
-      setSelectedSessionId(sessionId)
       await invalidateWorkspace()
+      await navigate({ to: '/sessions/$sessionId', params: { sessionId } })
     },
-    [invalidateWorkspace]
+    [invalidateWorkspace, navigate]
   )
 
   const handleDeleteSession = useCallback(
     async (session: SessionDto): Promise<void> => {
+      disposeAgentStream(panelStreamId(session.id, PRIMARY_PANEL_ID))
+      killSessionTerminals(session.id)
+      clearSessionUiState(session.id)
       await orpc.session.delete.call({ id: session.id })
       await invalidateWorkspace()
+      if (activeRouteSessionId === session.id) {
+        await navigate({ to: '/', replace: true })
+      }
     },
-    [invalidateWorkspace]
+    [
+      activeRouteSessionId,
+      clearSessionUiState,
+      invalidateWorkspace,
+      killSessionTerminals,
+      navigate
+    ]
+  )
+
+  const contextValue = useMemo<SessionsWorkspaceContextValue>(
+    () => ({
+      projectsById,
+      activePersisted,
+      repoInfoByRoot,
+      isSessionsPending: sessionsQuery.isPending,
+      draftSession,
+      hotkeysEnabled: dialogState === null,
+      ensureDraftSession,
+      onUpdateLayout: handleUpdateLayout,
+      onChangeDraftEnv: handleChangeDraftEnv,
+      onBeforeFirstSend: handleBeforeFirstSend
+    }),
+    [
+      activePersisted,
+      dialogState,
+      draftSession,
+      ensureDraftSession,
+      handleBeforeFirstSend,
+      handleChangeDraftEnv,
+      handleUpdateLayout,
+      projectsById,
+      repoInfoByRoot,
+      sessionsQuery.isPending
+    ]
   )
 
   return (
-    <Activity mode={visible ? 'visible' : 'hidden'}>
-      <TabsPrimitive.Root
-        activation="automatic"
-        className="h-full min-h-0 min-w-0"
-        onValueChange={handleSelectSession}
-        orientation="vertical"
-        value={effectiveActiveId}
-      >
-        {visible ? (
-          <WorkspaceSidebarContent>
-            <SessionsSidebar
-              activeSessions={activeSessions}
-              archivedSessions={archivedSessions}
-              onAddProject={() => void handleAddProject()}
-              onAddProjectRoot={(project) => void handleAddProjectRoot(project)}
-              onCreateDraftSession={handleCreateDraftSession}
-              onDeleteSession={(session) => void handleDeleteSession(session)}
-              onRenameProject={(id, name) => void handleRenameProject(id, name)}
-              onRenameSession={(id, title) => void handleRenameSession(id, title)}
-              onRequestArchiveSession={handleRequestArchiveSession}
-              onRequestRemoveProject={(project, origin) => {
-                closeOrigin.current = origin
-                setDialogState({ kind: 'remove-project', project })
-              }}
-              onRestoreSession={(id) => void handleRestoreSession(id)}
-              projects={projects}
-              sidebarRef={sidebarRef}
-            />
-          </WorkspaceSidebarContent>
-        ) : null}
+    <SessionsWorkspaceContext.Provider value={contextValue}>
+      <WorkspaceSidebarContent>
+        <SessionsSidebar
+          activeSessions={activeSessions}
+          archivedSessions={archivedSessions}
+          onAddProject={() => void handleAddProject()}
+          onAddProjectRoot={(project) => void handleAddProjectRoot(project)}
+          onCreateDraftSession={handleCreateDraftSession}
+          onDeleteSession={(session) => void handleDeleteSession(session)}
+          onRenameProject={(id, name) => void handleRenameProject(id, name)}
+          onRenameSession={(id, title) => void handleRenameSession(id, title)}
+          onRequestArchiveSession={handleRequestArchiveSession}
+          onRequestRemoveProject={(project, origin) => {
+            closeOrigin.current = origin
+            setDialogState({ kind: 'remove-project', project })
+          }}
+          onRestoreSession={(id) => void handleRestoreSession(id)}
+          projects={projects}
+          sidebarRef={sidebarRef}
+        />
+      </WorkspaceSidebarContent>
 
-        {activeSessions.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3">
-            <p className="text-muted-foreground text-sm">No active sessions</p>
-            <div className="flex gap-2">
-              <Button onClick={() => handleCreateDraftSession(null)} size="sm" variant="secondary">
-                New Scratch
-              </Button>
-              <Button onClick={() => void handleAddProject()} size="sm" variant="outline">
-                Add Project
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
-        {activeSessions.map(({ session }) => {
-          const project = session.projectId ? projectsById.get(session.projectId) : undefined
-          const roots = project?.roots ?? []
-          const repoInfo = roots.length === 1 ? (repoInfoByRoot.get(roots[0]) ?? null) : null
-          return (
-            <TabsPrimitive.Panel
-              className="h-full min-h-0 min-w-0"
-              key={session.id}
-              keepMounted
-              value={session.id}
-            >
-              <Activity mode={session.id === effectiveActiveId ? 'visible' : 'hidden'}>
-                <SessionGrid
-                  hotkeysEnabled={dialogState === null}
-                  onBeforeFirstSend={handleBeforeFirstSend}
-                  onChangeDraftEnv={handleChangeDraftEnv}
-                  onUpdateLayout={handleUpdateLayout}
-                  repoInfo={repoInfo}
-                  roots={roots}
-                  session={session}
-                />
-              </Activity>
-            </TabsPrimitive.Panel>
-          )
-        })}
-      </TabsPrimitive.Root>
+      <Outlet />
 
       <AlertDialog
         onOpenChange={(open) => {
@@ -565,6 +635,6 @@ export function NewSessionPage({ visible }: { readonly visible: boolean }): Reac
           ) : null}
         </AlertDialogPopup>
       </AlertDialog>
-    </Activity>
+    </SessionsWorkspaceContext.Provider>
   )
 }

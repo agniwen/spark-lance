@@ -11,10 +11,11 @@ import {
 } from '@renderer/components/ui/select'
 import { Switch } from '@renderer/components/ui/switch'
 import { shortcuts } from '@renderer/lib/shortcuts'
+import { lastSessionIdAtom } from '@renderer/state/workspace/session-ui-store'
 import { submitWithModEnterAtom, themeAtom } from '@renderer/state/workspace/settings-atoms'
 import type { ThemePreference } from '@renderer/state/workspace/settings-atoms'
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
-import { useAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 
@@ -27,6 +28,7 @@ const themeItems: Array<{ value: ThemePreference; label: string }> = [
 export function SettingsPage(): React.JSX.Element {
   const [theme, setTheme] = useAtom(themeAtom)
   const [submitWithModEnter, setSubmitWithModEnter] = useAtom(submitWithModEnterAtom)
+  const lastSessionId = useAtomValue(lastSessionIdAtom)
   const formatForDisplay = useFormatForDisplay()
   const submitShortcutLabel = formatForDisplay(shortcuts.submitMessage.hotkey, {
     parts: true
@@ -37,9 +39,19 @@ export function SettingsPage(): React.JSX.Element {
     <>
       <WorkspaceSidebarContent>
         <nav className="workspace-navigation" aria-label="Settings">
-          <WorkspaceSidebarLink to="/" icon={ArrowLeftIcon}>
-            Back to workspace
-          </WorkspaceSidebarLink>
+          {lastSessionId ? (
+            <WorkspaceSidebarLink
+              icon={ArrowLeftIcon}
+              params={{ sessionId: lastSessionId }}
+              to="/sessions/$sessionId"
+            >
+              Back to workspace
+            </WorkspaceSidebarLink>
+          ) : (
+            <WorkspaceSidebarLink icon={ArrowLeftIcon} to="/">
+              Back to workspace
+            </WorkspaceSidebarLink>
+          )}
           <ScrollArea className="min-h-0 flex-1" scrollFade>
             <div>
               <p className="workspace-navigation-label">Settings</p>

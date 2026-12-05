@@ -20,6 +20,23 @@
   flex-direction: column;
 }
 
+.session-empty {
+  position: relative;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.session-empty :is(h1, h2) {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: max(24px, calc((100cqh - var(--grid-panel-header-height) - 120px) / 2));
+  transform: translateY(-50%);
+  font-size: 18px;
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 .session-body {
   display: grid;
   flex: 1;
@@ -93,6 +110,8 @@
 
 .session-branch-pill {
   display: inline-flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
   max-inline-size: 200px;
   align-items: center;
   gap: 4px;
@@ -101,6 +120,7 @@
   background: var(--secondary);
   color: var(--secondary-foreground);
   font-size: 12px;
+  line-height: 16px;
 }
 
 .session-diff-body {
@@ -132,10 +152,27 @@
 .session-diff-stats,
 .session-diff-row-counts {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.session-diff-stats {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.session-diff-row-counts {
+  font-size: 11px;
+  line-height: 1;
+}
+
+@container (max-width: 360px) {
+  .session-diff-cite-label {
+    display: none;
+  }
 }
 
 .session-diff-stat-add {

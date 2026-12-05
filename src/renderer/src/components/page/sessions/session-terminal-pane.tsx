@@ -3,17 +3,17 @@ import { TerminalWindowIcon } from '@phosphor-icons/react/dist/csr/TerminalWindo
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { Button } from '@renderer/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
+import {
+  createDefaultTerminalPaneState,
+  terminalPaneStatesAtom
+} from '@renderer/state/workspace/session-ui-store'
+import type { TerminalPaneState, TerminalTab } from '@renderer/state/workspace/session-ui-store'
+import { useAtom } from 'jotai'
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { client } from '../../../lib/orpc'
 import { useSessionContext } from './session-context'
 import { useTerminalTabDrag } from './use-terminal-tab-drag'
 import { useWtermTerminal } from './use-wterm-terminal'
-
-interface TerminalTab {
-  readonly id: string
-  readonly title: string
-  readonly cwd: string | null
-}
 
 function directoryLabel(cwd: string | null): string {
   if (!cwd) {
@@ -125,16 +125,34 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
   const { sessionId, cwd, roots, worktreePath, isMultiRoot } = useSessionContext()
   const availableRoots = worktreePath ? [worktreePath] : [...roots]
   const listRef = useRef<HTMLDivElement>(null)
-  const nextId = useRef(2)
-  const [tabs, setTabs] = useState<ReadonlyArray<TerminalTab>>(() => [
-    { id: 'term-1', title: 'Terminal 1', cwd }
-  ])
-  const [activeId, setActiveId] = useState('term-1')
+  const [paneStates, setPaneStates] = useAtom(terminalPaneStatesAtom)
+  const paneState = paneStates[sessionId] ?? createDefaultTerminalPaneState(cwd)
+  const { tabs, activeId } = paneState
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  const handleReorder = useCallback((sourceId: string, targetId: string): void => {
-    setTabs((current) => swapTerminalTabs(current, sourceId, targetId))
-  }, [])
+  const updatePaneState = useCallback(
+    (updater: (current: TerminalPaneState) => TerminalPaneState): void => {
+      setPaneStates((all) => {
+        const current = all[sessionId] ?? createDefaultTerminalPaneState(cwd)
+        const next = updater(current)
+        if (next === current) {
+          return all
+        }
+        return { ...all, [sessionId]: next }
+      })
+    },
+    [cwd, sessionId, setPaneStates]
+  )
+
+  const handleReorder = useCallback(
+    (sourceId: string, targetId: string): void => {
+      updatePaneState((current) => ({
+        ...current,
+        tabs: swapTerminalTabs(current.tabs, sourceId, targetId)
+      }))
+    },
+    [updatePaneState]
+  )
 
   const { draggingId, startTabDrag } = useTerminalTabDrag({
     listRef,
@@ -145,28 +163,35 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0]
 
   function addTab(targetCwd: string | null): void {
-    const seq = nextId.current++
-    const id = `term-${seq}`
-    setTabs((current) => [...current, { id, title: `Terminal ${seq}`, cwd: targetCwd }])
-    setActiveId(id)
+    updatePaneState((current) => {
+      const seq = current.nextSeq
+      const id = `term-${seq}`
+      return {
+        tabs: [...current.tabs, { id, title: `Terminal ${seq}`, cwd: targetCwd }],
+        activeId: id,
+        nextSeq: seq + 1
+      }
+    })
   }
 
   function renameTab(id: string, title: string): void {
-    setTabs((current) =>
-      current.map((tab) => (tab.id === id && tab.title !== title ? { ...tab, title } : tab))
-    )
+    updatePaneState((current) => ({
+      ...current,
+      tabs: current.tabs.map((tab) => (tab.id === id && tab.title !== title ? { ...tab, title } : tab))
+    }))
   }
 
   function closeTab(id: string): void {
-    setTabs((current) => {
-      if (current.length <= 1) {
+    updatePaneState((current) => {
+      if (current.tabs.length <= 1) {
         return current
       }
-      const next = current.filter((tab) => tab.id !== id)
-      if (activeId === id) {
-        setActiveId(next[0].id)
+      const nextTabs = current.tabs.filter((tab) => tab.id !== id)
+      return {
+        ...current,
+        tabs: nextTabs,
+        activeId: current.activeId === id ? nextTabs[0].id : current.activeId
       }
-      return next
     })
     void client.terminal.kill({ id: `${sessionId}:${id}` })
   }
@@ -220,7 +245,7 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
                   <button
                     aria-selected={tab.id === activeTab?.id}
                     className="session-terminal-tab-trigger"
-                    onClick={() => setActiveId(tab.id)}
+                    onClick={() => updatePaneState((current) => ({ ...current, activeId: tab.id }))}
                     onDoubleClick={() => setEditingId(tab.id)}
                     onKeyDown={(event) => {
                       if (event.key === 'F2') {

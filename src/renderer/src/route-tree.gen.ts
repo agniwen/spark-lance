@@ -10,16 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WorkspaceRouteRouteImport } from './routes/_workspace/route'
-import { Route as WorkspaceIndexRouteImport } from './routes/_workspace/index'
+import { Route as WorkspaceSessionsRouteRouteImport } from './routes/_workspace/_sessions/route'
 import { Route as WorkspaceSettingsRouteImport } from './routes/_workspace/settings'
+import { Route as WorkspaceSessionsIndexRouteImport } from './routes/_workspace/_sessions/index'
+import { Route as WorkspaceSessionsSessionsSessionIdRouteImport } from './routes/_workspace/_sessions/sessions.$sessionId'
 
 const WorkspaceRouteRoute = WorkspaceRouteRouteImport.update({
   id: '/_workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WorkspaceIndexRoute = WorkspaceIndexRouteImport.update({
-  id: '/',
-  path: '/',
+const WorkspaceSessionsRouteRoute = WorkspaceSessionsRouteRouteImport.update({
+  id: '/_sessions',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
 const WorkspaceSettingsRoute = WorkspaceSettingsRouteImport.update({
@@ -27,27 +28,48 @@ const WorkspaceSettingsRoute = WorkspaceSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
+const WorkspaceSessionsIndexRoute = WorkspaceSessionsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => WorkspaceSessionsRouteRoute,
+} as any)
+const WorkspaceSessionsSessionsSessionIdRoute =
+  WorkspaceSessionsSessionsSessionIdRouteImport.update({
+    id: '/sessions/$sessionId',
+    path: '/sessions/$sessionId',
+    getParentRoute: () => WorkspaceSessionsRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof WorkspaceIndexRoute
+  '/': typeof WorkspaceSessionsIndexRoute
   '/settings': typeof WorkspaceSettingsRoute
+  '/sessions/$sessionId': typeof WorkspaceSessionsSessionsSessionIdRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof WorkspaceSessionsIndexRoute
   '/settings': typeof WorkspaceSettingsRoute
-  '/': typeof WorkspaceIndexRoute
+  '/sessions/$sessionId': typeof WorkspaceSessionsSessionsSessionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_workspace': typeof WorkspaceRouteRouteWithChildren
+  '/_workspace/_sessions': typeof WorkspaceSessionsRouteRouteWithChildren
   '/_workspace/settings': typeof WorkspaceSettingsRoute
-  '/_workspace/': typeof WorkspaceIndexRoute
+  '/_workspace/_sessions/': typeof WorkspaceSessionsIndexRoute
+  '/_workspace/_sessions/sessions/$sessionId': typeof WorkspaceSessionsSessionsSessionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/settings'
+  fullPaths: '/' | '/settings' | '/sessions/$sessionId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/settings' | '/'
-  id: '__root__' | '/_workspace' | '/_workspace/settings' | '/_workspace/'
+  to: '/' | '/settings' | '/sessions/$sessionId'
+  id:
+    | '__root__'
+    | '/_workspace'
+    | '/_workspace/_sessions'
+    | '/_workspace/settings'
+    | '/_workspace/_sessions/'
+    | '/_workspace/_sessions/sessions/$sessionId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -63,11 +85,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_workspace/': {
-      id: '/_workspace/'
-      path: '/'
+    '/_workspace/_sessions': {
+      id: '/_workspace/_sessions'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof WorkspaceIndexRouteImport
+      preLoaderRoute: typeof WorkspaceSessionsRouteRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
     '/_workspace/settings': {
@@ -77,17 +99,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/_workspace/_sessions/': {
+      id: '/_workspace/_sessions/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof WorkspaceSessionsIndexRouteImport
+      parentRoute: typeof WorkspaceSessionsRouteRoute
+    }
+    '/_workspace/_sessions/sessions/$sessionId': {
+      id: '/_workspace/_sessions/sessions/$sessionId'
+      path: '/sessions/$sessionId'
+      fullPath: '/sessions/$sessionId'
+      preLoaderRoute: typeof WorkspaceSessionsSessionsSessionIdRouteImport
+      parentRoute: typeof WorkspaceSessionsRouteRoute
+    }
   }
 }
 
+interface WorkspaceSessionsRouteRouteChildren {
+  WorkspaceSessionsIndexRoute: typeof WorkspaceSessionsIndexRoute
+  WorkspaceSessionsSessionsSessionIdRoute: typeof WorkspaceSessionsSessionsSessionIdRoute
+}
+
+const WorkspaceSessionsRouteRouteChildren: WorkspaceSessionsRouteRouteChildren =
+  {
+    WorkspaceSessionsIndexRoute: WorkspaceSessionsIndexRoute,
+    WorkspaceSessionsSessionsSessionIdRoute:
+      WorkspaceSessionsSessionsSessionIdRoute,
+  }
+
+const WorkspaceSessionsRouteRouteWithChildren =
+  WorkspaceSessionsRouteRoute._addFileChildren(
+    WorkspaceSessionsRouteRouteChildren,
+  )
+
 interface WorkspaceRouteRouteChildren {
+  WorkspaceSessionsRouteRoute: typeof WorkspaceSessionsRouteRouteWithChildren
   WorkspaceSettingsRoute: typeof WorkspaceSettingsRoute
-  WorkspaceIndexRoute: typeof WorkspaceIndexRoute
 }
 
 const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
+  WorkspaceSessionsRouteRoute: WorkspaceSessionsRouteRouteWithChildren,
   WorkspaceSettingsRoute: WorkspaceSettingsRoute,
-  WorkspaceIndexRoute: WorkspaceIndexRoute,
 }
 
 const WorkspaceRouteRouteWithChildren = WorkspaceRouteRoute._addFileChildren(

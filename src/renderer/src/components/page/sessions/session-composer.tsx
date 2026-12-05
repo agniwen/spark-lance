@@ -72,6 +72,7 @@ export const SessionComposer = memo(function SessionComposer({
         onRegisterInsert={handleRegisterInsert}
         onSend={handleSend}
         placeholder="Describe a task…"
+        streamId={streamId}
         submitDisabled={!agentConnected || isStreaming}
       />
     </>

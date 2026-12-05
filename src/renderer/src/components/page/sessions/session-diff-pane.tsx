@@ -14,10 +14,15 @@ import { Button } from '@renderer/components/ui/button'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { DIFF_HIGHLIGHT_OPTIONS, getDiffWorkerPool } from '@renderer/lib/diff-worker-pool'
 import { orpc } from '@renderer/lib/orpc'
+import {
+  defaultDiffPaneState,
+  diffPaneStatesAtom
+} from '@renderer/state/workspace/session-ui-store'
+import type { DiffPaneState } from '@renderer/state/workspace/session-ui-store'
 import { themeAtom } from '@renderer/state/workspace/settings-atoms'
 import { useQuery } from '@tanstack/react-query'
-import { useAtomValue } from 'jotai'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAtom, useAtomValue } from 'jotai'
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import type { GitDiffFileDto, GitDiffStatus, GitRepoDiffDto } from '../../../../../shared/contract'
 import { useSessionContext } from './session-context'
 
@@ -165,17 +170,31 @@ function useSyncDiffFileTree(
 }
 
 export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Element {
-  const { isScratch, isMultiRoot, roots, worktreePath, citeReference } = useSessionContext()
+  const { sessionId, isScratch, isMultiRoot, roots, worktreePath, citeReference } =
+    useSessionContext()
   const activeRoots = useMemo(
     () => (worktreePath ? [worktreePath] : [...roots]),
     [roots, worktreePath]
   )
   const themeType = useResolvedThemeType()
   const treeThemeStyles = useVitesseTreeStyles(themeType)
-  const [diffStyle, setDiffStyle] = useState<'split' | 'unified'>('unified')
-  const [sidebarMode, setSidebarMode] = useState<'tree' | 'list'>('tree')
-  const [selectedPath, setSelectedPath] = useState<string | null>(null)
+  const [diffStates, setDiffStates] = useAtom(diffPaneStatesAtom)
+  const { diffStyle, sidebarMode, selectedPath } = diffStates[sessionId] ?? defaultDiffPaneState
   const syncingSelectionRef = useRef(false)
+
+  const updateDiffState = useCallback(
+    (updater: (current: DiffPaneState) => DiffPaneState): void => {
+      setDiffStates((all) => {
+        const current = all[sessionId] ?? defaultDiffPaneState
+        const next = updater(current)
+        if (next === current) {
+          return all
+        }
+        return { ...all, [sessionId]: next }
+      })
+    },
+    [sessionId, setDiffStates]
+  )
 
   const diffQuery = useQuery({
     ...orpc.git.diff.queryOptions({ input: { roots: activeRoots } }),
@@ -236,8 +255,10 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
     }
     const next = selected.at(-1)
     if (next && entryByTreePath.has(next)) {
-      setSelectedPath(next)
-    } 
+      updateDiffState((current) =>
+        current.selectedPath === next ? current : { ...current, selectedPath: next }
+      )
+    }
   })
 
   const hasDiffEntries = entries.length > 0
@@ -286,12 +307,12 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
   return (
     <div className="session-diff-shell">
       <div className="session-tool-toolbar">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           {repos.flatMap((repo) =>
             repo.isGitRepo && repo.branch
               ? [
                   <span className="session-branch-pill" key={repo.rootPath}>
-                    <GitBranchIcon size={12} />
+                    <GitBranchIcon className="shrink-0" size={12} />
                     <span className="truncate">
                       {isMultiRoot ? `${repo.repoName}: ${repo.branch}` : repo.branch}
                     </span>
@@ -299,7 +320,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
                 ]
               : []
           )}
-          <span className="text-muted-foreground text-xs tabular-nums">
+          <span className="shrink-0 whitespace-nowrap text-muted-foreground text-xs tabular-nums">
             {entries.length === 0 ? 'Clean working tree' : `${entries.length} files`}
           </span>
           {entries.length > 0 ? (
@@ -314,7 +335,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
           ) : null}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {activeEntry ? (
             <Button
               aria-label="Cite file in chat"
@@ -324,12 +345,17 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
               variant="ghost"
             >
               <AtIcon size={14} />
-              <span>Cite</span>
+              <span className="session-diff-cite-label">Cite</span>
             </Button>
           ) : null}
           <Button
             aria-label={diffStyle === 'unified' ? 'Switch to split diff' : 'Switch to unified diff'}
-            onClick={() => setDiffStyle((current) => (current === 'unified' ? 'split' : 'unified'))}
+            onClick={() =>
+              updateDiffState((current) => ({
+                ...current,
+                diffStyle: current.diffStyle === 'unified' ? 'split' : 'unified'
+              }))
+            }
             size="icon-xs"
             title={diffStyle === 'unified' ? 'Split view' : 'Unified view'}
             variant="ghost"
@@ -365,7 +391,12 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
                   aria-label={
                     sidebarMode === 'tree' ? 'Switch to flat file list' : 'Switch to file tree'
                   }
-                  onClick={() => setSidebarMode((mode) => (mode === 'tree' ? 'list' : 'tree'))}
+                  onClick={() =>
+                    updateDiffState((current) => ({
+                      ...current,
+                      sidebarMode: current.sidebarMode === 'tree' ? 'list' : 'tree'
+                    }))
+                  }
                   size="icon-xs"
                   title={sidebarMode === 'tree' ? 'Flat list' : 'Tree view'}
                   variant="ghost"
@@ -399,7 +430,12 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
                         className="session-diff-list-row"
                         data-selected={isSelected}
                         key={entry.treePath}
-                        onClick={() => setSelectedPath(entry.treePath)}
+                        onClick={() =>
+                          updateDiffState((current) => ({
+                            ...current,
+                            selectedPath: entry.treePath
+                          }))
+                        }
                         title={entry.treePath}
                         type="button"
                       >

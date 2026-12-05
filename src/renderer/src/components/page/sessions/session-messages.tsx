@@ -21,6 +21,14 @@ export const SessionMessages = memo(function SessionMessages({
   const stream = useSyncExternalStore(subscribe, getSnapshot)
   const Heading = headingLevel
 
+  if (stream.phase === 'idle') {
+    return (
+      <div className="session-empty">
+        <Heading id={headingId}>Spark Lance</Heading>
+      </div>
+    )
+  }
+
   return (
     <ScrollArea className="session-scroll" scrollFade>
       <div className="session-body">

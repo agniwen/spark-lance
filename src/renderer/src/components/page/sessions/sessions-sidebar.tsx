@@ -14,8 +14,13 @@ import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/work
 import { Button } from '@renderer/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
-import { TabsPrimitive } from '@renderer/components/ui/tabs'
+import {
+  sidebarArchivedOpenAtom,
+  sidebarCollapsedProjectsAtom
+} from '@renderer/state/workspace/session-ui-store'
 import type { ProjectDto, SessionDto } from '../../../../../shared/contract'
+import { Link } from '@tanstack/react-router'
+import { useAtom } from 'jotai'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import type { SessionAttentionStatus } from './session-context'
@@ -71,9 +76,9 @@ function InlineNameInput({
         event.preventDefault()
         cancelled.current = event.key === 'Escape'
         const input = event.currentTarget
-        const tab = input.parentElement?.querySelector<HTMLElement>('[role="tab"]')
+        const link = input.parentElement?.querySelector<HTMLElement>('a, button')
         input.blur()
-        tab?.focus()
+        link?.focus()
       }}
     />
   )
@@ -96,8 +101,8 @@ function SessionRow({
   const isEditing = editingId === session.id
 
   return (
-    <div className="workspace-tab-row" key={session.id} role="presentation">
-      <TabsPrimitive.Tab
+    <div className="workspace-tab-row" key={session.id}>
+      <Button
         aria-label={session.title}
         className="workspace-sidebar-link"
         onDoubleClick={() => onStartEdit(session.id)}
@@ -112,8 +117,9 @@ function SessionRow({
             onStartEdit(session.id)
           }
         }}
-        render={<Button size="sm" variant="ghost" />}
-        value={session.id}
+        render={<Link params={{ sessionId: session.id }} to="/sessions/$sessionId" />}
+        size="sm"
+        variant="ghost"
       >
         <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
           {attentionStatus === 'idle' ? (
@@ -129,7 +135,7 @@ function SessionRow({
             <span className="truncate">{session.branch}</span>
           </span>
         ) : null}
-      </TabsPrimitive.Tab>
+      </Button>
       {isEditing ? (
         <InlineNameInput
           label="Session name"
@@ -184,8 +190,8 @@ export function SessionsSidebar({
 }: SessionsSidebarProps): React.JSX.Element {
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null)
-  const [collapsedProjects, setCollapsedProjects] = useState<ReadonlySet<string>>(() => new Set())
-  const [archivedOpen, setArchivedOpen] = useState(false)
+  const [collapsedProjects, setCollapsedProjects] = useAtom(sidebarCollapsedProjectsAtom)
+  const [archivedOpen, setArchivedOpen] = useAtom(sidebarArchivedOpenAtom)
 
   // Hide unpersisted draft sessions in the sidebar until they are saved to SQLite.
   // 未写入 SQLite 的内存草稿 Session 不在侧边栏展示，避免出现无意义的占位项。
@@ -218,7 +224,7 @@ export function SessionsSidebar({
   return (
     <nav ref={sidebarRef} className="workspace-navigation" aria-label="Workspace">
       <ScrollArea className="min-h-0 flex-1" scrollFade>
-        <TabsPrimitive.List aria-label="Sessions" className="grid gap-3">
+        <div className="grid gap-3">
           <div>
             <div className="workspace-section-header">
               <p className="workspace-navigation-label">Scratch</p>
@@ -432,7 +438,7 @@ export function SessionsSidebar({
               ) : null}
             </div>
           ) : null}
-        </TabsPrimitive.List>
+        </div>
       </ScrollArea>
       <div className="workspace-navigation-footer">
         <WorkspaceSidebarLink to="/settings" icon={GearIcon}>

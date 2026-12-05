@@ -10,14 +10,18 @@ import {
 import type { ComposerValue } from '@renderer/components/ui/composer'
 import { insertPlainText } from '@renderer/lib/composer-document'
 import { shortcuts } from '@renderer/lib/shortcuts'
+import { composerDraftsAtom } from '@renderer/state/workspace/session-ui-store'
 import { submitWithModEnterAtom } from '@renderer/state/workspace/settings-atoms'
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
-import { useAtomValue } from 'jotai'
-import { memo, useEffect, useRef, useState } from 'react'
+import { useAtom, useAtomValue } from 'jotai'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 
+const EMPTY_DRAFT: ComposerValue = []
+
 export interface ChatComposerProps {
+  readonly streamId: string
   readonly placeholder: string
   readonly inputLabel: string
   readonly describedBy?: string
@@ -83,6 +87,7 @@ function handleComposerSubmitKeyDown(
 }
 
 export const ChatComposer = memo(function ChatComposer({
+  streamId,
   placeholder,
   inputLabel,
   describedBy,
@@ -91,12 +96,31 @@ export const ChatComposer = memo(function ChatComposer({
   onRegisterInsert,
   onSend
 }: ChatComposerProps): React.JSX.Element {
-  const [draft, setDraft] = useState<ComposerValue>([])
+  const [drafts, setDrafts] = useAtom(composerDraftsAtom)
+  const draft = drafts[streamId] ?? EMPTY_DRAFT
   const composerRef = useRef<HTMLFormElement>(null)
   const submitWithModEnter = useAtomValue(submitWithModEnterAtom)
 
+  const updateDraft = useCallback(
+    (updater: ComposerValue | ((current: ComposerValue) => ComposerValue)): void => {
+      setDrafts((all) => {
+        const current = all[streamId] ?? EMPTY_DRAFT
+        const next = typeof updater === 'function' ? updater(current) : updater
+        if (next.length === 0) {
+          if (!(streamId in all)) {
+            return all
+          }
+          const { [streamId]: _removed, ...rest } = all
+          return rest
+        }
+        return { ...all, [streamId]: next }
+      })
+    },
+    [setDrafts, streamId]
+  )
+
   useRegisterInsert(onRegisterInsert, (text: string) => {
-    setDraft((current) => {
+    updateDraft((current) => {
       const prefix = current.length > 0 ? ' ' : ''
       return [...current, { type: 'text', text: `${prefix}${text} ` }]
     })
@@ -117,9 +141,9 @@ export const ChatComposer = memo(function ChatComposer({
             return
           }
           onSend(text)
-          setDraft([])
+          updateDraft(EMPTY_DRAFT)
         }}
-        onValueChange={setDraft}
+        onValueChange={updateDraft}
       >
         <ComposerInput
           aria-describedby={describedBy}
