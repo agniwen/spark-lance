@@ -5,8 +5,10 @@ import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
 import { ListBulletsIcon } from '@phosphor-icons/react/dist/csr/ListBullets'
 import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
 import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
+import { resolveTheme } from '@pierre/diffs'
 import { PatchDiff } from '@pierre/diffs/react'
-import type { GitStatusEntry } from '@pierre/trees'
+import { themeToTreeStyles } from '@pierre/trees'
+import type { GitStatusEntry, TreeThemeStyles } from '@pierre/trees'
 import { FileTree, useFileTree } from '@pierre/trees/react'
 import { Button } from '@renderer/components/ui/button'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
@@ -50,11 +52,8 @@ const PIERRE_TREE_UNSAFE_CSS = `
   ${SHADOW_SCROLLBAR_CSS}
   :host {
     --trees-bg-override: transparent;
-    --trees-fg-override: var(--foreground);
-    --trees-fg-muted-override: var(--workspace-muted);
-    --trees-selected-bg-override: color-mix(in srgb, currentColor 10%, transparent);
-    --trees-hover-bg-override: color-mix(in srgb, currentColor 6%, transparent);
-    --trees-border-color-override: color-mix(in srgb, currentColor 12%, transparent);
+    --trees-selected-focused-border-color-override: transparent;
+    --trees-focus-ring-color-override: color-mix(in srgb, var(--foreground) 16%, transparent);
     --trees-font-family-override: var(--font-sans);
     --trees-font-size-override: 0.75rem;
   }
@@ -96,6 +95,18 @@ function useResolvedThemeType(): 'light' | 'dark' {
     return 'light'
   }
   return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+}
+
+// Resolve Vitesse Light/Dark Shiki theme and map it onto --trees-theme-* CSS variables.
+// 解析 Vitesse Light/Dark Shiki 主题并映射到 @pierre/trees 的 --trees-theme-* 变量。
+function useVitesseTreeStyles(themeType: 'light' | 'dark'): TreeThemeStyles | undefined {
+  const themeName = themeType === 'dark' ? 'vitesse-dark' : 'vitesse-light'
+  const query = useQuery({
+    queryKey: ['pierre-tree-theme', themeName],
+    queryFn: async () => themeToTreeStyles(await resolveTheme(themeName)),
+    staleTime: Infinity
+  })
+  return query.data
 }
 
 function useLatestCallback<Args extends ReadonlyArray<unknown>>(
@@ -159,6 +170,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
     [roots, worktreePath]
   )
   const themeType = useResolvedThemeType()
+  const treeThemeStyles = useVitesseTreeStyles(themeType)
   const [diffStyle, setDiffStyle] = useState<'split' | 'unified'>('unified')
   const [sidebarMode, setSidebarMode] = useState<'tree' | 'list'>('tree')
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
@@ -367,7 +379,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
                 aria-label="Changed files"
                 className="min-h-0 flex-1 overflow-hidden px-1.5 py-1"
                 model={model}
-                style={{ colorScheme: themeType }}
+                style={{ ...treeThemeStyles, colorScheme: themeType }}
               />
             ) : (
               <ScrollArea className="min-h-0 flex-1" scrollFade>
@@ -414,6 +426,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
                   disableWorkerPool
                   options={{
                     diffStyle,
+                    theme: { dark: 'vitesse-dark', light: 'vitesse-light' },
                     themeType,
                     unsafeCSS: SHADOW_SCROLLBAR_CSS
                   }}
