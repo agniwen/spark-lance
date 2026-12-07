@@ -142,7 +142,12 @@ export function DialogDescription({
   className,
   ...props
 }: React.ComponentProps<typeof DialogDescriptionPrimitive>): React.ReactElement | null {
-  return <DialogDescriptionPrimitive className={cn('text-muted-foreground text-sm', className)} {...props} />
+  return (
+    <DialogDescriptionPrimitive
+      className={cn('text-muted-foreground text-sm', className)}
+      {...props}
+    />
+  )
 }
 
 export function DialogPanel({

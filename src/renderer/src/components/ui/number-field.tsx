@@ -122,10 +122,7 @@ export function NumberFieldScrubArea({
   }
 
   return (
-    <NumberInputScrubArea
-      className={cn('flex cursor-ew-resize', className)}
-      {...props}
-    >
+    <NumberInputScrubArea className={cn('flex cursor-ew-resize', className)} {...props}>
       <Label className="cursor-ew-resize" htmlFor={context.fieldId}>
         {label}
       </Label>

@@ -149,7 +149,10 @@ export function useWtermTerminal({
       if (
         event
           .composedPath()
-          .some((node) => typeof node === 'object' && node !== null && 'tagName' in node && node.tagName === 'A')
+          .some(
+            (node) =>
+              typeof node === 'object' && node !== null && 'tagName' in node && node.tagName === 'A'
+          )
       ) {
         return
       }

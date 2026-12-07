@@ -27,8 +27,13 @@ export function Input({
       'text-muted-foreground file:me-3 file:bg-transparent file:font-medium file:text-foreground file:text-sm'
   )
 
-  const { controller: _controller, debug: _debug, render: _render, onValueChange: _onValueChange, ...nativeProps } =
-    props
+  const {
+    controller: _controller,
+    debug: _debug,
+    render: _render,
+    onValueChange: _onValueChange,
+    ...nativeProps
+  } = props
 
   return (
     <span

@@ -28,8 +28,7 @@ export function Textarea({
       <TextareaPrimitive
         className={cn(
           'field-sizing-content min-h-17.5 w-full rounded-[inherit] px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1.5)-1px)] text-foreground outline-none placeholder:text-muted-foreground/72',
-          size === 'sm' &&
-            'min-h-16.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)]',
+          size === 'sm' && 'min-h-16.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)]',
           size === 'lg' && 'min-h-18.5 py-[calc(--spacing(2)-1px)]'
         )}
         {...props}

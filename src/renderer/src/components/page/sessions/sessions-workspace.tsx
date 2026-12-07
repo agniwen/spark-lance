@@ -26,15 +26,7 @@ import type {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
 import { useAtom, useSetAtom, useStore } from 'jotai'
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { panelStreamId } from './session-grid'
 import {
   createDefaultSessionTiling,
@@ -487,13 +479,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
         await navigate({ to: '/', replace: true })
       }
     },
-    [
-      activeRouteSessionId,
-      clearSessionUiState,
-      invalidateWorkspace,
-      killSessionTerminals,
-      navigate
-    ]
+    [activeRouteSessionId, clearSessionUiState, invalidateWorkspace, killSessionTerminals, navigate]
   )
 
   const contextValue = useMemo<SessionsWorkspaceContextValue>(

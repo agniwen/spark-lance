@@ -65,7 +65,10 @@ function isStyleObject(value: unknown): value is CSSProperties {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function mergeElementProps<T extends object, U extends object>(baseProps: T, overrideProps: U) {
+export function mergeElementProps<T extends object, U extends object>(
+  baseProps: T,
+  overrideProps: U
+) {
   const entries = new Map<string, unknown>(Object.entries(baseProps))
 
   for (const [key, value] of Object.entries(overrideProps)) {
@@ -109,8 +112,7 @@ export function renderElement<T extends ElementType>(
   { render, ...props }: RenderElementProps<T>,
   refs: Array<ElementRef<ComponentRef<T>> | undefined | null> = []
 ): ReactElement {
-  const refProp =
-    'ref' in props && isRefValue<ComponentRef<T>>(props.ref) ? props.ref : undefined
+  const refProp = 'ref' in props && isRefValue<ComponentRef<T>>(props.ref) ? props.ref : undefined
   const composedRef = composeRefs(...refs, refProp)
   const resolvedProps = composedRef ? { ...props, ref: composedRef } : props
 

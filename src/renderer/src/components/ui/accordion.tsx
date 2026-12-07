@@ -19,9 +19,7 @@ export function AccordionItem({
   className,
   ...props
 }: React.ComponentProps<typeof AccordionItemPrimitive>): React.ReactElement | null {
-  return (
-    <AccordionItemPrimitive className={cn('border-b last:border-b-0', className)} {...props} />
-  )
+  return <AccordionItemPrimitive className={cn('border-b last:border-b-0', className)} {...props} />
 }
 
 export function AccordionTrigger({

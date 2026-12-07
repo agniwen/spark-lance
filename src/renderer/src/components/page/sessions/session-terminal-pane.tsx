@@ -357,7 +357,9 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
   function renameTab(id: string, title: string): void {
     updatePaneState((current) => ({
       ...current,
-      tabs: current.tabs.map((tab) => (tab.id === id && tab.title !== title ? { ...tab, title } : tab))
+      tabs: current.tabs.map((tab) =>
+        tab.id === id && tab.title !== title ? { ...tab, title } : tab
+      )
     }))
   }
 

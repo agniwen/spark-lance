@@ -8,7 +8,10 @@ export function Label({
 }: React.ComponentProps<typeof LabelPrimitive>): React.ReactElement | null {
   return (
     <LabelPrimitive
-      className={cn('inline-flex items-center gap-2 font-medium text-foreground text-sm/4', className)}
+      className={cn(
+        'inline-flex items-center gap-2 font-medium text-foreground text-sm/4',
+        className
+      )}
       {...props}
     />
   )

@@ -6,5 +6,7 @@ export function CheckboxGroup<T extends string = string>({
   className,
   ...props
 }: React.ComponentProps<typeof CheckboxGroupRoot<T>>): React.ReactElement {
-  return <CheckboxGroupRoot className={cn('flex flex-col items-start gap-3', className)} {...props} />
+  return (
+    <CheckboxGroupRoot className={cn('flex flex-col items-start gap-3', className)} {...props} />
+  )
 }

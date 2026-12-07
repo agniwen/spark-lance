@@ -149,7 +149,12 @@ export function SheetDescription({
   className,
   ...props
 }: React.ComponentProps<typeof DrawerDescriptionPrimitive>): React.ReactElement | null {
-  return <DrawerDescriptionPrimitive className={cn('text-muted-foreground text-sm', className)} {...props} />
+  return (
+    <DrawerDescriptionPrimitive
+      className={cn('text-muted-foreground text-sm', className)}
+      {...props}
+    />
+  )
 }
 
 export function SheetPanel({

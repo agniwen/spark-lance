@@ -678,7 +678,9 @@ export function useComposerFilter(options?: Intl.CollatorOptions): {
     }
     const startsWith = (item: string, query: string): boolean => {
       if (!query) return true
-      return item.length >= query.length && collator.compare(item.slice(0, query.length), query) === 0
+      return (
+        item.length >= query.length && collator.compare(item.slice(0, query.length), query) === 0
+      )
     }
     return { contains, startsWith }
   }, [options])

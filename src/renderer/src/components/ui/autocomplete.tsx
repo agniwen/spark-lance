@@ -153,7 +153,9 @@ export function AutocompleteGroup({
   className,
   ...props
 }: React.ComponentProps<typeof AutocompleteGroupPrimitive>): React.ReactElement | null {
-  return <AutocompleteGroupPrimitive className={cn('[[role=group]+&]:mt-1.5', className)} {...props} />
+  return (
+    <AutocompleteGroupPrimitive className={cn('[[role=group]+&]:mt-1.5', className)} {...props} />
+  )
 }
 
 export function AutocompleteGroupLabel({
