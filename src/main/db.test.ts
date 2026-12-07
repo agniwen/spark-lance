@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'bun:test'
 import { createWorkspaceDb } from './db'
 
@@ -85,5 +89,83 @@ test('session archive, unarchive, and delete update visibility cleanly', () => {
     expect(db.listSessions(true)).toEqual([])
   } finally {
     db.close()
+  }
+})
+
+test('migrates pre-existing raw sqlite database without losing data', () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'spark-lance-db-migrate-'))
+  const dbPath = join(tempDir, 'spark-lance.sqlite')
+
+  try {
+    const legacy = new DatabaseSync(dbPath)
+    legacy.exec(`
+      CREATE TABLE projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        default_env_mode TEXT NOT NULL DEFAULT 'local',
+        position INTEGER NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL,
+        archived_at_ms INTEGER
+      );
+      CREATE TABLE project_roots (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        path TEXT NOT NULL,
+        PRIMARY KEY (project_id, position)
+      );
+      CREATE TABLE sessions (
+        id TEXT PRIMARY KEY,
+        project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        env_mode TEXT NOT NULL DEFAULT 'local',
+        env_locked INTEGER NOT NULL DEFAULT 0,
+        cwd TEXT,
+        worktree_path TEXT,
+        branch TEXT,
+        layout_json TEXT NOT NULL,
+        active_panel_id TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL,
+        archived_at_ms INTEGER
+      );
+      CREATE TABLE session_messages (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        panel_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL
+      );
+      INSERT INTO projects (id, name, default_env_mode, position, created_at_ms, updated_at_ms)
+      VALUES ('proj-legacy', 'Legacy', 'local', 0, 1000, 1000);
+      INSERT INTO project_roots (project_id, position, path)
+      VALUES ('proj-legacy', 0, '/tmp/legacy');
+      INSERT INTO sessions (
+        id, project_id, title, env_mode, env_locked, cwd, worktree_path, branch,
+        layout_json, active_panel_id, created_at_ms, updated_at_ms
+      ) VALUES (
+        'sess-legacy', 'proj-legacy', 'Old session', 'local', 1, '/tmp/legacy',
+        NULL, 'main', '{"type":"panel","id":"primary"}', 'primary', 1000, 1000
+      );
+    `)
+    legacy.close()
+
+    const db = createWorkspaceDb(dbPath)
+    try {
+      const projects = db.listProjects()
+      expect(projects.length).toEqual(1)
+      expect(projects[0].id).toEqual('proj-legacy')
+      expect(projects[0].roots).toEqual(['/tmp/legacy'])
+
+      const sessions = db.listSessions(true)
+      expect(sessions.length).toEqual(1)
+      expect(sessions[0].id).toEqual('sess-legacy')
+      expect(sessions[0].envLocked).toEqual(true)
+    } finally {
+      db.close()
+    }
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true })
   }
 })

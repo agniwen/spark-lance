@@ -1,0 +1,62 @@
+import { desc } from 'drizzle-orm'
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import type { EnvMode } from '../../shared/contract'
+
+export const projects = sqliteTable(
+  'projects',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    defaultEnvMode: text('default_env_mode').$type<EnvMode>().notNull().default('local'),
+    position: integer('position').notNull(),
+    createdAtMs: integer('created_at_ms').notNull(),
+    updatedAtMs: integer('updated_at_ms').notNull(),
+    archivedAtMs: integer('archived_at_ms')
+  },
+  (table) => [index('idx_projects_position').on(table.position, table.id)]
+)
+
+export const projectRoots = sqliteTable(
+  'project_roots',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    path: text('path').notNull()
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.position] })]
+)
+
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    envMode: text('env_mode').$type<EnvMode>().notNull().default('local'),
+    envLocked: integer('env_locked', { mode: 'boolean' }).notNull().default(false),
+    cwd: text('cwd'),
+    worktreePath: text('worktree_path'),
+    branch: text('branch'),
+    layoutJson: text('layout_json').notNull(),
+    activePanelId: text('active_panel_id').notNull(),
+    createdAtMs: integer('created_at_ms').notNull(),
+    updatedAtMs: integer('updated_at_ms').notNull(),
+    archivedAtMs: integer('archived_at_ms')
+  },
+  (table) => [
+    index('idx_sessions_project').on(table.projectId, table.archivedAtMs, desc(table.updatedAtMs))
+  ]
+)
+
+export const sessionMessages = sqliteTable('session_messages', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id')
+    .notNull()
+    .references(() => sessions.id, { onDelete: 'cascade' }),
+  panelId: text('panel_id').notNull(),
+  role: text('role').notNull(),
+  content: text('content').notNull(),
+  createdAtMs: integer('created_at_ms').notNull()
+})
