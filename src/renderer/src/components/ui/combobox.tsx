@@ -1,5 +1,4 @@
-import { CaretUpDownIcon } from '@phosphor-icons/react/dist/csr/CaretUpDown'
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { ChevronGrabberVerticalIcon, CloseIcon } from '@wonder-design/icons-react'
 import {
   Combobox as ComboboxRoot,
   ComboboxChip as ComboboxChipPrimitive,
@@ -128,7 +127,7 @@ export function ComboboxInput({
           )}
           {...triggerProps}
         >
-          <CaretUpDownIcon data-slot="combobox-icon" />
+          <ChevronGrabberVerticalIcon className="size-5" data-slot="combobox-icon" size={16} />
         </ComboboxTrigger>
       )}
       {showClear && (
@@ -139,7 +138,7 @@ export function ComboboxInput({
           )}
           {...clearProps}
         >
-          <XIcon />
+          <CloseIcon className="size-5" size={16} />
         </ComboboxClear>
       )}
     </div>
@@ -368,7 +367,7 @@ export function ComboboxChipRemove(
       className="h-full shrink-0 cursor-default px-1.5 opacity-80 hover:opacity-100 [&_svg:not([class*='size-'])]:size-3.5"
       {...props}
     >
-      <XIcon />
+      <CloseIcon className="size-4" size={16} />
     </ComboboxChipRemovePrimitive>
   )
 }

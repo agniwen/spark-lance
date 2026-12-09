@@ -122,8 +122,8 @@
 }
 
 .workspace-sidebar-toggle .workspace-icon {
-  inline-size: 16px;
-  block-size: 16px;
+  inline-size: 20px;
+  block-size: 20px;
 }
 
 .workspace-sidebar-toggle:hover,
@@ -211,8 +211,8 @@
 }
 
 .workspace-sidebar-link .workspace-icon {
-  inline-size: 16px;
-  block-size: 16px;
+  inline-size: 20px;
+  block-size: 20px;
 }
 
 .workspace-sidebar :focus-visible,
@@ -239,7 +239,7 @@
 
 .workspace-tab-row {
   --tab-inline-padding: 8px;
-  --tab-icon-size: 16px;
+  --tab-icon-size: 20px;
   --tab-icon-gap: 6px;
   --tab-label-start: calc(
     1px + var(--tab-inline-padding) + var(--tab-icon-size) + var(--tab-icon-gap)
@@ -388,8 +388,8 @@
 }
 
 .workspace-project-toggle .workspace-icon {
-  inline-size: 16px;
-  block-size: 16px;
+  inline-size: 20px;
+  block-size: 20px;
 }
 
 .workspace-project-roots-count {

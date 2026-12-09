@@ -1,15 +1,17 @@
-import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
-import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
-import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
-import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
-import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
-import { FolderPlusIcon } from '@phosphor-icons/react/dist/csr/FolderPlus'
-import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
-import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
-import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
-import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
+import {
+  ArchiveIcon,
+  ChatIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  GitBranchIcon,
+  MoreIcon,
+  PlusIcon,
+  ResetIcon,
+  SettingsIcon,
+  TrashIcon
+} from '@wonder-design/icons-react'
 import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/workspace-sidebar-link'
 import { Button } from '@renderer/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
@@ -123,7 +125,7 @@ function SessionRow({
       >
         <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
           {attentionStatus === 'idle' ? (
-            <ChatCircleIcon className="size-3.5" size={14} />
+            <ChatIcon className="size-5" size={16} />
           ) : (
             <span className="workspace-session-dot" data-status={attentionStatus} />
           )}
@@ -131,7 +133,7 @@ function SessionRow({
         <span className={isEditing ? 'invisible truncate' : 'truncate'}>{session.title}</span>
         {!isEditing && session.branch ? (
           <span className="workspace-session-branch" title={session.branch}>
-            <GitBranchIcon size={10} />
+            <GitBranchIcon size={16} />
             <span className="truncate">{session.branch}</span>
           </span>
         ) : null}
@@ -151,7 +153,7 @@ function SessionRow({
         title="Archive session"
         type="button"
       >
-        <ArchiveIcon aria-hidden="true" size={12} />
+        <ArchiveIcon aria-hidden="true" className="size-5" size={16} />
       </button>
     </div>
   )
@@ -235,7 +237,7 @@ export function SessionsSidebar({
                 title="New scratch session"
                 type="button"
               >
-                <PlusIcon size={13} />
+                <PlusIcon className="size-5" size={16} />
               </button>
             </div>
             <div className="grid gap-0.5">
@@ -267,7 +269,7 @@ export function SessionsSidebar({
                 title="Add project"
                 type="button"
               >
-                <FolderPlusIcon size={13} />
+                <FolderPlusIcon className="size-5" size={16} />
               </button>
             </div>
 
@@ -279,7 +281,7 @@ export function SessionsSidebar({
                 variant="ghost"
               >
                 <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
-                  <FolderPlusIcon className="size-3.5" size={14} />
+                  <FolderPlusIcon className="size-5" size={16} />
                 </span>
                 <span className="truncate">Add local folder…</span>
               </Button>
@@ -299,9 +301,13 @@ export function SessionsSidebar({
                           onClick={() => toggleProject(project.id)}
                           type="button"
                         >
-                          {isCollapsed ? <CaretRightIcon size={11} /> : <CaretDownIcon size={11} />}
+                          {isCollapsed ? (
+                            <ChevronRightIcon size={16} />
+                          ) : (
+                            <ChevronDownIcon size={16} />
+                          )}
                           <span className="workspace-icon" aria-hidden="true">
-                            <FolderIcon className="size-3.5" size={14} />
+                            <FolderIcon className="size-5" size={16} />
                           </span>
                           <span className={isEditingProject ? 'invisible truncate' : 'truncate'}>
                             {project.name}
@@ -334,7 +340,7 @@ export function SessionsSidebar({
                             title="New session"
                             type="button"
                           >
-                            <PlusIcon size={12} />
+                            <PlusIcon className="size-5" size={16} />
                           </button>
                           <Menu>
                             <MenuTrigger
@@ -344,23 +350,23 @@ export function SessionsSidebar({
                                   className="workspace-section-action"
                                   type="button"
                                 >
-                                  <DotsThreeIcon size={13} />
+                                  <MoreIcon className="size-5" size={16} />
                                 </button>
                               }
                             />
                             <MenuPopup align="start" side="bottom" sideOffset={4}>
                               <MenuItem onSelect={() => onAddProjectRoot(project)}>
-                                <FolderPlusIcon size={14} />
+                                <FolderPlusIcon className="size-5" size={16} />
                                 <span>Add root folder</span>
                               </MenuItem>
                               <MenuItem onSelect={() => setEditingProjectId(project.id)}>
-                                <FolderIcon size={14} />
+                                <FolderIcon className="size-5" size={16} />
                                 <span>Rename project</span>
                               </MenuItem>
                               <MenuItem
                                 onSelect={() => onRequestRemoveProject(project, document.body)}
                               >
-                                <TrashIcon size={14} />
+                                <TrashIcon className="size-5" size={16} />
                                 <span>Remove project</span>
                               </MenuItem>
                             </MenuPopup>
@@ -402,7 +408,7 @@ export function SessionsSidebar({
                 onClick={() => setArchivedOpen((open) => !open)}
                 type="button"
               >
-                {archivedOpen ? <CaretDownIcon size={11} /> : <CaretRightIcon size={11} />}
+                {archivedOpen ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
                 <span>Archived ({archivedSessions.length})</span>
               </button>
               {archivedOpen ? (
@@ -420,7 +426,7 @@ export function SessionsSidebar({
                           title="Restore session"
                           type="button"
                         >
-                          <ArrowCounterClockwiseIcon size={12} />
+                          <ResetIcon className="size-5" size={16} />
                         </button>
                         <button
                           aria-label={`Delete ${session.title}`}
@@ -429,7 +435,7 @@ export function SessionsSidebar({
                           title="Delete permanently"
                           type="button"
                         >
-                          <TrashIcon size={12} />
+                          <TrashIcon className="size-5" size={16} />
                         </button>
                       </div>
                     </div>
@@ -441,7 +447,7 @@ export function SessionsSidebar({
         </div>
       </ScrollArea>
       <div className="workspace-navigation-footer">
-        <WorkspaceSidebarLink to="/settings" icon={GearIcon}>
+        <WorkspaceSidebarLink to="/settings" icon={SettingsIcon}>
           Settings
         </WorkspaceSidebarLink>
       </div>

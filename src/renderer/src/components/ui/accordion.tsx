@@ -1,4 +1,4 @@
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { ChevronDownIcon } from '@wonder-design/icons-react'
 import {
   Accordion as AccordionRoot,
   AccordionHeader,
@@ -39,9 +39,10 @@ export function AccordionTrigger({
         {...props}
       >
         {children}
-        <CaretDownIcon
-          className="pointer-events-none size-4 shrink-0 translate-y-0.5 opacity-80 transition-transform duration-200 ease-in-out"
+        <ChevronDownIcon
+          className="pointer-events-none size-5 shrink-0 translate-y-0.5 opacity-80 transition-transform duration-200 ease-in-out"
           data-slot="accordion-indicator"
+          size={16}
         />
       </AccordionTriggerPrimitive>
     </AccordionHeader>

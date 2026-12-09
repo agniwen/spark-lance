@@ -1,5 +1,4 @@
-import { CaretUpDownIcon } from '@phosphor-icons/react/dist/csr/CaretUpDown'
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { ChevronGrabberVerticalIcon, CloseIcon } from '@wonder-design/icons-react'
 import {
   Autocomplete as AutocompleteRoot,
   AutocompleteClear as AutocompleteClearPrimitive,
@@ -75,7 +74,7 @@ export function AutocompleteInput({
           )}
           {...triggerProps}
         >
-          <CaretUpDownIcon data-slot="autocomplete-icon" />
+          <ChevronGrabberVerticalIcon className="size-5" data-slot="autocomplete-icon" size={16} />
         </AutocompleteTrigger>
       )}
       {showClear && (
@@ -86,7 +85,7 @@ export function AutocompleteInput({
           )}
           {...clearProps}
         >
-          <XIcon />
+          <CloseIcon className="size-5" size={16} />
         </AutocompleteClear>
       )}
     </div>
@@ -208,7 +207,7 @@ export function AutocompleteClear({
       )}
       {...props}
     >
-      <XIcon />
+      <CloseIcon className="size-5" size={16} />
     </AutocompleteClearPrimitive>
   )
 }

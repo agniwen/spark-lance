@@ -21,7 +21,7 @@
 - 文字颜色：主文字用 #181818，次要文字用 #6A6A6A。
 - 间距栅格：所有间距取 4px 的整数倍，不留例外。
 - 圆角：按组件尺寸与层级，在 8px 到 40px 之间取值（小按钮用小圆角，大弹窗用大圆角）。
-- 图标：使用 Phosphor（https://phosphoricons.com），字重 regular。图标放在 24px × 24px 的外框内。
+- 图标：使用 Wonder Icons（https://wonder.design/icons，包 `@wonder-design/icons-react`），提供 16px / 20px / 24px 独立光学尺寸绘制。图标放在 24px × 24px 的外框内。
 
 ## 4. 交互与桌面端菜单
 

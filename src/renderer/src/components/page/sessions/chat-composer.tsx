@@ -13,7 +13,7 @@ import { shortcuts } from '@renderer/lib/shortcuts'
 import { composerDraftsAtom } from '@renderer/state/workspace/session-ui-store'
 import { submitWithModEnterAtom } from '@renderer/state/workspace/settings-atoms'
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
-import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
+import { ArrowUpIcon } from '@wonder-design/icons-react'
 import { useAtom, useAtomValue } from 'jotai'
 import { memo, useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
@@ -162,7 +162,7 @@ export const ChatComposer = memo(function ChatComposer({
                   className="rounded-full before:rounded-full"
                   size="icon-sm"
                 >
-                  <ArrowUpIcon />
+                  <ArrowUpIcon className="size-5" size={16} />
                 </Button>
               }
             />

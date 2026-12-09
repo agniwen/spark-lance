@@ -16,8 +16,7 @@ import { submitWithModEnterAtom, themeAtom } from '@renderer/state/workspace/set
 import type { ThemePreference } from '@renderer/state/workspace/settings-atoms'
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
 import { useAtom, useAtomValue } from 'jotai'
-import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
-import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
+import { ArrowLeftIcon, SettingsIcon } from '@wonder-design/icons-react'
 
 const themeItems: Array<{ value: ThemePreference; label: string }> = [
   { value: 'system', label: 'System' },
@@ -55,7 +54,7 @@ export function SettingsPage(): React.JSX.Element {
           <ScrollArea className="min-h-0 flex-1" scrollFade>
             <div>
               <p className="workspace-navigation-label">Settings</p>
-              <WorkspaceSidebarLink to="/settings" icon={GearIcon}>
+              <WorkspaceSidebarLink to="/settings" icon={SettingsIcon}>
                 General
               </WorkspaceSidebarLink>
             </div>

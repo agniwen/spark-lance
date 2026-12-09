@@ -1,8 +1,10 @@
-import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
-import { ChatCircleTextIcon } from '@phosphor-icons/react/dist/csr/ChatCircleText'
-import { GitDiffIcon } from '@phosphor-icons/react/dist/csr/GitDiff'
-import { TerminalWindowIcon } from '@phosphor-icons/react/dist/csr/TerminalWindow'
-import type { Icon } from '@phosphor-icons/react/dist/lib/types'
+import {
+  ChatIcon,
+  ChatTextIcon,
+  PlusMinusSquareIcon,
+  TerminalSquareIcon
+} from '@wonder-design/icons-react'
+import type { WonderIcon } from '@wonder-design/icons-react'
 
 export type PanelKind = 'primary-chat' | 'side-chat' | 'diff' | 'terminal'
 
@@ -10,7 +12,7 @@ export interface PanelMeta {
   readonly kind: PanelKind
   readonly label: string
   readonly defaultTitle: string
-  readonly icon: Icon
+  readonly icon: WonderIcon
   // Whether at most one instance of this panel kind can exist in a Session.
   // 同一 Session 内是否只允许打开一个该类型面板。
   readonly singleton: boolean
@@ -25,7 +27,7 @@ export const panelRegistry: ReadonlyArray<PanelMeta> = [
     kind: 'primary-chat',
     label: 'Chat',
     defaultTitle: 'Chat',
-    icon: ChatCircleIcon,
+    icon: ChatIcon,
     singleton: true,
     closable: false,
     creatable: false
@@ -34,7 +36,7 @@ export const panelRegistry: ReadonlyArray<PanelMeta> = [
     kind: 'side-chat',
     label: 'Side Chat',
     defaultTitle: 'Side Chat',
-    icon: ChatCircleTextIcon,
+    icon: ChatTextIcon,
     singleton: false,
     closable: true,
     creatable: true
@@ -43,7 +45,7 @@ export const panelRegistry: ReadonlyArray<PanelMeta> = [
     kind: 'diff',
     label: 'Diff',
     defaultTitle: 'Diff',
-    icon: GitDiffIcon,
+    icon: PlusMinusSquareIcon,
     singleton: true,
     closable: true,
     creatable: true
@@ -52,7 +54,7 @@ export const panelRegistry: ReadonlyArray<PanelMeta> = [
     kind: 'terminal',
     label: 'Terminal',
     defaultTitle: 'Terminal',
-    icon: TerminalWindowIcon,
+    icon: TerminalSquareIcon,
     singleton: true,
     closable: true,
     creatable: true

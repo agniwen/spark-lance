@@ -1,8 +1,10 @@
-import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
-import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
-import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
-import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
-import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
+import {
+  CircleCheckFilledIcon,
+  CircleCrossIcon,
+  InfoCircleIcon,
+  LoaderIcon,
+  WarningIcon
+} from '@wonder-design/icons-react'
 import {
   createToaster,
   Toast,
@@ -16,10 +18,10 @@ import { buttonVariants } from '@renderer/components/ui/button'
 import { cn } from '@renderer/lib/utils'
 
 const TOAST_ICONS = {
-  error: WarningCircleIcon,
-  info: InfoIcon,
-  loading: CircleNotchIcon,
-  success: CheckCircleIcon,
+  error: CircleCrossIcon,
+  info: InfoCircleIcon,
+  loading: LoaderIcon,
+  success: CircleCheckFilledIcon,
   warning: WarningIcon
 } as const
 
@@ -98,10 +100,13 @@ export function ToastProvider({
               <div className="flex gap-2">
                 {Icon && (
                   <div
-                    className="[&>svg]:h-lh [&>svg]:w-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+                    className="[&>svg]:h-lh [&>svg]:w-5 [&_svg]:pointer-events-none [&_svg]:shrink-0"
                     data-slot="toast-icon"
                   >
-                    <Icon className="in-data-[type=loading]:animate-spin in-data-[type=error]:text-destructive in-data-[type=info]:text-info in-data-[type=success]:text-success in-data-[type=warning]:text-warning in-data-[type=loading]:opacity-80" />
+                    <Icon
+                      className="in-data-[type=loading]:animate-spin in-data-[type=error]:text-destructive in-data-[type=info]:text-info in-data-[type=success]:text-success in-data-[type=warning]:text-warning in-data-[type=loading]:opacity-80"
+                      size={16}
+                    />
                   </div>
                 )}
                 <div className="flex flex-col gap-0.5">

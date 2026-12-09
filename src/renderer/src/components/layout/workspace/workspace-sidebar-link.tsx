@@ -1,18 +1,18 @@
 import { Button } from '@renderer/components/ui/button'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import type { Icon } from '@phosphor-icons/react/dist/lib/types'
+import type { WonderIcon } from '@wonder-design/icons-react'
 
 type WorkspaceSidebarLinkProps =
   | {
       to: '/' | '/settings'
-      icon: Icon
+      icon: WonderIcon
       children: ReactNode
     }
   | {
       to: '/sessions/$sessionId'
       params: { sessionId: string }
-      icon: Icon
+      icon: WonderIcon
       children: ReactNode
     }
 
@@ -28,7 +28,7 @@ export function WorkspaceSidebarLink(props: WorkspaceSidebarLinkProps): React.JS
   return (
     <Button className="workspace-sidebar-link" render={link} size="sm" variant="ghost">
       <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
-        <Icon className="size-3.5" size={14} />
+        <Icon className="size-5" size={16} />
       </span>
       <span className="truncate">{children}</span>
     </Button>

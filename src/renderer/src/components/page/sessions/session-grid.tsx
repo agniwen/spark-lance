@@ -1,8 +1,10 @@
-import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
-import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
-import { GitForkIcon } from '@phosphor-icons/react/dist/csr/GitFork'
-import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import {
+  CloseIcon,
+  FolderIcon,
+  GitBranchIcon,
+  PlusIcon,
+  WorktreeIcon
+} from '@wonder-design/icons-react'
 import {
   chooseAddPanelDirection,
   computeDropPreview
@@ -95,7 +97,7 @@ const GridPanelView = memo(function GridPanelView({
         <div className="grid-panel-pill" data-dragging={isDragging}>
           {isOnlyPanel ? (
             <div className="grid-panel-title">
-              <Icon className="shrink-0" size={14} />
+              <Icon className="size-5 shrink-0" size={16} />
               <span className="truncate">{params.title}</span>
             </div>
           ) : (
@@ -106,7 +108,7 @@ const GridPanelView = memo(function GridPanelView({
               role="button"
               tabIndex={0}
             >
-              <Icon className="shrink-0" size={14} />
+              <Icon className="size-5 shrink-0" size={16} />
               <span className="truncate">{params.title}</span>
             </div>
           )}
@@ -117,7 +119,7 @@ const GridPanelView = memo(function GridPanelView({
               onClick={() => closePanel(id)}
               type="button"
             >
-              <XIcon size={12} />
+              <CloseIcon size={16} />
             </button>
           ) : null}
         </div>
@@ -418,9 +420,9 @@ export function SessionGrid({
             variant="ghost"
           >
             {session.envMode === 'worktree' ? (
-              <GitForkIcon className="size-3.5 shrink-0" size={13} />
+              <WorktreeIcon className="size-5 shrink-0" size={16} />
             ) : (
-              <FolderIcon className="size-3.5 shrink-0" size={13} />
+              <FolderIcon className="size-5 shrink-0" size={16} />
             )}
             <SelectValue />
           </SelectTrigger>
@@ -445,7 +447,7 @@ export function SessionGrid({
               size="sm"
               variant="ghost"
             >
-              <GitBranchIcon className="size-3.5 shrink-0" size={13} />
+              <GitBranchIcon className="size-5 shrink-0" size={16} />
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>
@@ -510,7 +512,7 @@ export function SessionGrid({
                   variant="ghost"
                 >
                   <span className="workspace-icon" aria-hidden="true">
-                    <PlusIcon size={16} />
+                    <PlusIcon className="size-5" size={16} />
                   </span>
                 </Button>
               }
@@ -528,7 +530,7 @@ export function SessionGrid({
                       key={panel.kind}
                       onSelect={() => addPanel(panel.kind)}
                     >
-                      <Icon size={16} />
+                      <Icon className="size-5" size={16} />
                       <span>{panel.label}</span>
                     </MenuItem>
                   )
@@ -546,7 +548,7 @@ export function SessionGrid({
               transform: `translate3d(${Math.round(draggingPanel.initialX)}px, ${Math.round(draggingPanel.initialY)}px, 0) translate(-50%, -50%)`
             }}
           >
-            <DragIcon className="shrink-0" size={14} />
+            <DragIcon className="size-5 shrink-0" size={16} />
             <span>{draggingPanel.title}</span>
           </div>
         ) : null}

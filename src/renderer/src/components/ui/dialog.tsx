@@ -1,4 +1,4 @@
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { CloseIcon } from '@wonder-design/icons-react'
 import {
   createDialogController,
   Dialog as DialogRoot,
@@ -80,7 +80,7 @@ export function DialogPopup({
             render={<Button size="icon" variant="ghost" />}
             {...closeProps}
           >
-            <XIcon />
+            <CloseIcon className="size-5" size={16} />
           </DialogClosePrimitive>
         )}
       </DialogContentPrimitive>

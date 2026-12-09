@@ -1,8 +1,10 @@
-import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
-import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
-import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
-import { TerminalWindowIcon } from '@phosphor-icons/react/dist/csr/TerminalWindow'
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CloseIcon,
+  PlusIcon,
+  TerminalSquareIcon
+} from '@wonder-design/icons-react'
 import { Button } from '@renderer/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
 import {
@@ -184,7 +186,7 @@ function TerminalSearchBar({
         title="Previous match (Shift+Enter)"
         variant="ghost"
       >
-        <ArrowUpIcon size={12} />
+        <ArrowUpIcon className="size-5" size={16} />
       </Button>
       <Button
         aria-label="Next match"
@@ -194,7 +196,7 @@ function TerminalSearchBar({
         title="Next match (Enter)"
         variant="ghost"
       >
-        <ArrowDownIcon size={12} />
+        <ArrowDownIcon className="size-5" size={16} />
       </Button>
       <Button
         aria-label="Close search"
@@ -203,7 +205,7 @@ function TerminalSearchBar({
         title="Close search (Esc)"
         variant="ghost"
       >
-        <XIcon size={12} />
+        <CloseIcon className="size-5" size={16} />
       </Button>
     </div>
   )
@@ -445,7 +447,7 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
                   onPointerDown={(event) => event.stopPropagation()}
                   type="button"
                 >
-                  <XIcon size={10} />
+                  <CloseIcon size={16} />
                 </button>
               </div>
             )
@@ -458,14 +460,14 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
               <MenuTrigger
                 render={
                   <Button aria-label="New terminal tab" size="icon-xs" variant="ghost">
-                    <PlusIcon size={14} />
+                    <PlusIcon className="size-5" size={16} />
                   </Button>
                 }
               />
               <MenuPopup align="end" side="bottom" sideOffset={4}>
                 {availableRoots.map((root) => (
                   <MenuItem key={root} onSelect={() => addTab(root)}>
-                    <TerminalWindowIcon size={14} />
+                    <TerminalSquareIcon className="size-5" size={16} />
                     <span>{directoryLabel(root)}</span>
                   </MenuItem>
                 ))}
@@ -479,7 +481,7 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
               title="New terminal tab"
               variant="ghost"
             >
-              <PlusIcon size={14} />
+              <PlusIcon className="size-5" size={16} />
             </Button>
           )}
         </div>

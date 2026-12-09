@@ -1,5 +1,4 @@
-import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
-import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
+import { MinusIcon, PlusIcon } from '@wonder-design/icons-react'
 import {
   NumberInput,
   NumberInputControl,
@@ -69,7 +68,7 @@ export function NumberFieldDecrement({
       )}
       {...props}
     >
-      <MinusIcon />
+      <MinusIcon className="size-5" size={16} />
     </NumberInputDecrement>
   )
 }
@@ -86,7 +85,7 @@ export function NumberFieldIncrement({
       )}
       {...props}
     >
-      <PlusIcon />
+      <PlusIcon className="size-5" size={16} />
     </NumberInputIncrement>
   )
 }

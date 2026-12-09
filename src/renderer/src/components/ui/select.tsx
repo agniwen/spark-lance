@@ -1,5 +1,4 @@
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { CaretUpDownIcon } from '@phosphor-icons/react/dist/csr/CaretUpDown'
+import { ChevronDownIcon, ChevronGrabberVerticalIcon } from '@wonder-design/icons-react'
 import {
   createSelectController,
   Select as SelectRoot,
@@ -25,7 +24,7 @@ import { cn } from '@renderer/lib/utils'
 export const Select: typeof SelectRoot = SelectRoot
 
 export const selectTriggerVariants = cva(
-  "relative inline-flex w-full min-w-36 select-none items-center justify-between gap-2 rounded-lg border border-input bg-background not-dark:bg-clip-padding px-[calc(--spacing(3)-1px)] text-left text-foreground shadow-xs/5 outline-none transition-shadow before:pointer-events-none before:absolute before:inset-px before:rounded-[calc(var(--radius-lg)-1px)] not-data-disabled:not-aria-invalid:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 data-disabled:pointer-events-none data-disabled:opacity-64 min-h-8 text-sm dark:bg-input/32 dark:not-data-disabled:not-aria-invalid:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 [[data-disabled],[aria-invalid],[data-pressed]]:shadow-none",
+  'relative inline-flex w-full min-w-36 select-none items-center justify-between gap-2 rounded-lg border border-input bg-background not-dark:bg-clip-padding px-[calc(--spacing(3)-1px)] text-left text-foreground shadow-xs/5 outline-none transition-shadow before:pointer-events-none before:absolute before:inset-px before:rounded-[calc(var(--radius-lg)-1px)] not-data-disabled:not-aria-invalid:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 data-disabled:pointer-events-none data-disabled:opacity-64 min-h-8 text-sm dark:bg-input/32 dark:not-data-disabled:not-aria-invalid:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [[data-disabled],[aria-invalid],[data-pressed]]:shadow-none',
   {
     defaultVariants: {
       size: 'default',
@@ -46,7 +45,7 @@ export const selectTriggerVariants = cva(
   }
 )
 
-export const selectTriggerIconClassName = '-me-1 opacity-80 size-4'
+export const selectTriggerIconClassName = '-me-1 opacity-80 size-5'
 
 export interface SelectButtonProps extends RenderElementProps<'button'> {
   size?: VariantProps<typeof selectTriggerVariants>['size']
@@ -66,7 +65,7 @@ export function SelectButton({
         <span className="flex-1 truncate in-data-placeholder:text-muted-foreground/72">
           {children}
         </span>
-        <CaretUpDownIcon className={selectTriggerIconClassName} />
+        <ChevronGrabberVerticalIcon className={selectTriggerIconClassName} size={16} />
       </>
     ),
     className: cn(selectTriggerVariants({ size }), 'min-w-0', className),
@@ -94,9 +93,9 @@ export function SelectTrigger({
       {children}
       <span aria-hidden="true" data-slot="select-icon">
         {variant === 'ghost' ? (
-          <CaretDownIcon className="size-3 opacity-60" />
+          <ChevronDownIcon className="size-4 opacity-60" size={16} />
         ) : (
-          <CaretUpDownIcon className={selectTriggerIconClassName} />
+          <ChevronGrabberVerticalIcon className={selectTriggerIconClassName} size={16} />
         )}
       </span>
     </SelectTriggerPrimitive>

@@ -1,4 +1,4 @@
-import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { ChevronRightIcon } from '@wonder-design/icons-react'
 import {
   Menu as MenuRoot,
   MenuCheckboxItem as MenuCheckboxItemPrimitive,
@@ -86,7 +86,7 @@ export function ContextMenuItem({
   return (
     <MenuItemPrimitive
       className={cn(
-        "flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-foreground outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-inset:ps-8 data-[variant=destructive]:text-destructive-foreground data-highlighted:text-accent-foreground data-disabled:opacity-64 min-h-7 text-sm [&>svg:not([class*='opacity-'])]:opacity-80 [&>svg:not([class*='size-'])]:size-4 [&>svg]:pointer-events-none [&>svg]:-mx-0.5 [&>svg]:shrink-0",
+        "flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-foreground outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-inset:ps-8 data-[variant=destructive]:text-destructive-foreground data-highlighted:text-accent-foreground data-disabled:opacity-64 min-h-7 text-sm [&>svg:not([class*='size-'])]:size-4 [&>svg]:pointer-events-none [&>svg]:-mx-0.5 [&>svg]:shrink-0",
         className
       )}
       data-inset={inset}
@@ -260,7 +260,7 @@ export function ContextMenuSubTrigger({
       {...props}
     >
       {children}
-      <CaretRightIcon className="ms-auto -me-0.5 opacity-80" />
+      <ChevronRightIcon className="ms-auto -me-0.5 size-5 opacity-80" size={16} />
     </MenuSubTriggerPrimitive>
   )
 }

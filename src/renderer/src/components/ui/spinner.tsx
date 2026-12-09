@@ -1,16 +1,18 @@
-import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
+import { LoaderIcon } from '@wonder-design/icons-react'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
 
 export function Spinner({
   className,
+  size = 16,
   ...props
-}: React.ComponentProps<typeof CircleNotchIcon>): React.ReactElement {
+}: React.ComponentProps<typeof LoaderIcon>): React.ReactElement {
   return (
-    <CircleNotchIcon
+    <LoaderIcon
       aria-label="Loading"
-      className={cn('animate-spin', className)}
+      className={cn('size-5 animate-spin', className)}
       role="status"
+      size={size}
       {...props}
     />
   )

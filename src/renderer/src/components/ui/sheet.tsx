@@ -1,4 +1,4 @@
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { CloseIcon } from '@wonder-design/icons-react'
 import {
   Drawer as DrawerRoot,
   DrawerBackdrop as DrawerBackdropPrimitive,
@@ -87,7 +87,7 @@ export function SheetPopup({
             render={<Button size="icon" variant="ghost" />}
             {...closeProps}
           >
-            <XIcon />
+            <CloseIcon className="size-5" size={16} />
           </DrawerClosePrimitive>
         )}
       </DrawerContentPrimitive>

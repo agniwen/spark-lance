@@ -1,10 +1,12 @@
-import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
-import { AtIcon } from '@phosphor-icons/react/dist/csr/At'
-import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns'
-import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
-import { ListBulletsIcon } from '@phosphor-icons/react/dist/csr/ListBullets'
-import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
-import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
+import {
+  FlexColumnIcon,
+  FlexRowIcon,
+  GitBranchIcon,
+  ListIcon,
+  ListTreeIcon,
+  MentionIcon,
+  RefreshIcon
+} from '@wonder-design/icons-react'
 import { resolveTheme } from '@pierre/diffs'
 import { PatchDiff, WorkerPoolContext } from '@pierre/diffs/react'
 import { themeToTreeStyles } from '@pierre/trees'
@@ -312,7 +314,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
             repo.isGitRepo && repo.branch
               ? [
                   <span className="session-branch-pill" key={repo.rootPath}>
-                    <GitBranchIcon className="shrink-0" size={12} />
+                    <GitBranchIcon className="shrink-0" size={16} />
                     <span className="truncate">
                       {isMultiRoot ? `${repo.repoName}: ${repo.branch}` : repo.branch}
                     </span>
@@ -344,7 +346,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
               title="Cite file in chat"
               variant="ghost"
             >
-              <AtIcon size={14} />
+              <MentionIcon className="size-5" size={16} />
               <span className="session-diff-cite-label">Cite</span>
             </Button>
           ) : null}
@@ -360,7 +362,11 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
             title={diffStyle === 'unified' ? 'Split view' : 'Unified view'}
             variant="ghost"
           >
-            {diffStyle === 'unified' ? <ColumnsIcon size={14} /> : <RowsIcon size={14} />}
+            {diffStyle === 'unified' ? (
+              <FlexRowIcon className="size-5" size={16} />
+            ) : (
+              <FlexColumnIcon className="size-5" size={16} />
+            )}
           </Button>
           <Button
             aria-label="Refresh diff"
@@ -369,7 +375,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
             title="Refresh diff"
             variant="ghost"
           >
-            <ArrowsClockwiseIcon size={14} />
+            <RefreshIcon className="size-5" size={16} />
           </Button>
         </div>
       </div>
@@ -402,9 +408,9 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
                   variant="ghost"
                 >
                   {sidebarMode === 'tree' ? (
-                    <ListBulletsIcon size={14} />
+                    <ListIcon className="size-5" size={16} />
                   ) : (
-                    <TreeStructureIcon size={14} />
+                    <ListTreeIcon className="size-5" size={16} />
                   )}
                 </Button>
               </div>
