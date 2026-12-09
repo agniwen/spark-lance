@@ -420,9 +420,10 @@
 }
 
 .workspace-project-sessions .workspace-tab-row {
-  /* Align child session icon (1px button border + 24px padding = 25px) with project folder icon (8px + 11px caret + 6px gap = 25px). */
-  /* 将子 Session 图标起始位置（1px 边框 + 24px 内边距 = 25px）与 Project 文件夹图标（8px + 11px 箭头 + 6px 间距 = 25px）像素级对齐。 */
-  --tab-inline-padding: 24px;
+  /* Align child session label (1px button border + 55px padding = 56px) with project title (8px + 16px caret + 6px gap + 20px folder icon + 6px gap = 56px). */
+  /* 将子 Session 文本起始位置（1px 边框 + 55px 内边距 = 56px）与 Project 标题（8px + 16px 箭头 + 6px 间距 + 20px 文件夹图标 + 6px 间距 = 56px）像素级对齐。 */
+  --tab-inline-padding: 55px;
+  --tab-label-start: calc(1px + var(--tab-inline-padding));
 }
 
 .workspace-session-dot {
@@ -473,7 +474,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  padding-inline: 12px 4px;
+  padding-inline: 30px 4px;
   border-radius: 6px;
 }
 

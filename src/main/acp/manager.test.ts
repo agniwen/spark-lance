@@ -1,0 +1,274 @@
+import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AgentEventDto } from '../../shared/contract'
+import { AcpManager } from './manager'
+import { AcpProviderStore } from './providers'
+
+function createMockAgentScript(dir: string): string {
+  const sdkPath = join(
+    process.cwd(),
+    'node_modules',
+    '@agentclientprotocol',
+    'sdk',
+    'dist',
+    'v1',
+    'stable',
+    'acp.js'
+  )
+  const scriptPath = join(dir, 'mock-acp-agent.mjs')
+  const source = `
+import { Readable, Writable } from 'node:stream'
+import { agent, ndJsonStream, PROTOCOL_VERSION } from ${JSON.stringify(sdkPath)}
+
+const stream = ndJsonStream(
+  Writable.toWeb(process.stdout),
+  Readable.toWeb(process.stdin)
+)
+
+let currentModel = 'alpha'
+let currentEffort = 'medium'
+let currentSpeed = 'false'
+
+function buildConfigOptions() {
+  const options = [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: currentModel,
+      options: [
+        { value: 'alpha', name: 'Alpha' },
+        { value: 'beta', name: 'Beta' }
+      ]
+    },
+    {
+      id: 'reasoning_effort',
+      name: 'Reasoning Effort',
+      category: 'thought_level',
+      type: 'select',
+      currentValue: currentEffort,
+      options:
+        currentModel === 'beta'
+          ? [
+              { value: 'medium', name: 'Medium' },
+              { value: 'high', name: 'High' },
+              { value: 'xhigh', name: 'Extra High' }
+            ]
+          : [
+              { value: 'low', name: 'Low' },
+              { value: 'medium', name: 'Medium' },
+              { value: 'high', name: 'High' }
+            ]
+    }
+  ]
+  if (currentModel === 'beta') {
+    options.push({
+      id: 'fast',
+      name: 'Speed',
+      category: 'speed',
+      type: 'select',
+      currentValue: currentSpeed,
+      options: [
+        { value: 'false', name: 'Standard' },
+        { value: 'true', name: 'Fast' }
+      ]
+    })
+  }
+  return options
+}
+
+const app = agent({ name: 'mock-acp-agent' })
+  .onRequest('initialize', (ctx) => ({
+    protocolVersion: Math.min(ctx.params.protocolVersion, PROTOCOL_VERSION),
+    agentInfo: { name: 'MockAgent', version: '0.9.0' },
+    agentCapabilities: {}
+  }))
+  .onRequest('session/new', () => ({
+    sessionId: 'mock-session-1',
+    configOptions: buildConfigOptions()
+  }))
+  .onRequest('session/set_config_option', (ctx) => {
+    if (ctx.params.configId === 'model' && typeof ctx.params.value === 'string') {
+      currentModel = ctx.params.value
+    } else if (ctx.params.configId === 'reasoning_effort' && typeof ctx.params.value === 'string') {
+      currentEffort = ctx.params.value
+    } else if (ctx.params.configId === 'fast' && typeof ctx.params.value === 'string') {
+      currentSpeed = ctx.params.value
+    }
+    return { configOptions: buildConfigOptions() }
+  })
+  .onRequest('session/prompt', async (ctx) => {
+    const promptText = ctx.params.prompt[0]?.type === 'text' ? ctx.params.prompt[0].text : ''
+    await ctx.client.notify('session/update', {
+      sessionId: ctx.params.sessionId,
+      update: {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Planning step' }
+      }
+    })
+    await ctx.client.notify('session/update', {
+      sessionId: ctx.params.sessionId,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'tool-1',
+        title: 'Read README.md',
+        kind: 'read',
+        status: 'in_progress'
+      }
+    })
+    const perm = await ctx.client.request('session/request_permission', {
+      sessionId: ctx.params.sessionId,
+      toolCall: { toolCallId: 'tool-1', title: 'Read README.md', kind: 'read' },
+      options: [
+        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'deny', name: 'Deny', kind: 'reject_once' }
+      ]
+    })
+    const decision = perm.outcome.outcome === 'selected' ? perm.outcome.optionId : 'cancelled'
+    await ctx.client.notify('session/update', {
+      sessionId: ctx.params.sessionId,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'tool-1',
+        status: 'completed'
+      }
+    })
+    await ctx.client.notify('session/update', {
+      sessionId: ctx.params.sessionId,
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: {
+          type: 'text',
+          text: \`Echo(\${decision},\${currentModel},\${currentEffort},\${currentSpeed}): \${promptText}\`
+        }
+      }
+    })
+    return { stopReason: 'end_turn' }
+  })
+
+app.connect(stream)
+`
+  writeFileSync(scriptPath, source, 'utf8')
+  return scriptPath
+}
+
+test('AcpManager probes, syncs configOptions, streams thought/tool/permission/text, and disposes cleanly', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spark-lance-acp-mgr-'))
+  try {
+    const scriptPath = createMockAgentScript(dir)
+    const nodeBin = process.execPath
+    const settingsPath = join(dir, 'acp-settings.json')
+
+    const store = new AcpProviderStore(settingsPath, {
+      resolveBinary: (cmd) => (cmd === nodeBin ? nodeBin : null),
+      readVersion: () => Promise.resolve('mock 0.9.0')
+    })
+
+    await store.updateProviderConfig({
+      id: 'custom',
+      enabled: true,
+      customCommand: nodeBin,
+      customArgs: [scriptPath]
+    })
+    store.setDefaultProvider('custom')
+
+    const manager = new AcpManager(store)
+    try {
+      const probe = await manager.probeProvider('custom')
+      expect(probe).toEqual({
+        ok: true,
+        agentName: 'MockAgent',
+        agentVersion: '0.9.0',
+        protocolVersion: 1,
+        error: null
+      })
+
+      const initialConfig = await manager.getProviderConfig('custom')
+      expect(
+        initialConfig.map((opt) => ({ id: opt.id, kind: opt.kind, value: opt.currentValue }))
+      ).toEqual([
+        { id: 'model', kind: 'model', value: 'alpha' },
+        { id: 'reasoning_effort', kind: 'thought_level', value: 'medium' }
+      ])
+
+      const afterModelSwitch = await manager.setProviderConfigOption({
+        id: 'custom',
+        configId: 'model',
+        value: 'beta'
+      })
+      expect(
+        afterModelSwitch.map((opt) => ({ id: opt.id, kind: opt.kind, value: opt.currentValue }))
+      ).toEqual([
+        { id: 'model', kind: 'model', value: 'beta' },
+        { id: 'reasoning_effort', kind: 'thought_level', value: 'medium' },
+        { id: 'fast', kind: 'speed', value: 'false' }
+      ])
+
+      await manager.setProviderConfigOption({
+        id: 'custom',
+        configId: 'reasoning_effort',
+        value: 'xhigh'
+      })
+      await manager.setProviderConfigOption({
+        id: 'custom',
+        configId: 'fast',
+        value: 'true'
+      })
+
+      const events: Array<AgentEventDto> = []
+      let seenRequestId = ''
+      for await (const event of manager.stream({
+        streamId: 'test-stream',
+        prompt: 'hello acp',
+        cwd: dir,
+        providerId: 'custom'
+      })) {
+        events.push(event)
+        if (event.type === 'permission_request') {
+          seenRequestId = event.requestId
+          expect(manager.respondPermission(event.requestId, 'allow')).toEqual(true)
+        }
+      }
+
+      expect(seenRequestId.length > 0).toEqual(true)
+      expect(events).toEqual([
+        { type: 'status', phase: 'connecting', stopReason: null },
+        { type: 'status', phase: 'ready', stopReason: null },
+        { type: 'thought', text: 'Planning step' },
+        {
+          type: 'tool_call',
+          toolCallId: 'tool-1',
+          title: 'Read README.md',
+          kind: 'read',
+          status: 'in_progress'
+        },
+        {
+          type: 'permission_request',
+          requestId: seenRequestId,
+          title: 'Read README.md',
+          kind: 'read',
+          options: [
+            { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+            { optionId: 'deny', name: 'Deny', kind: 'reject_once' }
+          ]
+        },
+        {
+          type: 'tool_call',
+          toolCallId: 'tool-1',
+          title: 'Read README.md',
+          kind: 'read',
+          status: 'completed'
+        },
+        { type: 'text', text: 'Echo(allow,beta,xhigh,true): hello acp' },
+        { type: 'status', phase: 'completed', stopReason: 'end_turn' }
+      ])
+    } finally {
+      manager.disposeAll()
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

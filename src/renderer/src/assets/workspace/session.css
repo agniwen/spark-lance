@@ -82,6 +82,121 @@
   padding-inline: 0;
 }
 
+.session-composer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 2px;
+}
+
+.session-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 20px 4px 24px;
+}
+
+.session-turn {
+  display: grid;
+  gap: 12px;
+}
+
+.session-turn-prompt {
+  justify-self: end;
+  max-inline-size: min(82%, 40rem);
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--secondary);
+}
+
+.session-turn-response {
+  display: grid;
+  gap: 10px;
+}
+
+.session-turn-thought {
+  display: grid;
+  gap: 6px;
+}
+
+.session-turn-thought-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  cursor: default;
+}
+
+.session-turn-thought-toggle:hover {
+  color: var(--foreground);
+}
+
+.session-turn-thought-body {
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--border);
+}
+
+.session-turn-tools {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-turn-tool-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--secondary) 60%, transparent);
+}
+
+.session-turn-tool-dot {
+  inline-size: 6px;
+  block-size: 6px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+}
+
+.session-turn-tool-dot[data-status='in_progress'],
+.session-turn-tool-dot[data-status='pending'] {
+  background: var(--workspace-accent);
+}
+
+.session-turn-tool-dot[data-status='completed'] {
+  background: #22c55e;
+}
+
+.session-turn-tool-dot[data-status='failed'] {
+  background: var(--destructive);
+}
+
+.session-turn-tool-status {
+  margin-inline-start: auto;
+  flex: none;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.session-turn-permission {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+
 .session-diff-shell,
 .session-terminal-shell {
   display: grid;

@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { traceRpc } from '../shared/rpc-log'
 import icon from '../../resources/icon.png?asset'
+import { AcpManager } from './acp/manager'
+import { AcpProviderStore } from './acp/providers'
 import { createWorkspaceDb } from './db'
 import { createTerminalManager } from './pty'
 import { createRouter } from './router'
@@ -147,7 +149,10 @@ async function start(): Promise<void> {
 
   const db = createWorkspaceDb(join(app.getPath('userData'), 'spark-lance.sqlite'))
   const terminals = createTerminalManager()
+  const acpProviders = new AcpProviderStore(join(app.getPath('userData'), 'acp-settings.json'))
+  const acp = new AcpManager(acpProviders)
   app.on('before-quit', () => {
+    acp.disposeAll()
     terminals.disposeAll()
     db.close()
   })
@@ -155,6 +160,8 @@ async function start(): Promise<void> {
   const router = createRouter({
     db,
     terminals,
+    acpProviders,
+    acp,
     pickDirectories: async () => {
       const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
       const options: Electron.OpenDialogOptions = {

@@ -1,5 +1,7 @@
 import { implement } from '@orpc/server'
 import { contract } from '../shared/contract'
+import type { AcpManager } from './acp/manager'
+import type { AcpProviderStore } from './acp/providers'
 import type { WorkspaceDb } from './db'
 import {
   createManagedWorktree,
@@ -15,6 +17,8 @@ const procedures = implement(contract)
 export interface RouterDeps {
   readonly db: WorkspaceDb
   readonly terminals: TerminalManager
+  readonly acpProviders: AcpProviderStore
+  readonly acp: AcpManager
   readonly pickDirectories: () => Promise<Array<string>>
 }
 
@@ -32,7 +36,17 @@ export function createRouter(deps: RouterDeps) {
       }))
     },
     session: {
-      status: procedures.session.status.handler(() => ({ agent: 'disconnected' as const })),
+      status: procedures.session.status.handler(async () => {
+        const catalog = await deps.acpProviders.listCatalog()
+        const active = catalog.providers.find(
+          (provider) => provider.id === catalog.defaultProviderId
+        )
+        return {
+          agent: active ? ('connected' as const) : ('disconnected' as const),
+          activeProviderId: active?.id ?? null,
+          activeProviderName: active?.name ?? null
+        }
+      }),
       list: procedures.session.list.handler(({ input }) =>
         deps.db.listSessions(input.includeArchived ?? false)
       ),
@@ -75,13 +89,50 @@ export function createRouter(deps: RouterDeps) {
         yield* deps.terminals.subscribe(input.id, signal)
       })
     },
-    agent: {
-      stream: procedures.agent.stream.handler(
-        // oxlint-disable-next-line eslint/require-yield -- the host rejects the stream until an agent is connected / 未接入 Agent 前由宿主直接拒绝流请求
-        async function* ({ errors }) {
-          throw errors.AGENT_NOT_CONNECTED()
+    provider: {
+      list: procedures.provider.list.handler(async () => {
+        const catalog = await deps.acpProviders.listCatalog()
+        return {
+          defaultProviderId: catalog.defaultProviderId,
+          providers: [...catalog.providers]
         }
-      )
+      }),
+      setDefault: procedures.provider.setDefault.handler(({ input }) => ({
+        defaultProviderId: deps.acpProviders.setDefaultProvider(input.id)
+      })),
+      updateConfig: procedures.provider.updateConfig.handler(async ({ input }) => {
+        const updated = await deps.acpProviders.updateProviderConfig(input)
+        deps.acp.invalidateProviderConfig(input.id)
+        return updated
+      }),
+      probe: procedures.provider.probe.handler(({ input }) => deps.acp.probeProvider(input.id)),
+      getConfig: procedures.provider.getConfig.handler(async ({ input }) => ({
+        options: await deps.acp.getProviderConfig(input.id, input.streamId)
+      })),
+      setConfigOption: procedures.provider.setConfigOption.handler(async ({ input }) => ({
+        options: await deps.acp.setProviderConfigOption(input)
+      }))
+    },
+    agent: {
+      stream: procedures.agent.stream.handler(async function* ({ input, signal, errors }) {
+        try {
+          yield* deps.acp.stream(input, signal)
+        } catch (error) {
+          if (error instanceof Error && error.message === 'NO_ACP_PROVIDER') {
+            throw errors.AGENT_NOT_CONNECTED()
+          }
+          throw error
+        }
+      }),
+      cancel: procedures.agent.cancel.handler(async ({ input }) => ({
+        cancelled: await deps.acp.cancel(input.streamId)
+      })),
+      respondPermission: procedures.agent.respondPermission.handler(({ input }) => ({
+        resolved: deps.acp.respondPermission(input.requestId, input.optionId)
+      })),
+      dispose: procedures.agent.dispose.handler(({ input }) => ({
+        disposed: deps.acp.dispose(input.streamId)
+      }))
     }
   })
 }

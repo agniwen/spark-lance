@@ -3,9 +3,87 @@ import { type } from 'arktype'
 
 const agentState = type("'connected' | 'disconnected'")
 
-const tokenEvent = type({
+export const acpProviderIdSchema = type("'grok' | 'codex' | 'pi' | 'claude' | 'custom'")
+export const acpProviderAvailabilitySchema = type("'ready' | 'adapter_npx' | 'missing'")
+
+export const acpProviderStatusSchema = type({
+  id: acpProviderIdSchema,
+  name: 'string',
+  description: 'string',
+  transportNote: 'string',
+  availability: acpProviderAvailabilitySchema,
+  detectedBinaryPath: 'string | null',
+  detectedVersion: 'string | null',
+  adapterBinaryPath: 'string | null',
+  resolvedCommand: 'string | null',
+  resolvedArgs: 'string[]',
+  enabled: 'boolean',
+  isDefault: 'boolean',
+  customCommand: 'string',
+  customArgs: 'string[]'
+})
+
+export const acpProbeResultSchema = type({
+  ok: 'boolean',
+  agentName: 'string | null',
+  agentVersion: 'string | null',
+  protocolVersion: 'number | null',
+  error: 'string | null'
+})
+
+export const acpConfigSelectValueSchema = type({
+  value: 'string',
+  name: 'string',
+  'description?': 'string | null'
+})
+
+export const acpConfigOptionKindSchema = type("'model' | 'thought_level' | 'speed' | 'other'")
+
+export const acpConfigOptionSchema = type({
+  id: 'string',
+  name: 'string',
+  kind: acpConfigOptionKindSchema,
+  currentValue: 'string',
+  options: acpConfigSelectValueSchema.array()
+})
+
+export const acpPermissionOptionSchema = type({
+  optionId: 'string',
+  name: 'string',
+  kind: 'string'
+})
+
+export const agentEventSchema = type({
+  type: "'text'",
   text: 'string'
 })
+  .or({
+    type: "'thought'",
+    text: 'string'
+  })
+  .or({
+    type: "'tool_call'",
+    toolCallId: 'string',
+    title: 'string',
+    kind: 'string',
+    status: 'string'
+  })
+  .or({
+    type: "'permission_request'",
+    requestId: 'string',
+    title: 'string',
+    kind: 'string',
+    options: acpPermissionOptionSchema.array()
+  })
+  .or({
+    type: "'status'",
+    phase: "'connecting' | 'ready' | 'completed'",
+    stopReason: 'string | null'
+  })
+  .or({
+    type: "'error'",
+    message: 'string'
+  })
 
 const prompt = type('string.trim').to('string >= 1')
 const nonEmpty = type('string.trim').to('string >= 1')
@@ -96,6 +174,15 @@ export const terminalEventSchema = type({
   exitCode: 'number'
 })
 
+export type AcpProviderId = typeof acpProviderIdSchema.infer
+export type AcpProviderAvailability = typeof acpProviderAvailabilitySchema.infer
+export type AcpProviderStatusDto = typeof acpProviderStatusSchema.infer
+export type AcpProbeResultDto = typeof acpProbeResultSchema.infer
+export type AcpConfigOptionKind = typeof acpConfigOptionKindSchema.infer
+export type AcpConfigSelectValueDto = typeof acpConfigSelectValueSchema.infer
+export type AcpConfigOptionDto = typeof acpConfigOptionSchema.infer
+export type AcpPermissionOptionDto = typeof acpPermissionOptionSchema.infer
+export type AgentEventDto = typeof agentEventSchema.infer
 export type EnvMode = typeof envModeSchema.infer
 export type ProjectDto = typeof projectSchema.infer
 export type SessionDto = typeof sessionSchema.infer
@@ -133,7 +220,13 @@ export const contract = {
     delete: oc.input(type({ id: nonEmpty })).output(type({ deleted: 'boolean' }))
   },
   session: {
-    status: oc.output(type({ agent: agentState })),
+    status: oc.output(
+      type({
+        agent: agentState,
+        activeProviderId: acpProviderIdSchema.or('null'),
+        activeProviderName: 'string | null'
+      })
+    ),
     list: oc.input(type({ 'includeArchived?': 'boolean' })).output(sessionSchema.array()),
     save: oc
       .input(
@@ -190,12 +283,59 @@ export const contract = {
     kill: oc.input(type({ id: nonEmpty })).output(type({ killed: 'boolean' })),
     stream: oc.input(type({ id: nonEmpty })).output(asyncIteratorObject(terminalEventSchema))
   },
+  provider: {
+    list: oc.output(
+      type({
+        defaultProviderId: acpProviderIdSchema.or('null'),
+        providers: acpProviderStatusSchema.array()
+      })
+    ),
+    setDefault: oc
+      .input(type({ id: acpProviderIdSchema }))
+      .output(type({ defaultProviderId: acpProviderIdSchema.or('null') })),
+    updateConfig: oc
+      .input(
+        type({
+          id: acpProviderIdSchema,
+          'enabled?': 'boolean',
+          'customCommand?': 'string',
+          'customArgs?': 'string[]'
+        })
+      )
+      .output(acpProviderStatusSchema),
+    probe: oc.input(type({ id: acpProviderIdSchema })).output(acpProbeResultSchema),
+    getConfig: oc
+      .input(type({ id: acpProviderIdSchema, 'streamId?': nonEmpty }))
+      .output(type({ options: acpConfigOptionSchema.array() })),
+    setConfigOption: oc
+      .input(
+        type({
+          id: acpProviderIdSchema,
+          configId: nonEmpty,
+          value: 'string',
+          'streamId?': nonEmpty
+        })
+      )
+      .output(type({ options: acpConfigOptionSchema.array() }))
+  },
   agent: {
     stream: oc
-      .input(type({ prompt }))
-      .output(asyncIteratorObject(tokenEvent))
+      .input(
+        type({
+          streamId: nonEmpty,
+          prompt,
+          'cwd?': 'string | null',
+          'providerId?': acpProviderIdSchema
+        })
+      )
+      .output(asyncIteratorObject(agentEventSchema))
       .errors({
         AGENT_NOT_CONNECTED: { message: 'No agent connected' }
-      })
+      }),
+    cancel: oc.input(type({ streamId: nonEmpty })).output(type({ cancelled: 'boolean' })),
+    respondPermission: oc
+      .input(type({ requestId: nonEmpty, optionId: 'string | null' }))
+      .output(type({ resolved: 'boolean' })),
+    dispose: oc.input(type({ streamId: nonEmpty })).output(type({ disposed: 'boolean' }))
   }
 }

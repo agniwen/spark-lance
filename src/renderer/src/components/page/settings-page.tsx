@@ -1,5 +1,7 @@
+import { AgentIcon, ArrowLeftIcon, SettingsIcon } from '@wonder-design/icons-react'
 import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/workspace-sidebar-link'
 import { WorkspaceSidebarContent } from '@renderer/components/layout/workspace/workspace-sidebar-portal'
+import { ProvidersSettings } from '@renderer/components/page/settings/providers-settings'
 import { SettingsGroup, SettingsItem } from '@renderer/components/page/settings/settings-card'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import {
@@ -15,8 +17,8 @@ import { lastSessionIdAtom } from '@renderer/state/workspace/session-ui-store'
 import { submitWithModEnterAtom, themeAtom } from '@renderer/state/workspace/settings-atoms'
 import type { ThemePreference } from '@renderer/state/workspace/settings-atoms'
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
+import { useSearch } from '@tanstack/react-router'
 import { useAtom, useAtomValue } from 'jotai'
-import { ArrowLeftIcon, SettingsIcon } from '@wonder-design/icons-react'
 
 const themeItems: Array<{ value: ThemePreference; label: string }> = [
   { value: 'system', label: 'System' },
@@ -25,6 +27,8 @@ const themeItems: Array<{ value: ThemePreference; label: string }> = [
 ]
 
 export function SettingsPage(): React.JSX.Element {
+  const search = useSearch({ from: '/_workspace/settings' })
+  const activeTab = search.tab === 'providers' ? 'providers' : 'general'
   const [theme, setTheme] = useAtom(themeAtom)
   const [submitWithModEnter, setSubmitWithModEnter] = useAtom(submitWithModEnterAtom)
   const lastSessionId = useAtomValue(lastSessionIdAtom)
@@ -52,10 +56,23 @@ export function SettingsPage(): React.JSX.Element {
             </WorkspaceSidebarLink>
           )}
           <ScrollArea className="min-h-0 flex-1" scrollFade>
-            <div>
+            <div className="grid gap-0.5">
               <p className="workspace-navigation-label">Settings</p>
-              <WorkspaceSidebarLink to="/settings" icon={SettingsIcon}>
+              <WorkspaceSidebarLink
+                active={activeTab === 'general'}
+                icon={SettingsIcon}
+                search={{ tab: 'general' }}
+                to="/settings"
+              >
                 General
+              </WorkspaceSidebarLink>
+              <WorkspaceSidebarLink
+                active={activeTab === 'providers'}
+                icon={AgentIcon}
+                search={{ tab: 'providers' }}
+                to="/settings"
+              >
+                Providers
               </WorkspaceSidebarLink>
             </div>
           </ScrollArea>
@@ -70,46 +87,55 @@ export function SettingsPage(): React.JSX.Element {
               aria-labelledby="settings-title"
               className="mx-auto grid w-full max-w-2xl content-start gap-6 px-6 pt-2 pb-10"
             >
-              <h1 className="text-lg font-semibold" id="settings-title">
-                General
-              </h1>
+              {activeTab === 'providers' ? (
+                <ProvidersSettings />
+              ) : (
+                <>
+                  <h1 className="text-lg font-semibold" id="settings-title">
+                    General
+                  </h1>
 
-              <SettingsGroup title="Appearance">
-                <SettingsItem
-                  label="Theme"
-                  description="Choose light, dark, or match your system appearance."
-                >
-                  <Select
-                    items={themeItems}
-                    value={theme}
-                    onValueChange={(value) => {
-                      if (value !== null) {
-                        setTheme(value)
-                      }
-                    }}
-                  >
-                    <SelectTrigger aria-label="Theme" className="w-36" size="sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectPopup>
-                      <SelectItem value="system">System</SelectItem>
-                      <SelectItem value="light">Light</SelectItem>
-                      <SelectItem value="dark">Dark</SelectItem>
-                    </SelectPopup>
-                  </Select>
-                </SettingsItem>
-              </SettingsGroup>
+                  <SettingsGroup title="Appearance">
+                    <SettingsItem
+                      label="Theme"
+                      description="Choose light, dark, or match your system appearance."
+                    >
+                      <Select
+                        items={themeItems}
+                        value={theme}
+                        onValueChange={(value) => {
+                          if (value !== null) {
+                            setTheme(value)
+                          }
+                        }}
+                      >
+                        <SelectTrigger aria-label="Theme" className="w-36" size="sm">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectPopup>
+                          <SelectItem value="system">System</SelectItem>
+                          <SelectItem value="light">Light</SelectItem>
+                          <SelectItem value="dark">Dark</SelectItem>
+                        </SelectPopup>
+                      </Select>
+                    </SettingsItem>
+                  </SettingsGroup>
 
-              <SettingsGroup title="Chat">
-                <SettingsItem
-                  clickable
-                  label={`Submit with ${submitShortcutLabel}`}
-                  description={`When on, ${submitShortcutInline} sends and Enter inserts a new line. When off, Enter sends and ${submitShortcutInline} inserts a new line.`}
-                >
-                  <Switch checked={submitWithModEnter} onCheckedChange={setSubmitWithModEnter} />
-                </SettingsItem>
-              </SettingsGroup>
-              <p className="text-muted-foreground text-xs">Interface font: MiSans by Xiaomi.</p>
+                  <SettingsGroup title="Chat">
+                    <SettingsItem
+                      clickable
+                      label={`Submit with ${submitShortcutLabel}`}
+                      description={`When on, ${submitShortcutInline} sends and Enter inserts a new line. When off, Enter sends and ${submitShortcutInline} inserts a new line.`}
+                    >
+                      <Switch
+                        checked={submitWithModEnter}
+                        onCheckedChange={setSubmitWithModEnter}
+                      />
+                    </SettingsItem>
+                  </SettingsGroup>
+                  <p className="text-muted-foreground text-xs">Interface font: MiSans by Xiaomi.</p>
+                </>
+              )}
             </section>
           </ScrollArea>
         </div>

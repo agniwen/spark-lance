@@ -89,12 +89,14 @@ function InlineNameInput({
 function SessionRow({
   item,
   editingId,
+  showIcon = true,
   onStartEdit,
   onFinishEdit,
   onArchiveSession
 }: {
   readonly item: SidebarSessionItem
   readonly editingId: string | null
+  readonly showIcon?: boolean
   readonly onStartEdit: (id: string) => void
   readonly onFinishEdit: (id: string, nextTitle: string) => void
   readonly onArchiveSession: (session: SessionDto, origin: HTMLElement) => void
@@ -103,7 +105,7 @@ function SessionRow({
   const isEditing = editingId === session.id
 
   return (
-    <div className="workspace-tab-row" key={session.id}>
+    <div className="workspace-tab-row" data-no-icon={!showIcon || undefined} key={session.id}>
       <Button
         aria-label={session.title}
         className="workspace-sidebar-link"
@@ -123,13 +125,17 @@ function SessionRow({
         size="sm"
         variant="ghost"
       >
-        <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
-          {attentionStatus === 'idle' ? (
-            <ChatIcon className="size-5" size={16} />
-          ) : (
-            <span className="workspace-session-dot" data-status={attentionStatus} />
-          )}
-        </span>
+        {showIcon ? (
+          <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
+            {attentionStatus === 'idle' ? (
+              <ChatIcon className="size-5" size={16} />
+            ) : (
+              <span className="workspace-session-dot" data-status={attentionStatus} />
+            )}
+          </span>
+        ) : attentionStatus !== 'idle' ? (
+          <span className="workspace-session-dot" data-status={attentionStatus} />
+        ) : null}
         <span className={isEditing ? 'invisible truncate' : 'truncate'}>{session.title}</span>
         {!isEditing && session.branch ? (
           <span className="workspace-session-branch" title={session.branch}>
@@ -389,6 +395,7 @@ export function SessionsSidebar({
                                 }
                               }}
                               onStartEdit={setEditingSessionId}
+                              showIcon={false}
                             />
                           ))}
                         </div>

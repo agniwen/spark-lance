@@ -13,7 +13,7 @@ import { shortcuts } from '@renderer/lib/shortcuts'
 import { composerDraftsAtom } from '@renderer/state/workspace/session-ui-store'
 import { submitWithModEnterAtom } from '@renderer/state/workspace/settings-atoms'
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
-import { ArrowUpIcon } from '@wonder-design/icons-react'
+import { ArrowUpIcon, StopCircleFilledIcon } from '@wonder-design/icons-react'
 import { useAtom, useAtomValue } from 'jotai'
 import { memo, useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
@@ -26,6 +26,8 @@ export interface ChatComposerProps {
   readonly inputLabel: string
   readonly describedBy?: string
   readonly submitDisabled?: boolean
+  readonly isStreaming?: boolean
+  readonly onCancel?: () => void
   readonly footerSlot?: ReactNode
   readonly onRegisterInsert?: (insert: (text: string) => void) => () => void
   readonly onSend: (text: string) => void
@@ -92,6 +94,8 @@ export const ChatComposer = memo(function ChatComposer({
   inputLabel,
   describedBy,
   submitDisabled = false,
+  isStreaming = false,
+  onCancel,
   footerSlot,
   onRegisterInsert,
   onSend
@@ -154,18 +158,31 @@ export const ChatComposer = memo(function ChatComposer({
         />
         <ComposerActions>
           <ComposerActionGroup align="end">
-            <ComposerSubmit
-              aria-label="Send"
-              render={
-                <Button
-                  aria-label="Send"
-                  className="rounded-full before:rounded-full"
-                  size="icon-sm"
-                >
-                  <ArrowUpIcon className="size-5" size={16} />
-                </Button>
-              }
-            />
+            {isStreaming && onCancel ? (
+              <Button
+                aria-label="Stop"
+                className="rounded-full before:rounded-full"
+                onClick={onCancel}
+                size="icon-sm"
+                type="button"
+                variant="secondary"
+              >
+                <StopCircleFilledIcon className="size-5" size={16} />
+              </Button>
+            ) : (
+              <ComposerSubmit
+                aria-label="Send"
+                render={
+                  <Button
+                    aria-label="Send"
+                    className="rounded-full before:rounded-full"
+                    size="icon-sm"
+                  >
+                    <ArrowUpIcon className="size-5" size={16} />
+                  </Button>
+                }
+              />
+            )}
           </ComposerActionGroup>
         </ComposerActions>
       </Composer>

@@ -1,10 +1,7 @@
 import { expect, mock, test } from 'bun:test'
+import type { AgentEventDto } from '../../../shared/contract'
 
-interface Token {
-  readonly text: string
-}
-
-const queued: Array<() => AsyncIterableIterator<Token>> = []
+const queued: Array<() => AsyncIterableIterator<AgentEventDto>> = []
 
 mock.module('./orpc', () => ({
   client: {
@@ -15,7 +12,10 @@ mock.module('./orpc', () => ({
           throw new Error('missing stream')
         }
         return open()
-      }
+      },
+      cancel: () => Promise.resolve({ cancelled: true }),
+      respondPermission: () => Promise.resolve({ resolved: true }),
+      dispose: () => Promise.resolve({ disposed: true })
     }
   }
 }))
@@ -23,33 +23,56 @@ mock.module('./orpc', () => ({
 const { disposeAgentStream, getAgentStreamIsStreaming, getAgentStreamSnapshot, startAgentStream } =
   await import('./agent-stream')
 
-function tokens(text: string, delayMs: number): AsyncGenerator<Token> {
+function tokens(text: string, delayMs: number): AsyncGenerator<AgentEventDto> {
   return (async function* () {
     await new Promise((resolve) => {
       setTimeout(resolve, delayMs)
     })
-    yield { text }
+    yield { type: 'text', text }
   })()
 }
 
-function failing(delayMs: number): AsyncGenerator<Token> {
+function richEvents(): AsyncGenerator<AgentEventDto> {
+  return (async function* () {
+    yield { type: 'status', phase: 'ready', stopReason: null }
+    yield { type: 'thought', text: 'Step 1' }
+    yield {
+      type: 'tool_call',
+      toolCallId: 't-1',
+      title: 'Inspecting files',
+      kind: 'read',
+      status: 'in_progress'
+    }
+    yield {
+      type: 'tool_call',
+      toolCallId: 't-1',
+      title: 'Inspecting files',
+      kind: 'read',
+      status: 'completed'
+    }
+    yield { type: 'text', text: 'Done!' }
+    yield { type: 'status', phase: 'completed', stopReason: 'end_turn' }
+  })()
+}
+
+function failing(delayMs: number): AsyncGenerator<AgentEventDto> {
   return (async function* () {
     await new Promise((resolve) => {
       setTimeout(resolve, delayMs)
     })
-    yield { text: 'stale' }
+    yield { type: 'text', text: 'stale' }
     throw new Error('late failure')
   })()
 }
 
-function pendingIterator(onReturn: () => void): AsyncIterableIterator<Token> {
-  let resolveNext: ((result: IteratorResult<Token>) => void) | null = null
-  const iterator: AsyncIterableIterator<Token> = {
+function pendingIterator(onReturn: () => void): AsyncIterableIterator<AgentEventDto> {
+  let resolveNext: ((result: IteratorResult<AgentEventDto>) => void) | null = null
+  const iterator: AsyncIterableIterator<AgentEventDto> = {
     [Symbol.asyncIterator]() {
       return iterator
     },
     next() {
-      return new Promise<IteratorResult<Token>>((resolve) => {
+      return new Promise<IteratorResult<AgentEventDto>>((resolve) => {
         resolveNext = resolve
       })
     },
@@ -64,6 +87,7 @@ function pendingIterator(onReturn: () => void): AsyncIterableIterator<Token> {
 }
 
 test.serial('a slower earlier run cannot overwrite a later run', async () => {
+  disposeAgentStream('main')
   queued.push(
     () => tokens('first', 40),
     () => tokens('second', 5)
@@ -71,10 +95,12 @@ test.serial('a slower earlier run cannot overwrite a later run', async () => {
 
   await Promise.all([startAgentStream('one'), startAgentStream('two')])
 
-  expect(getAgentStreamSnapshot()).toEqual({ phase: 'done', text: 'second' })
+  expect(getAgentStreamSnapshot().phase).toEqual('done')
+  expect(getAgentStreamSnapshot().text).toEqual('second')
 })
 
 test.serial('a late failure cannot overwrite a newer result', async () => {
+  disposeAgentStream('main')
   queued.push(
     () => failing(40),
     () => tokens('second', 5)
@@ -82,10 +108,12 @@ test.serial('a late failure cannot overwrite a newer result', async () => {
 
   await Promise.all([startAgentStream('one'), startAgentStream('two')])
 
-  expect(getAgentStreamSnapshot()).toEqual({ phase: 'done', text: 'second' })
+  expect(getAgentStreamSnapshot().phase).toEqual('done')
+  expect(getAgentStreamSnapshot().text).toEqual('second')
 })
 
 test.serial('getAgentStreamIsStreaming reflects active stream phase', async () => {
+  disposeAgentStream('main')
   queued.push(() => tokens('ok', 20))
 
   const run = startAgentStream('hello')
@@ -96,6 +124,7 @@ test.serial('getAgentStreamIsStreaming reflects active stream phase', async () =
 })
 
 test.serial('separate streamIds stay isolated and dispose cleanly', async () => {
+  disposeAgentStream('main')
   queued.push(
     () => tokens('main-reply', 10),
     () => tokens('side-reply', 10)
@@ -106,13 +135,29 @@ test.serial('separate streamIds stay isolated and dispose cleanly', async () => 
     startAgentStream('hello side', 'side-chat-1')
   ])
 
-  expect(getAgentStreamSnapshot('main')).toEqual({ phase: 'done', text: 'main-reply' })
-  expect(getAgentStreamSnapshot('side-chat-1')).toEqual({ phase: 'done', text: 'side-reply' })
+  expect(getAgentStreamSnapshot('main').phase).toEqual('done')
+  expect(getAgentStreamSnapshot('main').text).toEqual('main-reply')
+  expect(getAgentStreamSnapshot('side-chat-1').phase).toEqual('done')
+  expect(getAgentStreamSnapshot('side-chat-1').text).toEqual('side-reply')
   expect(getAgentStreamIsStreaming('side-chat-1')).toEqual(false)
 
   disposeAgentStream('side-chat-1')
-  expect(getAgentStreamSnapshot('side-chat-1')).toEqual({ phase: 'idle' })
-  expect(getAgentStreamSnapshot('main')).toEqual({ phase: 'done', text: 'main-reply' })
+  expect(getAgentStreamSnapshot('side-chat-1')).toEqual({ phase: 'idle', turns: [], text: '' })
+  expect(getAgentStreamSnapshot('main').text).toEqual('main-reply')
+})
+
+test.serial('upserts tool calls and accumulates thoughts across turns', async () => {
+  queued.push(() => richEvents())
+  await startAgentStream('inspect repo', 'panel-rich')
+  const snap = getAgentStreamSnapshot('panel-rich')
+  expect(snap.phase).toEqual('done')
+  expect(snap.turns.length).toEqual(1)
+  expect(snap.turns[0]?.thought).toEqual('Step 1')
+  expect(snap.turns[0]?.toolCalls).toEqual([
+    { toolCallId: 't-1', title: 'Inspecting files', kind: 'read', status: 'completed' }
+  ])
+  expect(snap.turns[0]?.text).toEqual('Done!')
+  disposeAgentStream('panel-rich')
 })
 
 test.serial('disposeAgentStream immediately closes a pending iterator', async () => {
@@ -125,7 +170,7 @@ test.serial('disposeAgentStream immediately closes a pending iterator', async ()
   await run
 
   expect(closed).toEqual(true)
-  expect(getAgentStreamSnapshot('panel-1')).toEqual({ phase: 'idle' })
+  expect(getAgentStreamSnapshot('panel-1')).toEqual({ phase: 'idle', turns: [], text: '' })
 })
 
 test.serial('starting a new run immediately closes the previous pending iterator', async () => {
@@ -141,5 +186,7 @@ test.serial('starting a new run immediately closes the previous pending iterator
   await Promise.all([first, second])
 
   expect(closed).toEqual(true)
-  expect(getAgentStreamSnapshot('panel-2')).toEqual({ phase: 'done', text: 'fresh' })
+  expect(getAgentStreamSnapshot('panel-2').phase).toEqual('done')
+  expect(getAgentStreamSnapshot('panel-2').text).toEqual('fresh')
+  disposeAgentStream('panel-2')
 })
