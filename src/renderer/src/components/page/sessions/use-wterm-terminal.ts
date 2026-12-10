@@ -29,6 +29,7 @@ export interface UseWtermTerminalOptions {
   readonly terminalId: string
   readonly cwd: string | null
   readonly active: boolean
+  readonly attachOnly?: boolean
 }
 
 export interface UseWtermTerminalResult {
@@ -57,7 +58,8 @@ function formatErrorMessage(error: unknown): string {
 export function useWtermTerminal({
   terminalId,
   cwd,
-  active
+  active,
+  attachOnly = false
 }: UseWtermTerminalOptions): UseWtermTerminalResult {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const termRef = useRef<WTerm | null>(null)
@@ -249,12 +251,12 @@ export function useWtermTerminal({
         container.addEventListener('click', handleLinkClick)
         window.addEventListener('pointerup', handlePointerUp)
 
-        await client.terminal.ensure({
-          id: terminalId,
-          cwd,
-          cols: Math.max(2, term.cols),
-          rows: Math.max(1, term.rows)
-        })
+        const size = { id: terminalId, cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) }
+        if (attachOnly) {
+          await client.terminal.resize(size)
+        } else {
+          await client.terminal.ensure({ ...size, cwd })
+        }
         if (controller.signal.aborted) {
           return
         }
@@ -301,7 +303,7 @@ export function useWtermTerminal({
       term?.destroy()
       core?.dispose()
     }
-  }, [terminalId, cwd, generation])
+  }, [terminalId, cwd, generation, attachOnly])
 
   const search = useCallback(
     (query: string, options?: { readonly caseSensitive?: boolean }): void => {

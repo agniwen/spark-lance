@@ -6,6 +6,7 @@ import {
   SelectGroup as SelectGroupPrimitive,
   SelectGroupLabel as SelectGroupLabelPrimitive,
   SelectItem as SelectItemPrimitive,
+  SelectItemIcon,
   SelectItemIndicator,
   SelectItemText,
   SelectLabel as SelectLabelPrimitive,
@@ -151,14 +152,17 @@ export function SelectPopup({
 export function SelectItem<T = string>({
   className,
   children,
+  icon,
   ...props
 }: React.ComponentProps<typeof SelectItemPrimitive<T>> & {
   children?: React.ReactNode
+  icon?: React.ReactNode
 }): React.ReactNode {
   return (
     <SelectItemPrimitive
       className={cn(
         "grid in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-sm py-1 ps-2 pe-4 outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 min-h-7 text-sm [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        icon && 'grid-cols-[1rem_1rem_minmax(0,1fr)]',
         className
       )}
       {...props}
@@ -179,7 +183,16 @@ export function SelectItem<T = string>({
           <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
         </svg>
       </SelectItemIndicator>
-      <SelectItemText className="wrap-anywhere col-start-2 min-w-0">{children}</SelectItemText>
+      {icon ? (
+        <SelectItemIcon className="col-start-2 row-start-1 inline-flex items-center justify-center">
+          {icon}
+        </SelectItemIcon>
+      ) : null}
+      <SelectItemText
+        className={cn('wrap-anywhere row-start-1 min-w-0', icon ? 'col-start-3' : 'col-start-2')}
+      >
+        {children}
+      </SelectItemText>
     </SelectItemPrimitive>
   )
 }

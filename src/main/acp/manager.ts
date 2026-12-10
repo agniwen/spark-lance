@@ -7,24 +7,25 @@ import { dirname } from 'node:path'
 import { client, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
 import type {
   ClientConnection,
+  InitializeResponse,
   ClientContext,
   RequestPermissionRequest,
   RequestPermissionResponse,
   SessionConfigOption,
-  SessionConfigSelectGroup,
-  SessionConfigSelectOption,
   SessionId,
   SessionNotification
 } from '@agentclientprotocol/sdk'
 import type {
   AcpConfigOptionDto,
-  AcpConfigOptionKind,
-  AcpConfigSelectValueDto,
   AcpProbeResultDto,
+  AcpProviderAuthMethod,
+  AcpProviderAuthStatus,
   AcpProviderId,
   AgentEventDto
 } from '../../shared/contract'
 import type { AcpLaunchSpec, AcpProviderStore } from './providers'
+import { configOptionRequest, normalizeConfigOptions } from './config-options'
+import type { TerminalManager } from '../pty'
 
 const PROBE_TIMEOUT_MS = 45_000
 const INIT_TIMEOUT_MS = 60_000
@@ -88,8 +89,9 @@ interface LiveAcpSession {
   readonly agent: ClientContext
   readonly acpSessionId: SessionId
   readonly stderrLines: Array<string>
+  readonly redact?: (message: string) => string
   readonly toolCalls: Map<string, { title: string; kind: string; status: string }>
-  configOptions: Array<AcpConfigOptionDto>
+  configOptions: Array<SessionConfigOption>
   activeQueue: AsyncEventQueue<AgentEventDto> | null
   activeTurnAbort: AbortController | null
   disposed: boolean
@@ -101,103 +103,11 @@ interface ConfigSession {
   readonly connection: ClientConnection
   readonly agent: ClientContext
   readonly acpSessionId: SessionId
-  configOptions: Array<AcpConfigOptionDto>
+  configOptions: Array<SessionConfigOption>
   disposed: boolean
 }
 
-function classifyConfigOptionKind(option: SessionConfigOption): AcpConfigOptionKind {
-  if (option.category === 'model' || option.id.toLowerCase() === 'model') {
-    return 'model'
-  }
-  const idLower = option.id.toLowerCase()
-  const nameLower = option.name.toLowerCase()
-  if (
-    option.category === 'thought_level' ||
-    idLower.includes('reasoning') ||
-    idLower.includes('effort') ||
-    idLower.includes('thinking') ||
-    idLower.includes('thought') ||
-    nameLower.includes('reasoning') ||
-    nameLower.includes('effort') ||
-    nameLower.includes('thinking') ||
-    nameLower.includes('thought')
-  ) {
-    return 'thought_level'
-  }
-  if (
-    option.category === 'speed' ||
-    idLower.includes('fast') ||
-    idLower.includes('speed') ||
-    nameLower.includes('fast') ||
-    nameLower.includes('speed')
-  ) {
-    return 'speed'
-  }
-  return 'other'
-}
-
-function isSelectGroup(
-  entry: SessionConfigSelectOption | SessionConfigSelectGroup
-): entry is SessionConfigSelectGroup {
-  return 'options' in entry && Array.isArray(entry.options)
-}
-
-function flattenSelectOptions(
-  entries: ReadonlyArray<SessionConfigSelectOption | SessionConfigSelectGroup>
-): Array<AcpConfigSelectValueDto> {
-  const flat: Array<AcpConfigSelectValueDto> = []
-  for (const entry of entries) {
-    if (isSelectGroup(entry)) {
-      for (const child of entry.options) {
-        flat.push({
-          value: child.value,
-          name: child.name,
-          description: child.description ?? null
-        })
-      }
-    } else {
-      flat.push({
-        value: entry.value,
-        name: entry.name,
-        description: entry.description ?? null
-      })
-    }
-  }
-  return flat
-}
-
-function normalizeConfigOptions(
-  rawOptions: ReadonlyArray<SessionConfigOption> | null | undefined
-): Array<AcpConfigOptionDto> {
-  if (!rawOptions) {
-    return []
-  }
-  const normalized: Array<AcpConfigOptionDto> = []
-  for (const option of rawOptions) {
-    const kind = classifyConfigOptionKind(option)
-    if (option.type === 'select') {
-      normalized.push({
-        id: option.id,
-        name: option.name,
-        kind,
-        currentValue: option.currentValue,
-        options: flattenSelectOptions(option.options)
-      })
-    } else if (option.type === 'boolean') {
-      normalized.push({
-        id: option.id,
-        name: option.name,
-        kind,
-        currentValue: String(option.currentValue),
-        options: [
-          { value: 'false', name: 'Off' },
-          { value: 'true', name: 'On' }
-        ]
-      })
-    }
-  }
-  return normalized
-}
+type SavedConfigValue = Pick<AcpConfigOptionDto, 'kind' | 'currentValue'>
 
 function readErrorMessage(error: unknown, stderrTail?: string): string {
   const base =
@@ -360,90 +270,192 @@ export class AcpManager {
   private readonly sessions = new Map<string, LiveAcpSession>()
   private readonly configSessions = new Map<AcpProviderId, ConfigSession>()
   private readonly configInflight = new Map<AcpProviderId, Promise<ConfigSession | null>>()
-  private readonly selectedConfigValues = new Map<AcpProviderId, Map<string, string>>()
+  private readonly configGenerations = new Map<AcpProviderId, number>()
+  private readonly selectedConfigValues = new Map<AcpProviderId, Map<string, SavedConfigValue>>()
   private readonly pendingPermissions = new Map<string, PendingPermission>()
 
   constructor(store: AcpProviderStore) {
     this.store = store
   }
 
-  async probeProvider(id: AcpProviderId): Promise<AcpProbeResultDto> {
+  private async withProviderHandshake<T>(
+    id: AcpProviderId,
+    run: (
+      agent: ClientContext,
+      response: InitializeResponse,
+      spec: AcpLaunchSpec
+    ) => T | Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
     const spec = await this.store.resolveLaunchSpec(id)
     if (!spec) {
-      return {
-        ok: false,
-        agentName: null,
-        agentVersion: null,
-        protocolVersion: null,
-        error: 'Provider binary or ACP adapter was not found on PATH.'
-      }
+      throw new Error('Enable and set up the provider first.')
     }
+    signal?.throwIfAborted()
 
     const { child, stream, stderrLines } = createSubprocessTransport(spec, tmpdir())
-    let connection: ClientConnection | null = null
+    const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS)
+    const startupSignal = signal ? AbortSignal.any([timeout, signal]) : timeout
+    let initialized = false
+    const exitPromise = new Promise<never>((_resolve, reject) => {
+      child.once('error', reject)
+      child.once('exit', (code, exitSignal) => {
+        reject(
+          new Error(`Provider exited (code=${code ?? 'null'}, signal=${exitSignal ?? 'null'})`)
+        )
+      })
+    })
+    void exitPromise.catch(() => {})
 
+    const { promise: agentPromise, resolve: resolveAgent } = Promise.withResolvers<ClientContext>()
+    const connection = client({ name: 'spark-lance' })
+      .onConnect(({ agent }) => resolveAgent(agent))
+      .connect(stream)
     try {
-      const exitPromise = new Promise<never>((_resolve, reject) => {
-        child.once('error', (err) => {
-          reject(err)
-        })
-        child.once('exit', (code, signal) => {
-          const stderr = stderrLines.join('').trim()
-          const detail = stderr.length > 0 ? `: ${stderr}` : ''
-          reject(
-            new Error(
-              `Process exited before handshake (code=${code ?? 'null'}, signal=${signal ?? 'null'})${detail}`
-            )
-          )
-        })
-      })
-      void exitPromise.catch(() => {})
-
-      let resolveAgent: ((agent: ClientContext) => void) | null = null
-      const agentPromise = new Promise<ClientContext>((resolve) => {
-        resolveAgent = resolve
-      })
-
-      const app = client({ name: 'spark-lance-probe' }).onConnect((conn) => {
-        resolveAgent?.(conn.agent)
-      })
-      connection = app.connect(stream)
-
-      const initPromise = (async () => {
-        const agent = await agentPromise
-        return agent.request(
+      const agent = await Promise.race([agentPromise, exitPromise])
+      const response = await Promise.race([
+        agent.request(
           'initialize',
           {
             protocolVersion: PROTOCOL_VERSION,
-            clientCapabilities: {
-              fs: { readTextFile: false, writeTextFile: false },
-              terminal: false
-            },
+            clientCapabilities: { auth: { terminal: true } },
             clientInfo: { name: 'spark-lance', version: '1.0.0' }
           },
-          { cancellationSignal: AbortSignal.timeout(PROBE_TIMEOUT_MS), stopWaitingOnCancel: true }
-        )
-      })()
+          { cancellationSignal: startupSignal, stopWaitingOnCancel: true }
+        ),
+        exitPromise
+      ])
+      initialized = true
+      return await Promise.race([run(agent, response, spec), exitPromise])
+    } catch (error) {
+      const message = readErrorMessage(
+        !initialized && timeout.aborted
+          ? `ACP startup timed out after ${PROBE_TIMEOUT_MS / 1000}s`
+          : error,
+        stderrLines.join('')
+      )
+      throw new Error(spec.redact?.(message) ?? message, { cause: error })
+    } finally {
+      connection.close()
+      terminateChild(child)
+    }
+  }
 
-      const response = await Promise.race([initPromise, exitPromise])
-      return {
+  async probeProvider(id: AcpProviderId): Promise<AcpProbeResultDto> {
+    try {
+      return await this.withProviderHandshake(id, (_agent, response, spec) => ({
         ok: true,
         agentName: response.agentInfo?.name ?? spec.providerName,
         agentVersion: response.agentInfo?.version ?? null,
         protocolVersion: response.protocolVersion,
         error: null
-      }
+      }))
     } catch (error) {
       return {
         ok: false,
         agentName: null,
         agentVersion: null,
         protocolVersion: null,
-        error: readErrorMessage(error, stderrLines.join(''))
+        error: readErrorMessage(error)
       }
-    } finally {
-      connection?.close()
-      terminateChild(child)
+    }
+  }
+
+  async getProviderAuth(
+    id: AcpProviderId,
+    signal?: AbortSignal
+  ): Promise<{
+    methods: Array<AcpProviderAuthMethod>
+    status: AcpProviderAuthStatus
+    error?: string
+  }> {
+    try {
+      return await this.withProviderHandshake(
+        id,
+        async (agent, response) => {
+          const methods = (response.authMethods ?? []).map((method): AcpProviderAuthMethod => ({
+            id: method.id,
+            name: method.name,
+            description: method.description ?? null,
+            kind: 'type' in method && method.type === 'terminal' ? 'terminal' : 'agent'
+          }))
+          let status: AcpProviderAuthStatus = 'unknown'
+          if (response.agentCapabilities?.auth?.status) {
+            const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS)
+            const { state } = await agent.request(
+              'auth/status',
+              {},
+              {
+                cancellationSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+                stopWaitingOnCancel: true
+              }
+            )
+            switch (state) {
+              case 'authenticated':
+                status = 'signed_in'
+                break
+              case 'unauthenticated':
+                status = 'sign_in_required'
+                break
+              case 'not_required':
+                status = 'not_required'
+                break
+            }
+          }
+          return { methods, status }
+        },
+        signal
+      )
+    } catch (error) {
+      return { methods: [], status: 'unknown', error: readErrorMessage(error) }
+    }
+  }
+
+  async authenticateProvider(
+    id: AcpProviderId,
+    methodId: string,
+    terminals: TerminalManager,
+    signal?: AbortSignal
+  ): Promise<{ terminalId?: string; error?: string }> {
+    try {
+      return await this.withProviderHandshake(
+        id,
+        async (agent, response, spec) => {
+          const method = response.authMethods?.find((candidate) => candidate.id === methodId)
+          if (!method) {
+            throw new Error('This sign-in method is no longer available.')
+          }
+          signal?.throwIfAborted()
+          if ('type' in method && method.type === 'terminal') {
+            const terminalId = `provider-auth:${randomUUID()}`
+            terminals.ensure(
+              { id: terminalId, cwd: tmpdir(), cols: 80, rows: 24 },
+              {
+                command: spec.command,
+                args: [...spec.args, ...(method.args ?? [])],
+                env: { ...spec.env, ...method.env }
+              }
+            )
+            this.invalidateProviderConfig(id)
+            return { terminalId }
+          }
+
+          const timeout = AbortSignal.timeout(5 * 60_000)
+          await agent.request(
+            'authenticate',
+            { methodId },
+            {
+              cancellationSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+              stopWaitingOnCancel: true
+            }
+          )
+          this.invalidateProviderConfig(id)
+          return {}
+        },
+        signal
+      )
+    } catch (error) {
+      return { error: readErrorMessage(error) }
     }
   }
 
@@ -510,7 +522,28 @@ export class AcpManager {
   }
 
   invalidateProviderConfig(providerId: AcpProviderId): void {
+    this.configGenerations.set(providerId, (this.configGenerations.get(providerId) ?? 0) + 1)
     this.disposeConfigSession(providerId)
+  }
+
+  prepareBridgeRemoval(providerId: AcpProviderId): void {
+    if (
+      this.configInflight.has(providerId) ||
+      [...this.sessions.values()].some(
+        (session) => session.providerId === providerId && session.activeQueue
+      )
+    ) {
+      throw new Error(
+        'Wait for the provider to finish its current request before clearing the bridge.'
+      )
+    }
+
+    this.disposeConfigSession(providerId)
+    for (const [streamId, session] of this.sessions) {
+      if (session.providerId === providerId) {
+        this.dispose(streamId)
+      }
+    }
   }
 
   private disposeConfigSession(providerId: AcpProviderId): void {
@@ -543,6 +576,7 @@ export class AcpManager {
       return inflight
     }
 
+    const generation = this.configGenerations.get(providerId)
     const promise = (async (): Promise<ConfigSession | null> => {
       const spec = await this.store.resolveLaunchSpec(providerId)
       if (!spec) {
@@ -565,7 +599,7 @@ export class AcpManager {
             ctx.params.sessionId === configRef.acpSessionId &&
             ctx.params.update.sessionUpdate === 'config_option_update'
           ) {
-            configRef.configOptions = normalizeConfigOptions(ctx.params.update.configOptions)
+            configRef.configOptions = ctx.params.update.configOptions
           }
         })
 
@@ -579,7 +613,8 @@ export class AcpManager {
             protocolVersion: PROTOCOL_VERSION,
             clientCapabilities: {
               fs: { readTextFile: false, writeTextFile: false },
-              terminal: false
+              terminal: false,
+              session: { configOptions: { boolean: {} } }
             },
             clientInfo: { name: 'spark-lance', version: '1.0.0' }
           },
@@ -592,13 +627,17 @@ export class AcpManager {
           { cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS), stopWaitingOnCancel: true }
         )
 
-        let configOptions = normalizeConfigOptions(newSession.configOptions)
-        configOptions = await this.applySavedConfigOptions(
+        const configOptions = await this.applySavedConfigOptions(
           agent,
           newSession.sessionId,
           providerId,
-          configOptions
+          newSession.configOptions ?? []
         )
+        if (generation !== this.configGenerations.get(providerId)) {
+          connection.close()
+          terminateChild(child)
+          return null
+        }
 
         const created: ConfigSession = {
           providerId,
@@ -622,72 +661,76 @@ export class AcpManager {
         connection.close()
         terminateChild(child)
         return null
-      } finally {
-        this.configInflight.delete(providerId)
       }
-    })()
+    })().finally(() => {
+      this.configInflight.delete(providerId)
+    })
 
     this.configInflight.set(providerId, promise)
     return promise
+  }
+
+  private async updateSessionConfigOption(
+    agent: ClientContext,
+    acpSessionId: SessionId,
+    providerId: AcpProviderId,
+    options: Array<SessionConfigOption>,
+    configId: string,
+    value: string
+  ): Promise<Array<SessionConfigOption>> {
+    const option = normalizeConfigOptions(providerId, options).find(({ id }) => id === configId)
+    if (!option?.options.some((choice) => choice.value === value)) {
+      throw new Error('This setting is unavailable for the current model.')
+    }
+    if (option.currentValue === value) {
+      return options
+    }
+    const request = configOptionRequest(providerId, acpSessionId, options, configId, value)
+    if (!request) {
+      return options
+    }
+    const updated = await agent.request('session/set_config_option', request, {
+      cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS),
+      stopWaitingOnCancel: true
+    })
+    return updated.configOptions
   }
 
   private async applySavedConfigOptions(
     agent: ClientContext,
     acpSessionId: SessionId,
     providerId: AcpProviderId,
-    initialOptions: Array<AcpConfigOptionDto>
-  ): Promise<Array<AcpConfigOptionDto>> {
+    initialOptions: Array<SessionConfigOption>
+  ): Promise<Array<SessionConfigOption>> {
     const saved = this.selectedConfigValues.get(providerId)
-    if (!saved || saved.size === 0) {
+    if (!saved?.size) {
       return initialOptions
     }
 
-    let currentOptions = initialOptions
-    // Apply model first because changing model can alter available effort/speed options.
-    const modelOption = currentOptions.find((opt) => opt.kind === 'model')
-    if (modelOption) {
-      const savedModel = saved.get(modelOption.id)
-      if (
-        savedModel !== undefined &&
-        savedModel !== modelOption.currentValue &&
-        modelOption.options.some((choice) => choice.value === savedModel)
-      ) {
-        try {
-          const updated = await agent.request(
-            'session/set_config_option',
-            { sessionId: acpSessionId, configId: modelOption.id, value: savedModel },
-            { cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS), stopWaitingOnCancel: true }
-          )
-          currentOptions = normalizeConfigOptions(updated.configOptions)
-        } catch {
-          // Ignore invalid/stale saved model value.
-        }
-      }
-    }
+    // Apply the model first so the next changes use that model's available choices.
+    const modelId = normalizeConfigOptions(providerId, initialOptions).find(
+      ({ kind }) => kind === 'model'
+    )?.id
+    const orderedSettings = [...saved].sort(
+      ([left], [right]) => Number(right === modelId) - Number(left === modelId)
+    )
 
-    for (const [configId, value] of saved) {
-      const target = currentOptions.find((opt) => opt.id === configId)
-      if (
-        !target ||
-        target.kind === 'model' ||
-        target.currentValue === value ||
-        !target.options.some((choice) => choice.value === value)
-      ) {
-        continue
-      }
+    let options = initialOptions
+    for (const [configId, { currentValue }] of orderedSettings) {
       try {
-        const updated = await agent.request(
-          'session/set_config_option',
-          { sessionId: acpSessionId, configId, value },
-          { cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS), stopWaitingOnCancel: true }
+        options = await this.updateSessionConfigOption(
+          agent,
+          acpSessionId,
+          providerId,
+          options,
+          configId,
+          currentValue
         )
-        currentOptions = normalizeConfigOptions(updated.configOptions)
       } catch {
-        // Ignore stale option value.
+        // The current model or account may no longer offer a previously selected value.
       }
     }
-
-    return currentOptions
+    return options
   }
 
   async getProviderConfig(
@@ -702,11 +745,15 @@ export class AcpManager {
         live.providerId === providerId &&
         live.configOptions.length > 0
       ) {
-        return live.configOptions
+        return normalizeConfigOptions(providerId, live.configOptions)
       }
     }
-    const configSession = await this.ensureConfigSession(providerId)
-    return configSession?.configOptions ?? []
+    const generation = this.configGenerations.get(providerId)
+    let configSession = await this.ensureConfigSession(providerId)
+    if (generation !== this.configGenerations.get(providerId) || configSession?.disposed) {
+      configSession = await this.ensureConfigSession(providerId)
+    }
+    return normalizeConfigOptions(providerId, configSession?.configOptions ?? [])
   }
 
   async setProviderConfigOption(input: {
@@ -715,46 +762,50 @@ export class AcpManager {
     readonly value: string
     readonly streamId?: string
   }): Promise<Array<AcpConfigOptionDto>> {
-    let saved = this.selectedConfigValues.get(input.id)
-    if (!saved) {
-      saved = new Map<string, string>()
-      this.selectedConfigValues.set(input.id, saved)
+    const live = input.streamId ? this.sessions.get(input.streamId) : undefined
+    const active =
+      live &&
+      !live.disposed &&
+      live.providerId === input.id &&
+      live.child.exitCode === null &&
+      live.child.signalCode === null
+        ? live
+        : await this.ensureConfigSession(input.id)
+    if (!active || active.disposed) {
+      throw new Error('The provider is not ready to change settings.')
     }
-    saved.set(input.configId, input.value)
 
-    let latestOptions: Array<AcpConfigOptionDto> | null = null
-
-    if (input.streamId) {
-      const live = this.sessions.get(input.streamId)
-      if (
-        live &&
-        !live.disposed &&
-        live.providerId === input.id &&
-        live.child.exitCode === null &&
-        live.child.signalCode === null
-      ) {
-        const updated = await live.agent.request(
-          'session/set_config_option',
-          { sessionId: live.acpSessionId, configId: input.configId, value: input.value },
-          { cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS), stopWaitingOnCancel: true }
-        )
-        live.configOptions = normalizeConfigOptions(updated.configOptions)
-        latestOptions = live.configOptions
+    const modelChanged = normalizeConfigOptions(input.id, active.configOptions).some(
+      ({ id, kind }) => kind === 'model' && id === input.configId
+    )
+    active.configOptions = await this.updateSessionConfigOption(
+      active.agent,
+      active.acpSessionId,
+      input.id,
+      active.configOptions,
+      input.configId,
+      input.value
+    )
+    const options = normalizeConfigOptions(input.id, active.configOptions)
+    const saved = this.selectedConfigValues.get(input.id) ?? new Map<string, SavedConfigValue>()
+    if (modelChanged) {
+      for (const [id, option] of saved) {
+        if (option.kind === 'speed') {
+          saved.delete(id)
+        }
       }
     }
-
-    const configSession = await this.ensureConfigSession(input.id)
-    if (configSession && !configSession.disposed) {
-      const updated = await configSession.agent.request(
-        'session/set_config_option',
-        { sessionId: configSession.acpSessionId, configId: input.configId, value: input.value },
-        { cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS), stopWaitingOnCancel: true }
-      )
-      configSession.configOptions = normalizeConfigOptions(updated.configOptions)
-      latestOptions ??= configSession.configOptions
+    for (const { id, kind, currentValue } of options) {
+      if (id === input.configId || (modelChanged && kind === 'speed')) {
+        saved.set(id, { kind, currentValue })
+      }
     }
+    this.selectedConfigValues.set(input.id, saved)
 
-    return latestOptions ?? []
+    if (active === live) {
+      this.invalidateProviderConfig(input.id)
+    }
+    return options
   }
 
   private handleSessionNotification(
@@ -766,7 +817,7 @@ export class AcpManager {
     }
     const { update } = notification
     if (update.sessionUpdate === 'config_option_update') {
-      session.configOptions = normalizeConfigOptions(update.configOptions)
+      session.configOptions = update.configOptions
       return
     }
     const queue = session.activeQueue
@@ -913,7 +964,8 @@ export class AcpManager {
           protocolVersion: PROTOCOL_VERSION,
           clientCapabilities: {
             fs: { readTextFile: true, writeTextFile: true },
-            terminal: false
+            terminal: false,
+            session: { configOptions: { boolean: {} } }
           },
           clientInfo: { name: 'spark-lance', version: '1.0.0' }
         },
@@ -930,7 +982,7 @@ export class AcpManager {
         agent,
         newSession.sessionId,
         spec.providerId,
-        normalizeConfigOptions(newSession.configOptions)
+        newSession.configOptions ?? []
       )
 
       const session: LiveAcpSession = {
@@ -942,6 +994,7 @@ export class AcpManager {
         agent,
         acpSessionId: newSession.sessionId,
         stderrLines,
+        redact: spec.redact,
         toolCalls: new Map(),
         configOptions,
         activeQueue: null,
@@ -954,7 +1007,8 @@ export class AcpManager {
     } catch (error) {
       connection.close()
       terminateChild(child)
-      throw new Error(readErrorMessage(error, stderrLines.join('')), { cause: error })
+      const message = readErrorMessage(error, stderrLines.join(''))
+      throw new Error(spec.redact?.(message) ?? message, { cause: error })
     }
   }
 
@@ -1024,10 +1078,10 @@ export class AcpManager {
           queue.push({ type: 'status', phase: 'completed', stopReason: response.stopReason })
           return { ok: true as const, stopReason: response.stopReason }
         },
-        (error: unknown) => ({
-          ok: false as const,
-          message: readErrorMessage(error, session.stderrLines.join(''))
-        })
+        (error: unknown) => {
+          const message = readErrorMessage(error, session.stderrLines.join(''))
+          return { ok: false as const, message: session.redact?.(message) ?? message }
+        }
       )
       .finally(() => {
         queue.close()

@@ -25,13 +25,7 @@ export function isThemePreference(value: unknown): value is ThemePreference {
 }
 
 export function isAcpProviderId(value: unknown): value is AcpProviderId {
-  return (
-    value === 'grok' ||
-    value === 'codex' ||
-    value === 'pi' ||
-    value === 'claude' ||
-    value === 'custom'
-  )
+  return value === 'grok' || value === 'codex' || value === 'pi' || value === 'claude'
 }
 
 export const themeAtom = atom(

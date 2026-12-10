@@ -1,5 +1,6 @@
 import { RPCHandler } from '@orpc/server/message-port'
-import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell } from 'electron'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { traceRpc } from '../shared/rpc-log'
@@ -9,6 +10,7 @@ import { AcpProviderStore } from './acp/providers'
 import { createWorkspaceDb } from './db'
 import { createTerminalManager } from './pty'
 import { createRouter } from './router'
+import { resolveSparkLanceHome } from './spark-lance-home'
 import { loadWindowState, resolveWindowState, saveWindowState } from './window-state'
 import type { WindowBoundsDefaults, WindowState } from './window-state'
 
@@ -147,9 +149,30 @@ function createWindow(): void {
 async function start(): Promise<void> {
   await app.whenReady()
 
+  try {
+    mkdirSync(join(resolveSparkLanceHome(), 'tools'), { recursive: true, mode: 0o700 })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    process.stderr.write(`Could not initialize the Spark Lance tools directory (${message})\n`)
+  }
+
   const db = createWorkspaceDb(join(app.getPath('userData'), 'spark-lance.sqlite'))
   const terminals = createTerminalManager()
-  const acpProviders = new AcpProviderStore(join(app.getPath('userData'), 'acp-settings.json'))
+  const acpProviders = new AcpProviderStore(join(app.getPath('userData'), 'acp-settings.json'), {
+    development: is.dev && import.meta.env.DEV,
+    secretStorage: {
+      encrypt: (value) => {
+        if (
+          !safeStorage.isEncryptionAvailable() ||
+          (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
+        ) {
+          throw new Error('Unlock system storage to save a provider secret.')
+        }
+        return safeStorage.encryptString(value).toString('base64')
+      },
+      decrypt: (value) => safeStorage.decryptString(Buffer.from(value, 'base64'))
+    }
+  })
   const acp = new AcpManager(acpProviders)
   app.on('before-quit', () => {
     acp.disposeAll()

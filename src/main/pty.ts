@@ -53,12 +53,18 @@ export interface TerminalKillResult {
 }
 
 export interface TerminalManager {
-  ensure(input: TerminalEnsureInput): TerminalSessionInfo
+  ensure(input: TerminalEnsureInput, launch?: TerminalLaunch): TerminalSessionInfo
   write(id: string, data: string): TerminalWriteResult
   resize(id: string, cols: number, rows: number): TerminalWriteResult
   kill(id: string): TerminalKillResult
   subscribe(id: string, signal?: AbortSignal): AsyncGenerator<TerminalOutputEvent>
   disposeAll(): void
+}
+
+interface TerminalLaunch {
+  readonly command: string
+  readonly args: ReadonlyArray<string>
+  readonly env: NodeJS.ProcessEnv
 }
 
 interface ManagedPty {
@@ -185,7 +191,7 @@ export function createTerminalManager(options?: { readonly spawn?: PtySpawnFn })
   const spawnPty = options?.spawn ?? loadNodePtySpawn()
   const entries = new Map<string, ManagedPty>()
 
-  function ensure(input: TerminalEnsureInput): TerminalSessionInfo {
+  function ensure(input: TerminalEnsureInput, launch?: TerminalLaunch): TerminalSessionInfo {
     const cols = clampGridSize(input.cols, 80)
     const rows = clampGridSize(input.rows, 24)
     const existing = entries.get(input.id)
@@ -204,15 +210,15 @@ export function createTerminalManager(options?: { readonly spawn?: PtySpawnFn })
       }
     }
 
-    const shell = resolveShell()
+    const shell = launch?.command ?? resolveShell()
     const cwd = resolveWorkingDirectory(input.cwd)
     const env = {
-      ...process.env,
+      ...(launch?.env ?? process.env),
       TERM: 'xterm-256color',
       COLORTERM: 'truecolor'
     }
 
-    const proc = spawnPty(shell, [], {
+    const proc = spawnPty(shell, [...(launch?.args ?? [])], {
       name: 'xterm-256color',
       cols,
       rows,
@@ -286,6 +292,8 @@ export function createTerminalManager(options?: { readonly spawn?: PtySpawnFn })
     entries.delete(id)
     if (!entry.exited) {
       entry.exited = true
+      entry.exitCode = 1
+      notifyListeners(entry, { type: 'exit', exitCode: 1 })
       try {
         entry.process.kill()
       } catch {

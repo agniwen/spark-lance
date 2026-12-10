@@ -29,7 +29,7 @@ export async function traceRpc<T>(
   const name = path.join('.')
   // Skip high-frequency terminal keystrokes and resize chatter in dev RPC logs.
   // 在开发日志中跳过高频的终端输入与尺寸调整调用，避免刷屏。
-  if (name === 'terminal.write' || name === 'terminal.resize') {
+  if (name === 'terminal.write' || name === 'terminal.resize' || name === 'provider.updateConfig') {
     return next()
   }
 

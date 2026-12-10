@@ -1,12 +1,29 @@
-import { ChevronDownIcon, ChevronRightIcon, RefreshIcon } from '@wonder-design/icons-react'
+import { ProviderAccentDot, ProviderLogo } from '@renderer/components/provider-logo'
 import { SettingsGroup } from '@renderer/components/page/settings/settings-card'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
-import { Input } from '@renderer/components/ui/input'
+import {
+  Dialog,
+  DialogDescription,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+  DialogTrigger
+} from '@renderer/components/ui/dialog'
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressLabel,
+  ProgressTrack
+} from '@renderer/components/ui/progress'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { Switch } from '@renderer/components/ui/switch'
+import { toastManager } from '@renderer/components/ui/toast'
 import { orpc } from '@renderer/lib/orpc'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { MoreIcon, PlusIcon, RefreshIcon } from '@wonder-design/icons-react'
 import { useState } from 'react'
 import type {
   AcpProbeResultDto,
@@ -14,11 +31,18 @@ import type {
   AcpProviderStatusDto
 } from '../../../../../shared/contract'
 
-function parseArgsInput(raw: string): Array<string> {
-  return raw
-    .trim()
-    .split(/\s+/)
-    .filter((token) => token.length > 0)
+import { ProviderSettingsDialog } from './provider-settings-dialog'
+
+const SETUP_ERROR_TOAST_ID = 'provider-setup-error'
+
+function notifyProviderError(title: string, error: Error, id?: string): void {
+  toastManager.error(title, {
+    id,
+    description:
+      error.message === 'No procedure matched'
+        ? 'Restart Spark Lance to load the updated provider actions.'
+        : error.message
+  })
 }
 
 function statusDotClass(
@@ -34,27 +58,23 @@ function statusDotClass(
   if (probeResult?.ok === false) {
     return 'bg-destructive'
   }
-  if (provider.availability === 'adapter_npx') {
+  if (provider.availability === 'needs_bridge') {
     return 'bg-amber-500'
   }
   return 'bg-emerald-500'
 }
 
-function bridgeBadgeLabel(provider: AcpProviderStatusDto): string {
-  if (provider.resolvedCommand && /bunx(\.exe)?$/i.test(provider.resolvedCommand)) {
-    return 'bunx bridge'
-  }
-  return 'npx bridge'
-}
-
 function statusSummary(provider: AcpProviderStatusDto): string {
-  if (provider.detectedVersion) {
-    return `${provider.detectedVersion} · ${provider.transportNote}`
+  if (provider.availability === 'missing') {
+    return provider.customCommand ? 'Configured command not found' : 'CLI not detected on PATH'
   }
-  if (provider.availability === 'ready') {
-    return provider.transportNote
+  if (provider.availability === 'needs_bridge') {
+    const setup = provider.canInstallBridge ? 'ACP bridge required' : 'Node.js and npm required'
+    return provider.detectedVersion ? `${provider.detectedVersion} · ${setup}` : setup
   }
-  return `Not detected on PATH · ${provider.transportNote}`
+  return provider.detectedVersion
+    ? `${provider.detectedVersion} · ${provider.transportNote}`
+    : provider.transportNote
 }
 
 function ProviderRow({
@@ -62,45 +82,42 @@ function ProviderRow({
   probeResult,
   isProbing,
   isMutating,
+  onSetup,
+  onRemove,
   onSetDefault,
   onToggleEnabled,
   onProbe,
-  onSaveConfig
+  onConfigure
 }: {
   readonly provider: AcpProviderStatusDto
   readonly probeResult: AcpProbeResultDto | undefined
   readonly isProbing: boolean
   readonly isMutating: boolean
+  readonly onSetup: (provider: AcpProviderStatusDto) => void
+  readonly onRemove: (id: AcpProviderId, clearBridge?: boolean) => void
   readonly onSetDefault: (id: AcpProviderId) => void
   readonly onToggleEnabled: (id: AcpProviderId, enabled: boolean) => void
   readonly onProbe: (id: AcpProviderId) => void
-  readonly onSaveConfig: (id: AcpProviderId, command: string, args: ReadonlyArray<string>) => void
+  readonly onConfigure: (provider: AcpProviderStatusDto) => void
 }): React.JSX.Element {
-  const [expanded, setExpanded] = useState(false)
-  const [commandDraft, setCommandDraft] = useState(provider.customCommand)
-  const [argsDraft, setArgsDraft] = useState(provider.customArgs.join(' '))
-
-  const canActivate = provider.enabled && provider.availability !== 'missing'
+  const canActivate = provider.enabled && provider.availability === 'ready'
 
   return (
     <div className="grid gap-3 px-4 py-3.5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5">
-          <span
-            aria-hidden="true"
-            className={`mt-1.5 size-2 shrink-0 rounded-full ${statusDotClass(provider, probeResult)}`}
-          />
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <ProviderLogo id={provider.id} />
           <div className="grid min-w-0 flex-1 gap-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium text-sm text-foreground">{provider.name}</span>
+              <ProviderAccentDot accent={provider.accent} />
+              <span
+                aria-hidden="true"
+                className={`size-1.5 shrink-0 rounded-full ${statusDotClass(provider, probeResult)}`}
+              />
               {provider.isDefault ? (
                 <Badge size="sm" variant="secondary">
                   Default
-                </Badge>
-              ) : null}
-              {provider.availability === 'adapter_npx' ? (
-                <Badge size="sm" variant="outline">
-                  {bridgeBadgeLabel(provider)}
                 </Badge>
               ) : null}
             </div>
@@ -119,34 +136,62 @@ function ProviderRow({
               Set default
             </Button>
           ) : null}
-          <Button
-            disabled={!canActivate || isProbing}
-            onClick={() => onProbe(provider.id)}
-            size="xs"
-            variant="outline"
-          >
-            {isProbing ? <Spinner className="size-3.5" size={16} /> : null}
-            <span>{isProbing ? 'Testing…' : 'Test'}</span>
-          </Button>
-          <Button
-            aria-expanded={expanded}
-            aria-label={`Configure ${provider.name}`}
-            onClick={() => {
-              if (!expanded) {
-                setCommandDraft(provider.customCommand)
-                setArgsDraft(provider.customArgs.join(' '))
-              }
-              setExpanded((value) => !value)
-            }}
-            size="icon-xs"
-            variant="ghost"
-          >
-            {expanded ? (
-              <ChevronDownIcon className="size-4" size={16} />
-            ) : (
-              <ChevronRightIcon className="size-4" size={16} />
-            )}
-          </Button>
+          {provider.availability === 'needs_bridge' ? (
+            <Button
+              aria-label={`Set up ${provider.name}`}
+              disabled={isMutating}
+              onClick={() => onSetup(provider)}
+              size="xs"
+              variant="outline"
+            >
+              Set up
+            </Button>
+          ) : (
+            <Button
+              aria-label={isProbing ? `Testing ${provider.name}` : `Test ${provider.name}`}
+              disabled={!canActivate || isProbing}
+              onClick={() => onProbe(provider.id)}
+              size="xs"
+              variant="outline"
+            >
+              {isProbing ? <Spinner className="size-3.5" size={16} /> : null}
+              <span>{isProbing ? 'Testing…' : 'Test'}</span>
+            </Button>
+          )}
+          <Menu>
+            <MenuTrigger
+              aria-label={`Actions for ${provider.name}`}
+              render={<Button size="icon-xs" variant="ghost" />}
+            >
+              <MoreIcon className="size-4" size={16} />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem disabled={isMutating} onSelect={() => onConfigure(provider)}>
+                Configure
+              </MenuItem>
+              {provider.canUpdateBridge ? (
+                <MenuItem disabled={isMutating || isProbing} onSelect={() => onSetup(provider)}>
+                  Update bridge
+                </MenuItem>
+              ) : null}
+              <MenuItem
+                disabled={isMutating || isProbing}
+                onSelect={() => onRemove(provider.id)}
+                variant="destructive"
+              >
+                Remove provider
+              </MenuItem>
+              {provider.canClearBridge ? (
+                <MenuItem
+                  disabled={isMutating || isProbing}
+                  onSelect={() => onRemove(provider.id, true)}
+                  variant="destructive"
+                >
+                  Remove and clear bridge
+                </MenuItem>
+              ) : null}
+            </MenuPopup>
+          </Menu>
           <Switch
             aria-label={`Enable ${provider.name}`}
             checked={provider.enabled}
@@ -155,76 +200,6 @@ function ProviderRow({
           />
         </div>
       </div>
-
-      {probeResult ? (
-        <p
-          className={`ps-4.5 text-xs ${
-            probeResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
-          }`}
-        >
-          {probeResult.ok
-            ? `Connected · ${probeResult.agentName ?? provider.name}${
-                probeResult.agentVersion ? ` ${probeResult.agentVersion}` : ''
-              } (ACP v${probeResult.protocolVersion ?? 1})`
-            : (probeResult.error ?? 'Handshake failed')}
-        </p>
-      ) : null}
-
-      {expanded ? (
-        <div className="grid gap-3 ps-4.5 pt-1">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="grid gap-1">
-              <span className="text-xs text-muted-foreground">Command override</span>
-              <Input
-                onChange={(event) => setCommandDraft(event.currentTarget.value)}
-                placeholder={provider.resolvedCommand ?? 'e.g. codex-acp or /path/to/bin'}
-                size="sm"
-                value={commandDraft}
-              />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-xs text-muted-foreground">Arguments</span>
-              <Input
-                onChange={(event) => setArgsDraft(event.currentTarget.value)}
-                placeholder={provider.resolvedArgs.join(' ') || 'e.g. --stdio'}
-                size="sm"
-                value={argsDraft}
-              />
-            </label>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="truncate font-mono text-xs text-muted-foreground">
-              {provider.resolvedCommand
-                ? `${provider.resolvedCommand} ${provider.resolvedArgs.join(' ')}`.trim()
-                : 'No executable resolved'}
-            </span>
-            <div className="flex items-center gap-1.5">
-              {provider.customCommand.length > 0 || provider.customArgs.length > 0 ? (
-                <Button
-                  disabled={isMutating}
-                  onClick={() => {
-                    setCommandDraft('')
-                    setArgsDraft('')
-                    onSaveConfig(provider.id, '', [])
-                  }}
-                  size="xs"
-                  variant="ghost"
-                >
-                  Reset
-                </Button>
-              ) : null}
-              <Button
-                disabled={isMutating}
-                onClick={() => onSaveConfig(provider.id, commandDraft, parseArgsInput(argsDraft))}
-                size="xs"
-                variant="secondary"
-              >
-                Save
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   )
 }
@@ -235,6 +210,9 @@ export function ProvidersSettings(): React.JSX.Element {
     Partial<Record<AcpProviderId, AcpProbeResultDto>>
   >({})
   const [probingId, setProbingId] = useState<AcpProviderId | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  const [configTarget, setConfigTarget] = useState<AcpProviderStatusDto | null>(null)
+  const [setupTarget, setSetupTarget] = useState<AcpProviderStatusDto | null>(null)
 
   const providersQuery = useQuery(orpc.provider.list.queryOptions())
 
@@ -248,17 +226,65 @@ export function ProvidersSettings(): React.JSX.Element {
 
   const setDefaultMutation = useMutation({
     mutationFn: (id: AcpProviderId) => orpc.provider.setDefault.call({ id }),
+    onError: (error) => notifyProviderError('Could not set default provider', error),
     onSuccess: invalidateProviders
+  })
+  const setupMutation = useMutation({
+    mutationFn: async ({
+      id,
+      action
+    }: {
+      id: AcpProviderId
+      name: string
+      action: 'add' | 'installBridge'
+    }) => {
+      const result = await orpc.provider[action].call({ id })
+      if (result.error) {
+        throw new Error(result.error)
+      }
+    },
+    onMutate: () => {
+      toastManager.dismiss(SETUP_ERROR_TOAST_ID)
+    },
+    onError: (error, { action }) =>
+      notifyProviderError(
+        action === 'add' ? 'Could not add provider' : 'Could not install ACP bridge',
+        error,
+        SETUP_ERROR_TOAST_ID
+      ),
+    onSuccess: async (_result, { action, name }) => {
+      await invalidateProviders()
+      setAddOpen(false)
+      toastManager.success(action === 'add' ? 'Provider added' : `${name} bridge installed`)
+    }
+  })
+  const removeMutation = useMutation({
+    mutationFn: async (input: { id: AcpProviderId; clearBridge?: boolean }) => {
+      const result = await orpc.provider.remove.call(input)
+      if (!result.ok) {
+        throw new Error(result.error ?? 'The provider could not be removed.')
+      }
+    },
+    onError: (error) => notifyProviderError('Could not remove provider', error),
+    onSuccess: async (_result, { id, clearBridge }) => {
+      setProbeResults((current) => ({ ...current, [id]: undefined }))
+      await invalidateProviders()
+      toastManager.success(clearBridge ? 'Provider and bridge removed' : 'Provider removed')
+    }
   })
 
   const updateConfigMutation = useMutation({
-    mutationFn: (input: {
-      id: AcpProviderId
-      enabled?: boolean
-      customCommand?: string
-      customArgs?: Array<string>
-    }) => orpc.provider.updateConfig.call(input),
-    onSuccess: invalidateProviders
+    mutationFn: (input: Parameters<typeof orpc.provider.updateConfig.call>[0]) =>
+      orpc.provider.updateConfig.call(input),
+    onError: (error) => notifyProviderError('Could not update provider', error),
+    onSuccess: async (_result, input) => {
+      setProbeResults((current) => ({ ...current, [input.id]: undefined }))
+      if (input.displayName !== undefined) {
+        setConfigTarget(null)
+        toastManager.success('Provider settings saved')
+      }
+      await invalidateProviders()
+    }
   })
 
   const probeMutation = useMutation({
@@ -275,13 +301,29 @@ export function ProvidersSettings(): React.JSX.Element {
         setProbingId((current) => (current === id ? null : current))
       }
     },
+    onError: (error) => notifyProviderError('Could not test provider', error),
     onSuccess: (result, id) => {
       setProbeResults((current) => ({ ...current, [id]: result }))
+      if (result.ok) {
+        toastManager.success('Provider connected', {
+          description: result.agentName
+            ? `${result.agentName}${result.agentVersion ? ` ${result.agentVersion}` : ''} (ACP v${result.protocolVersion ?? 1})`
+            : undefined
+        })
+      } else {
+        toastManager.error('Could not test provider', {
+          description: result.error ?? 'ACP handshake failed.'
+        })
+      }
     }
   })
 
   const providers = providersQuery.data?.providers ?? []
-  const isMutating = setDefaultMutation.isPending || updateConfigMutation.isPending
+  const availableProviders = providersQuery.data?.availableProviders ?? []
+  const pendingSetup = setupMutation.isPending ? setupMutation.variables : null
+  const setupActionLabel = setupTarget?.canUpdateBridge ? 'Update bridge' : 'Install bridge'
+  const isMutating =
+    setDefaultMutation.isPending || updateConfigMutation.isPending || removeMutation.isPending
 
   return (
     <>
@@ -289,15 +331,107 @@ export function ProvidersSettings(): React.JSX.Element {
         <h1 className="text-lg font-semibold" id="settings-title">
           Providers
         </h1>
-        <Button
-          disabled={providersQuery.isFetching}
-          onClick={() => void providersQuery.refetch()}
-          size="xs"
-          variant="ghost"
-        >
-          <RefreshIcon className="size-4" size={16} />
-          <span>Refresh</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            disabled={providersQuery.isFetching}
+            onClick={() => void providersQuery.refetch()}
+            size="xs"
+            variant="ghost"
+          >
+            <RefreshIcon className="size-4" size={16} />
+            <span>Refresh</span>
+          </Button>
+          <Dialog
+            onOpenChange={(open) => {
+              if (!pendingSetup) {
+                if (open) {
+                  setSetupTarget(null)
+                }
+                setAddOpen(open)
+              }
+            }}
+            open={addOpen}
+          >
+            <DialogTrigger render={<Button disabled={providersQuery.isPending} size="xs" />}>
+              <PlusIcon className="size-4" size={16} />
+              <span>Add provider</span>
+            </DialogTrigger>
+            <DialogPopup
+              className="h-fit max-w-sm"
+              closeProps={{ disabled: pendingSetup !== null }}
+            >
+              <DialogHeader>
+                <DialogTitle>
+                  {setupTarget
+                    ? setupTarget.canUpdateBridge
+                      ? `Update ${setupTarget.name} bridge`
+                      : `Set up ${setupTarget.name}`
+                    : 'Add provider'}
+                </DialogTitle>
+                {setupTarget ? (
+                  <DialogDescription>
+                    {setupTarget.canUpdateBridge
+                      ? 'Update the ACP bridge to use the new speed options.'
+                      : setupTarget.canInstallBridge
+                        ? 'Install the ACP bridge to use this provider.'
+                        : 'Node.js and npm must be available on PATH to install the bridge.'}
+                  </DialogDescription>
+                ) : null}
+              </DialogHeader>
+              <DialogPanel className="grid gap-2">
+                {setupTarget ? (
+                  <Button
+                    className="justify-self-end"
+                    disabled={
+                      !(setupTarget.canUpdateBridge || setupTarget.canInstallBridge) ||
+                      pendingSetup !== null
+                    }
+                    onClick={() =>
+                      setupMutation.mutate({
+                        id: setupTarget.id,
+                        name: setupTarget.name,
+                        action: 'installBridge'
+                      })
+                    }
+                    size="sm"
+                  >
+                    {setupActionLabel}
+                  </Button>
+                ) : availableProviders.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">All providers have been added.</p>
+                ) : (
+                  availableProviders.map((provider) => (
+                    <div className="flex items-center gap-3 py-1" key={provider.id}>
+                      <ProviderLogo id={provider.id} />
+                      <span className="flex-1 text-sm">{provider.name}</span>
+                      <Button
+                        aria-label={`Add ${provider.name}`}
+                        disabled={pendingSetup !== null}
+                        onClick={() => setupMutation.mutate({ ...provider, action: 'add' })}
+                        size="xs"
+                        variant="outline"
+                      >
+                        Add
+                      </Button>
+                    </div>
+                  ))
+                )}
+                {pendingSetup ? (
+                  <Progress className="pt-2" value={null}>
+                    <ProgressLabel className="text-muted-foreground text-xs">
+                      {pendingSetup.action === 'add'
+                        ? `Setting up ${pendingSetup.name}…`
+                        : `Installing ${pendingSetup.name} bridge…`}
+                    </ProgressLabel>
+                    <ProgressTrack>
+                      <ProgressIndicator className="h-full w-1/3 rounded-full motion-safe:animate-progress-indeterminate motion-reduce:mx-auto" />
+                    </ProgressTrack>
+                  </Progress>
+                ) : null}
+              </DialogPanel>
+            </DialogPopup>
+          </Dialog>
+        </div>
       </div>
 
       <SettingsGroup title="ACP Agents">
@@ -306,21 +440,25 @@ export function ProvidersSettings(): React.JSX.Element {
             <Spinner className="size-4" size={16} />
             <span>Detecting installed agents…</span>
           </div>
+        ) : providersQuery.isError ? (
+          <p className="px-4 py-4 text-destructive text-xs" role="alert">
+            Could not load providers.
+          </p>
+        ) : providers.length === 0 ? (
+          <p className="px-4 py-4 text-muted-foreground text-sm">No providers added yet.</p>
         ) : (
           providers.map((provider) => (
             <ProviderRow
               isMutating={isMutating}
               isProbing={probingId === provider.id}
               key={provider.id}
+              onSetup={(provider) => {
+                setSetupTarget(provider)
+                setAddOpen(true)
+              }}
               onProbe={(id) => void probeMutation.mutate(id)}
-              onSaveConfig={(id, customCommand, customArgs) =>
-                void updateConfigMutation.mutate({
-                  id,
-                  enabled: customCommand.trim().length > 0 ? true : provider.enabled,
-                  customCommand,
-                  customArgs: [...customArgs]
-                })
-              }
+              onRemove={(id, clearBridge) => void removeMutation.mutate({ id, clearBridge })}
+              onConfigure={setConfigTarget}
               onSetDefault={(id) => void setDefaultMutation.mutate(id)}
               onToggleEnabled={(id, enabled) => void updateConfigMutation.mutate({ id, enabled })}
               probeResult={probeResults[provider.id]}
@@ -329,6 +467,15 @@ export function ProvidersSettings(): React.JSX.Element {
           ))
         )}
       </SettingsGroup>
+      {configTarget ? (
+        <ProviderSettingsDialog
+          key={configTarget.id}
+          onClose={() => setConfigTarget(null)}
+          onSave={updateConfigMutation.mutate}
+          provider={configTarget}
+          saving={updateConfigMutation.isPending}
+        />
+      ) : null}
     </>
   )
 }

@@ -102,6 +102,7 @@
   --shadow-md: 0 2px 6px -1px rgb(0 0 0 / 0.06);
   --shadow-lg: 0 6px 16px -4px rgb(0 0 0 / 0.08);
   --animate-skeleton: skeleton 2s -1s infinite linear;
+  --animate-progress-indeterminate: progress-indeterminate 1.4s ease-in-out infinite;
   --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-error-odd: toast-error-odd 0.28s cubic-bezier(0.5, 1, 0.89, 1);
@@ -171,6 +172,14 @@
   @keyframes skeleton {
     to {
       background-position: -200% 0;
+    }
+  }
+  @keyframes progress-indeterminate {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
     }
   }
 }

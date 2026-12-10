@@ -1,4 +1,4 @@
-import { implement } from '@orpc/server'
+import { implement, ORPCError } from '@orpc/server'
 import { contract } from '../shared/contract'
 import type { AcpManager } from './acp/manager'
 import type { AcpProviderStore } from './acp/providers'
@@ -94,24 +94,80 @@ export function createRouter(deps: RouterDeps) {
         const catalog = await deps.acpProviders.listCatalog()
         return {
           defaultProviderId: catalog.defaultProviderId,
-          providers: [...catalog.providers]
+          providers: [...catalog.providers],
+          availableProviders: [...catalog.availableProviders]
+        }
+      }),
+      add: procedures.provider.add.handler(async ({ input }) => {
+        try {
+          await deps.acpProviders.addProvider(input.id)
+          return { error: null }
+        } catch (error) {
+          return { error: error instanceof Error ? error.message : String(error) }
+        }
+      }),
+      remove: procedures.provider.remove.handler(({ input }) => {
+        try {
+          if (input.clearBridge && deps.acpProviders.canClearBridge(input.id)) {
+            deps.acp.prepareBridgeRemoval(input.id)
+          }
+          deps.acpProviders.removeProvider(input.id, input.clearBridge)
+          deps.acp.invalidateProviderConfig(input.id)
+          return { ok: true }
+        } catch (error) {
+          return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+      }),
+      installBridge: procedures.provider.installBridge.handler(async ({ input }) => {
+        try {
+          await deps.acpProviders.installBridge(input.id)
+          deps.acp.invalidateProviderConfig(input.id)
+          return { error: null }
+        } catch (error) {
+          return { error: error instanceof Error ? error.message : String(error) }
         }
       }),
       setDefault: procedures.provider.setDefault.handler(({ input }) => ({
         defaultProviderId: deps.acpProviders.setDefaultProvider(input.id)
       })),
       updateConfig: procedures.provider.updateConfig.handler(async ({ input }) => {
-        const updated = await deps.acpProviders.updateProviderConfig(input)
-        deps.acp.invalidateProviderConfig(input.id)
-        return updated
+        try {
+          const updated = await deps.acpProviders.updateProviderConfig(input)
+          if (
+            input.enabled !== undefined ||
+            input.customCommand !== undefined ||
+            input.customArgs !== undefined ||
+            input.environment !== undefined
+          ) {
+            deps.acp.invalidateProviderConfig(input.id)
+          }
+          return updated
+        } catch (error) {
+          throw new ORPCError('BAD_REQUEST', {
+            message: error instanceof Error ? error.message : 'Could not update provider.'
+          })
+        }
       }),
       probe: procedures.provider.probe.handler(({ input }) => deps.acp.probeProvider(input.id)),
+      getAuth: procedures.provider.getAuth.handler(({ input, signal }) =>
+        deps.acp.getProviderAuth(input.id, signal)
+      ),
+      authenticate: procedures.provider.authenticate.handler(({ input, signal }) =>
+        deps.acp.authenticateProvider(input.id, input.methodId, deps.terminals, signal)
+      ),
       getConfig: procedures.provider.getConfig.handler(async ({ input }) => ({
         options: await deps.acp.getProviderConfig(input.id, input.streamId)
       })),
-      setConfigOption: procedures.provider.setConfigOption.handler(async ({ input }) => ({
-        options: await deps.acp.setProviderConfigOption(input)
-      }))
+      setConfigOption: procedures.provider.setConfigOption.handler(async ({ input }) => {
+        try {
+          return { options: await deps.acp.setProviderConfigOption(input) }
+        } catch (error) {
+          throw new ORPCError('BAD_REQUEST', {
+            message:
+              error instanceof Error ? error.message : 'Could not change this session setting.'
+          })
+        }
+      })
     },
     agent: {
       stream: procedures.agent.stream.handler(async function* ({ input, signal, errors }) {

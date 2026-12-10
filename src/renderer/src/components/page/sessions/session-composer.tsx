@@ -1,4 +1,5 @@
-import { AgentIcon, LightningBoltIcon, ModelIcon } from '@wonder-design/icons-react'
+import { LightningBoltIcon, ModelIcon } from '@wonder-design/icons-react'
+import { ProviderAccentDot, ProviderLogo } from '@renderer/components/provider-logo'
 import { Button } from '@renderer/components/ui/button'
 import {
   Select,
@@ -7,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@renderer/components/ui/select'
+import { toastManager } from '@renderer/components/ui/toast'
 import {
   cancelAgentStream,
   getAgentStreamIsStreaming,
@@ -20,7 +22,11 @@ import { Link } from '@tanstack/react-router'
 import { useAtom } from 'jotai'
 import { memo, useCallback, useId, useMemo, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import type { AcpConfigOptionDto } from '../../../../../shared/contract'
+import type {
+  AcpConfigOptionDto,
+  AcpConfigSelectValueDto,
+  AcpProviderId
+} from '../../../../../shared/contract'
 import { ChatComposer } from './chat-composer'
 import { useSessionContext } from './session-context'
 
@@ -33,29 +39,34 @@ export interface SessionComposerProps {
 
 function ConfigOptionSelect({
   option,
+  choices = option.options,
   icon,
   disabled,
   maxWidthClass = 'max-w-36',
   onSelect
 }: {
   readonly option: AcpConfigOptionDto
+  readonly choices?: ReadonlyArray<AcpConfigSelectValueDto>
   readonly icon?: ReactNode
   readonly disabled: boolean
   readonly maxWidthClass?: string
   readonly onSelect: (configId: string, value: string) => void
 }): React.JSX.Element | null {
   const items = useMemo(
-    () => option.options.map((choice) => ({ value: choice.value, label: choice.name })),
-    [option.options]
+    () => choices.map((choice) => ({ value: choice.value, label: choice.name })),
+    [choices]
   )
-  if (items.length === 0) {
+  if (option.options.length === 0) {
     return null
   }
 
   return (
     <Select
-      disabled={disabled}
+      disabled={disabled || choices.length === 0}
       items={items}
+      itemToLabel={(value) =>
+        option.options.find((choice) => choice.value === value)?.name ?? value
+      }
       onValueChange={(value) => {
         if (value !== null && value !== option.currentValue) {
           onSelect(option.id, value)
@@ -73,7 +84,7 @@ function ConfigOptionSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectPopup>
-        {option.options.map((choice) => (
+        {choices.map((choice) => (
           <SelectItem key={choice.value} value={choice.value}>
             {choice.name}
           </SelectItem>
@@ -104,7 +115,7 @@ export const SessionComposer = memo(function SessionComposer({
   const availableProviders = useMemo(
     () =>
       (providerQuery.data?.providers ?? []).filter(
-        (provider) => provider.enabled && provider.availability !== 'missing'
+        (provider) => provider.enabled && provider.availability === 'ready'
       ),
     [providerQuery.data]
   )
@@ -138,28 +149,18 @@ export const SessionComposer = memo(function SessionComposer({
   })
 
   const setConfigMutation = useMutation({
-    mutationFn: (input: { readonly configId: string; readonly value: string }) => {
-      if (!activeProvider) {
-        return Promise.resolve({ options: [] })
-      }
-      return orpc.provider.setConfigOption.call({
-        id: activeProvider.id,
-        configId: input.configId,
-        value: input.value,
-        streamId
-      })
-    },
-    onSuccess: (data) => {
-      if (!activeProvider) {
-        return
-      }
+    mutationFn: (input: { id: AcpProviderId; configId: string; value: string; streamId: string }) =>
+      orpc.provider.setConfigOption.call(input),
+    onSuccess: (data, { id, streamId }) => {
       queryClient.setQueryData(
         orpc.provider.getConfig.queryOptions({
-          input: { id: activeProvider.id, streamId }
+          input: { id, streamId }
         }).queryKey,
         data
       )
-    }
+    },
+    onError: (error) =>
+      toastManager.error('Could not change setting', { description: error.message })
   })
 
   const configOptions = useMemo(
@@ -170,6 +171,24 @@ export const SessionComposer = memo(function SessionComposer({
     () => configOptions.find((option) => option.kind === 'model') ?? null,
     [configOptions]
   )
+  const modelChoices = useMemo(() => {
+    if (!modelOption || !activeProvider?.models.length) {
+      return modelOption?.options
+    }
+    const preferences = new Map(
+      activeProvider.models.map((model, index) => [model.id, { ...model, index }])
+    )
+    return modelOption.options
+      .filter((choice) => !preferences.get(choice.value)?.hidden)
+      .sort((left, right) => {
+        const leftModel = preferences.get(left.value)
+        const rightModel = preferences.get(right.value)
+        return (
+          Number(Boolean(rightModel?.favorite)) - Number(Boolean(leftModel?.favorite)) ||
+          (leftModel?.index ?? preferences.size) - (rightModel?.index ?? preferences.size)
+        )
+      })
+  }, [activeProvider, modelOption])
   const thoughtOption = useMemo(
     () => configOptions.find((option) => option.kind === 'thought_level') ?? null,
     [configOptions]
@@ -213,9 +232,11 @@ export const SessionComposer = memo(function SessionComposer({
 
   const handleSelectConfigOption = useCallback(
     (configId: string, value: string) => {
-      setConfigMutation.mutate({ configId, value })
+      if (activeProvider) {
+        setConfigMutation.mutate({ id: activeProvider.id, configId, value, streamId })
+      }
     },
-    [setConfigMutation]
+    [activeProvider, setConfigMutation, streamId]
   )
 
   const agentConnected = activeProvider !== null
@@ -232,7 +253,7 @@ export const SessionComposer = memo(function SessionComposer({
     <div className="session-composer-footer">
       {availableProviders.length > 0 && activeProvider ? (
         <Select
-          disabled={isStreaming}
+          disabled={configDisabled}
           items={providerItems}
           onValueChange={(value) => {
             if (isAcpProviderId(value)) {
@@ -247,12 +268,17 @@ export const SessionComposer = memo(function SessionComposer({
             size="sm"
             variant="ghost"
           >
-            <AgentIcon className="size-4 shrink-0" size={16} />
+            <ProviderLogo className="size-3.5" id={activeProvider.id} />
             <SelectValue />
+            <ProviderAccentDot accent={activeProvider.accent} />
           </SelectTrigger>
           <SelectPopup>
             {availableProviders.map((provider) => (
-              <SelectItem key={provider.id} value={provider.id}>
+              <SelectItem
+                icon={<ProviderLogo className="size-4" id={provider.id} />}
+                key={provider.id}
+                value={provider.id}
+              >
                 {provider.name}
               </SelectItem>
             ))}
@@ -265,13 +291,13 @@ export const SessionComposer = memo(function SessionComposer({
           size="xs"
           variant="ghost"
         >
-          <AgentIcon className="size-4 shrink-0" size={16} />
           <span>Configure ACP agent…</span>
         </Button>
       ) : null}
 
       {modelOption ? (
         <ConfigOptionSelect
+          choices={modelChoices}
           disabled={configDisabled}
           icon={<ModelIcon className="size-4 shrink-0" size={16} />}
           maxWidthClass="max-w-44"
@@ -318,7 +344,7 @@ export const SessionComposer = memo(function SessionComposer({
         onSend={handleSend}
         placeholder={activeProvider ? `Ask ${activeProvider.name}…` : 'Describe a task…'}
         streamId={streamId}
-        submitDisabled={!agentConnected || isStreaming}
+        submitDisabled={!agentConnected || configDisabled}
       />
     </>
   )

@@ -3,24 +3,56 @@ import { type } from 'arktype'
 
 const agentState = type("'connected' | 'disconnected'")
 
-export const acpProviderIdSchema = type("'grok' | 'codex' | 'pi' | 'claude' | 'custom'")
-export const acpProviderAvailabilitySchema = type("'ready' | 'adapter_npx' | 'missing'")
+export const acpProviderIdSchema = type("'grok' | 'codex' | 'pi' | 'claude'")
+export const acpProviderAvailabilitySchema = type("'ready' | 'needs_bridge' | 'missing'")
+const providerAccent = type("'neutral' | 'blue' | 'violet' | 'green' | 'amber' | 'rose'")
+const providerEnvName = type('/^[A-Za-z_][A-Za-z0-9_]*$/')
+const providerEnvironment = type({
+  name: providerEnvName,
+  secret: 'boolean',
+  value: 'string | null'
+})
+const providerModelPreference = type({
+  id: 'string > 0',
+  favorite: 'boolean',
+  hidden: 'boolean'
+})
+const providerAuthMethod = type({
+  id: 'string',
+  name: 'string',
+  description: 'string | null',
+  kind: "'agent' | 'terminal'"
+})
+const providerAuthStatus = type("'signed_in' | 'sign_in_required' | 'not_required' | 'unknown'")
+
+const acpProviderOptionSchema = type({
+  id: acpProviderIdSchema,
+  name: 'string'
+})
 
 export const acpProviderStatusSchema = type({
   id: acpProviderIdSchema,
   name: 'string',
+  presetName: 'string',
+  displayName: 'string',
+  accent: providerAccent,
   description: 'string',
   transportNote: 'string',
   availability: acpProviderAvailabilitySchema,
   detectedBinaryPath: 'string | null',
   detectedVersion: 'string | null',
   adapterBinaryPath: 'string | null',
+  canClearBridge: 'boolean',
+  canInstallBridge: 'boolean',
+  canUpdateBridge: 'boolean',
   resolvedCommand: 'string | null',
   resolvedArgs: 'string[]',
   enabled: 'boolean',
   isDefault: 'boolean',
   customCommand: 'string',
-  customArgs: 'string[]'
+  customArgs: 'string[]',
+  environment: providerEnvironment.array(),
+  models: providerModelPreference.array()
 })
 
 export const acpProbeResultSchema = type({
@@ -177,6 +209,11 @@ export const terminalEventSchema = type({
 export type AcpProviderId = typeof acpProviderIdSchema.infer
 export type AcpProviderAvailability = typeof acpProviderAvailabilitySchema.infer
 export type AcpProviderStatusDto = typeof acpProviderStatusSchema.infer
+export type AcpProviderAccent = typeof providerAccent.infer
+export type AcpProviderEnvironment = typeof providerEnvironment.infer
+export type AcpProviderModelPreference = typeof providerModelPreference.infer
+export type AcpProviderAuthMethod = typeof providerAuthMethod.infer
+export type AcpProviderAuthStatus = typeof providerAuthStatus.infer
 export type AcpProbeResultDto = typeof acpProbeResultSchema.infer
 export type AcpConfigOptionKind = typeof acpConfigOptionKindSchema.infer
 export type AcpConfigSelectValueDto = typeof acpConfigSelectValueSchema.infer
@@ -287,9 +324,17 @@ export const contract = {
     list: oc.output(
       type({
         defaultProviderId: acpProviderIdSchema.or('null'),
-        providers: acpProviderStatusSchema.array()
+        providers: acpProviderStatusSchema.array(),
+        availableProviders: acpProviderOptionSchema.array()
       })
     ),
+    add: oc.input(type({ id: acpProviderIdSchema })).output(type({ error: 'string | null' })),
+    remove: oc
+      .input(type({ id: acpProviderIdSchema, 'clearBridge?': 'boolean' }))
+      .output(type({ ok: 'boolean', 'error?': 'string' })),
+    installBridge: oc
+      .input(type({ id: acpProviderIdSchema }))
+      .output(type({ error: 'string | null' })),
     setDefault: oc
       .input(type({ id: acpProviderIdSchema }))
       .output(type({ defaultProviderId: acpProviderIdSchema.or('null') })),
@@ -299,11 +344,25 @@ export const contract = {
           id: acpProviderIdSchema,
           'enabled?': 'boolean',
           'customCommand?': 'string',
-          'customArgs?': 'string[]'
+          'customArgs?': 'string[]',
+          'displayName?': 'string <= 64',
+          'accent?': providerAccent,
+          'environment?': providerEnvironment.array(),
+          'models?': providerModelPreference.array()
         })
       )
       .output(acpProviderStatusSchema),
     probe: oc.input(type({ id: acpProviderIdSchema })).output(acpProbeResultSchema),
+    getAuth: oc.input(type({ id: acpProviderIdSchema })).output(
+      type({
+        methods: providerAuthMethod.array(),
+        status: providerAuthStatus,
+        'error?': 'string'
+      })
+    ),
+    authenticate: oc
+      .input(type({ id: acpProviderIdSchema, methodId: nonEmpty }))
+      .output(type({ 'terminalId?': nonEmpty, 'error?': 'string' })),
     getConfig: oc
       .input(type({ id: acpProviderIdSchema, 'streamId?': nonEmpty }))
       .output(type({ options: acpConfigOptionSchema.array() })),

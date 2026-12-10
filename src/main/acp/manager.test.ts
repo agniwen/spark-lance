@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { throws } from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -167,17 +168,18 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
       readVersion: () => Promise.resolve('mock 0.9.0')
     })
 
+    await store.addProvider('codex')
     await store.updateProviderConfig({
-      id: 'custom',
+      id: 'codex',
       enabled: true,
       customCommand: nodeBin,
       customArgs: [scriptPath]
     })
-    store.setDefaultProvider('custom')
+    store.setDefaultProvider('codex')
 
     const manager = new AcpManager(store)
     try {
-      const probe = await manager.probeProvider('custom')
+      const probe = await manager.probeProvider('codex')
       expect(probe).toEqual({
         ok: true,
         agentName: 'MockAgent',
@@ -186,7 +188,7 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
         error: null
       })
 
-      const initialConfig = await manager.getProviderConfig('custom')
+      const initialConfig = await manager.getProviderConfig('codex')
       expect(
         initialConfig.map((opt) => ({ id: opt.id, kind: opt.kind, value: opt.currentValue }))
       ).toEqual([
@@ -195,7 +197,7 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
       ])
 
       const afterModelSwitch = await manager.setProviderConfigOption({
-        id: 'custom',
+        id: 'codex',
         configId: 'model',
         value: 'beta'
       })
@@ -208,12 +210,12 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
       ])
 
       await manager.setProviderConfigOption({
-        id: 'custom',
+        id: 'codex',
         configId: 'reasoning_effort',
         value: 'xhigh'
       })
       await manager.setProviderConfigOption({
-        id: 'custom',
+        id: 'codex',
         configId: 'fast',
         value: 'true'
       })
@@ -224,11 +226,12 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
         streamId: 'test-stream',
         prompt: 'hello acp',
         cwd: dir,
-        providerId: 'custom'
+        providerId: 'codex'
       })) {
         events.push(event)
         if (event.type === 'permission_request') {
           seenRequestId = event.requestId
+          throws(() => manager.prepareBridgeRemoval('codex'), /finish its current request/)
           expect(manager.respondPermission(event.requestId, 'allow')).toEqual(true)
         }
       }
