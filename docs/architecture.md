@@ -29,8 +29,10 @@ Project（本地工作区，支持多根目录有序列表）
 - **单仓库 Project 的 Worktree 隔离（[ADR-0003](./adr/0003-session-scoped-worktree-lock.md)）**：
   - 仅当 Project 只有 1 个根目录且为 Git 仓库时，在 `Draft Session` 阶段提供 `Local` / `Worktree` 模式及基准分支选择器。
   - 发出第 1 条消息后立即创建托管 Worktree 并置 `envLocked = true`，后续禁止在同一 Session 内切换目录。
-  - 托管目录固定在 `~/.spark-lance/worktrees/<sessionId>/<repoName>`（macOS 写入 `.metadata_never_index` 禁止 Spotlight 索引），并检出命名分支 `spark/<slug>`（不使用 detached `HEAD`）。
+  - 新建的托管 worktree 位于 `<spark-lance-home>/worktrees/<sessionId>/<repoName>`。macOS 写入 `.metadata_never_index` 禁止 Spotlight 索引。worktree 检出命名分支 `spark/<slug>`。
   - 归档或删除 Session 时执行安全检查：若存在未提交改动或未合并提交，弹窗提示用户选择“保留 Worktree”或“强制清理”。
+
+Spark Lance home 默认为 `~/.sparklance`，可在启动应用前通过 `SPARK_LANCE_HOME` 指定其他目录。`tools/` 是应用管理的工具目录，`worktrees/` 存放新建的托管 worktree。项目和会话数据库、Provider 设置以及窗口状态继续使用 Electron 的 `userData` 目录。已有 worktree 仍按会话记录中的原路径访问。
 
 ### 2.2 Draft、归档与删除语义
 

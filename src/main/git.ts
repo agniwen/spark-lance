@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import type {
@@ -10,6 +9,7 @@ import type {
   GitRepoInfoDto,
   WorktreeInspectDto
 } from '../shared/contract'
+import { resolveSparkLanceHome } from './spark-lance-home'
 
 const execFileAsync = promisify(execFile)
 const MAX_GIT_BUFFER_BYTES = 10 * 1024 * 1024
@@ -202,7 +202,7 @@ function sanitizeBranchSlug(raw: string): string {
 }
 
 export function defaultManagedWorktreeBaseDir(): string {
-  return join(homedir(), '.spark-lance', 'worktrees')
+  return join(resolveSparkLanceHome(), 'worktrees')
 }
 
 export interface CreateManagedWorktreeInput {
