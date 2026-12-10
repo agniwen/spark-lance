@@ -83,7 +83,8 @@ export function ToastProvider({
       <ToastRegion
         align={align}
         className={cn(
-          'fixed z-60 flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 flex-col gap-2 [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)]',
+          'fixed z-60 w-[calc(100%-var(--toast-inset)*2)] max-w-90 [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)]',
+          '[&>[data-slot=toast-list]]:grid [&>[data-slot=toast-list]]:gap-2',
           'data-[side=top]:top-(--toast-inset) data-[side=bottom]:bottom-(--toast-inset)',
           'data-[align=start]:left-(--toast-inset) data-[align=end]:right-(--toast-inset) data-[align=center]:left-1/2 data-[align=center]:-translate-x-1/2'
         )}
@@ -97,7 +98,7 @@ export function ToastProvider({
               className="pointer-events-auto flex items-center justify-between gap-1.5 overflow-hidden rounded-lg border bg-popover not-dark:bg-clip-padding px-3.5 py-3 text-popover-foreground text-sm shadow-lg/5 transition-[transform,opacity] duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0"
               key={item.id}
             >
-              <div className="flex gap-2">
+              <div className="flex min-w-0 gap-2">
                 {Icon && (
                   <div
                     className="[&>svg]:h-lh [&>svg]:w-5 [&_svg]:pointer-events-none [&_svg]:shrink-0"
@@ -109,9 +110,9 @@ export function ToastProvider({
                     />
                   </div>
                 )}
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <ToastTitle className="font-medium" />
-                  <ToastDescription className="text-muted-foreground" />
+                  <ToastDescription className="wrap-anywhere text-muted-foreground" />
                 </div>
               </div>
               {item.action && <ToastAction className={buttonVariants({ size: 'xs' })} />}

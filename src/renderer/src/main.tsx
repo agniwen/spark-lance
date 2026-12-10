@@ -1,5 +1,6 @@
 import './assets/main.css'
 
+import { ToastProvider } from '@renderer/components/ui/toast'
 import { TooltipProvider } from '@renderer/components/ui/tooltip'
 import { initTheme } from '@renderer/hooks/use-theme-sync'
 import { HotkeysProvider } from '@tanstack/react-hotkeys'
@@ -39,7 +40,9 @@ createRoot(rootElement).render(
       <QueryClientProvider client={queryClient}>
         <HotkeysProvider>
           <TooltipProvider delay={300}>
-            <RouterProvider router={router} />
+            <ToastProvider>
+              <RouterProvider router={router} />
+            </ToastProvider>
           </TooltipProvider>
         </HotkeysProvider>
       </QueryClientProvider>
