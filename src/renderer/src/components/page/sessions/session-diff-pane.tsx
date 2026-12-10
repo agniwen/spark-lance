@@ -1,6 +1,4 @@
 import {
-  FlexColumnIcon,
-  FlexRowIcon,
   GitBranchIcon,
   ListIcon,
   ListTreeIcon,
@@ -67,7 +65,16 @@ const PIERRE_TREE_UNSAFE_CSS = `
   }
   [data-truncate-content='visible'] { overflow: hidden; text-overflow: ellipsis; }
   [data-truncate-marker] { display: none; }
+  button[data-type='item'] { cursor: default; }
   button[data-type='item'], button[data-type='item']::before { border-radius: 6px; }
+`
+
+const PIERRE_DIFF_UNSAFE_CSS = `
+  ${SHADOW_SCROLLBAR_CSS}
+  [data-line] {
+    cursor: text;
+    user-select: text;
+  }
 `
 
 const statusBadges: Record<GitDiffStatus, string> = {
@@ -337,7 +344,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5 [&>button]:text-muted-foreground [&>button:focus-visible]:text-foreground [&>button:hover]:text-foreground [&>button>svg]:mx-0">
           {activeEntry ? (
             <Button
               aria-label="Cite file in chat"
@@ -346,7 +353,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
               title="Cite file in chat"
               variant="ghost"
             >
-              <MentionIcon className="size-5" size={16} />
+              <MentionIcon className="size-4" size={16} />
               <span className="session-diff-cite-label">Cite</span>
             </Button>
           ) : null}
@@ -362,11 +369,18 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
             title={diffStyle === 'unified' ? 'Split view' : 'Unified view'}
             variant="ghost"
           >
-            {diffStyle === 'unified' ? (
-              <FlexRowIcon className="size-5" size={16} />
-            ) : (
-              <FlexColumnIcon className="size-5" size={16} />
-            )}
+            <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
+              <span className="flex h-3 w-3.5 flex-col items-center justify-center gap-0.5 rounded-[2px] border border-current">
+                {diffStyle === 'unified' ? (
+                  <span className="h-full w-px bg-current" />
+                ) : (
+                  <>
+                    <span className="h-px w-2 bg-current" />
+                    <span className="h-px w-2 bg-current" />
+                  </>
+                )}
+              </span>
+            </span>
           </Button>
           <Button
             aria-label="Refresh diff"
@@ -375,7 +389,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
             title="Refresh diff"
             variant="ghost"
           >
-            <RefreshIcon className="size-5" size={16} />
+            <RefreshIcon className="size-4" size={16} />
           </Button>
         </div>
       </div>
@@ -477,7 +491,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
                       ...DIFF_HIGHLIGHT_OPTIONS,
                       diffStyle,
                       themeType,
-                      unsafeCSS: SHADOW_SCROLLBAR_CSS
+                      unsafeCSS: PIERRE_DIFF_UNSAFE_CSS
                     }}
                     patch={activeEntry.file.patch}
                   />
