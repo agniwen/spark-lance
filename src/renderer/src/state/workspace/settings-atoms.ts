@@ -3,6 +3,7 @@ import { client, orpc } from '@renderer/lib/orpc'
 import { bindingOverrides, defaultBindings, readBindings } from '@renderer/lib/shortcuts'
 import type { Bindings } from '@renderer/lib/shortcuts'
 import type { QueryClient } from '@tanstack/react-query'
+import { isAcpProviderId } from '../../../../shared/agent-turn'
 import type { AcpProviderId } from '../../../../shared/contract'
 import type { PreferencesPatch, SettingsSnapshot } from '../../../../shared/settings'
 import { atom, createStore } from 'jotai'
@@ -16,9 +17,6 @@ const storedSelectedProvider = atomWithStorage<unknown>(
   undefined,
   { getOnInit: true }
 )
-export function isAcpProviderId(value: unknown): value is AcpProviderId {
-  return value === 'grok' || value === 'codex' || value === 'pi' || value === 'claude'
-}
 
 export const selectedProviderAtom = atom(
   (get): AcpProviderId | null => {

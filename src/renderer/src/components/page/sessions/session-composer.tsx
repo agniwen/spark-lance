@@ -12,15 +12,18 @@ import { toastManager } from '@renderer/components/ui/toast'
 import {
   cancelAgentStream,
   getAgentStreamSnapshot,
-  startAgentStream,
+  sendAgentMessage,
   subscribeAgentStream
 } from '@renderer/lib/agent-stream'
+import type { FollowUpBehavior } from '../../../../../shared/settings'
+import { restoreComposerDraftAtom } from '@renderer/state/workspace/session-ui-store'
 import { orpc } from '@renderer/lib/orpc'
-import { isAcpProviderId, selectedProviderAtom } from '@renderer/state/workspace/settings-atoms'
+import { isAcpProviderId } from '../../../../../shared/agent-turn'
+import { selectedProviderAtom } from '@renderer/state/workspace/settings-atoms'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useAtom } from 'jotai'
-import { memo, useCallback, useId, useMemo, useSyncExternalStore } from 'react'
+import { useAtom, useSetAtom } from 'jotai'
+import { memo, useCallback, useId, useMemo, useSyncExternalStore, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type {
   AcpConfigOptionDto,
@@ -104,7 +107,11 @@ export const SessionComposer = memo(function SessionComposer({
   const queryClient = useQueryClient()
   const providerQuery = useQuery(orpc.provider.list.queryOptions())
   const [selectedProvider, setSelectedProvider] = useAtom(selectedProviderAtom)
-  const { onBeforeFirstSend, registerComposerInsert } = useSessionContext()
+  const { onBeforeFirstSend, registerComposerInsert, envLocked, cwd, worktreePath } =
+    useSessionContext()
+  const restoreDraft = useSetAtom(restoreComposerDraftAtom)
+  const [preparing, setPreparing] = useState(false)
+  const starting = useRef(false)
   const subscribe = useCallback(
     (listener: () => void) => subscribeAgentStream(listener, streamId),
     [streamId]
@@ -212,19 +219,51 @@ export const SessionComposer = memo(function SessionComposer({
   )
 
   const handleSend = useCallback(
-    (text: string) => {
-      void (async () => {
-        const session = await onBeforeFirstSend(text)
-        if (!session) {
-          return
+    async (text: string, behavior: FollowUpBehavior) => {
+      if (starting.current) {
+        restoreDraft(streamId, text)
+        return
+      }
+      try {
+        let directory = worktreePath ?? cwd
+        if (!envLocked) {
+          starting.current = true
+          setPreparing(true)
+          const session = await onBeforeFirstSend(text)
+          if (!session) {
+            restoreDraft(streamId, text)
+            return
+          }
+          directory = session.worktreePath ?? session.cwd
         }
-        await startAgentStream(text, streamId, {
-          cwd: session.worktreePath ?? session.cwd,
-          providerId: activeProvider?.id
-        })
-      })()
+        const result = await sendAgentMessage(
+          text,
+          streamId,
+          {
+            cwd: directory,
+            providerId: activeProvider?.id
+          },
+          behavior
+        )
+        if (result === 'unsupported') {
+          toastManager.info('Agent does not support steering. Message queued.')
+        } else if (result === 'idle') {
+          toastManager.info('No active turn to steer. Message queued.')
+        } else if (result === 'failed') {
+          restoreDraft(streamId, text)
+          toastManager.warning('Could not confirm steering. Message restored to the composer.')
+        }
+      } catch {
+        restoreDraft(streamId, text)
+        toastManager.error('Could not send message. Draft restored.')
+      } finally {
+        if (starting.current) {
+          starting.current = false
+          setPreparing(false)
+        }
+      }
     },
-    [activeProvider?.id, onBeforeFirstSend, streamId]
+    [activeProvider, cwd, envLocked, onBeforeFirstSend, restoreDraft, streamId, worktreePath]
   )
 
   const handleCancel = useCallback(() => {
@@ -241,7 +280,7 @@ export const SessionComposer = memo(function SessionComposer({
   )
 
   const agentConnected = activeProvider !== null
-  const configDisabled = isStreaming || setConfigMutation.isPending
+  const configDisabled = preparing || isStreaming || setConfigMutation.isPending
   const statusLabel = providerQuery.isPending
     ? 'Checking agents'
     : providerQuery.isError
@@ -346,7 +385,9 @@ export const SessionComposer = memo(function SessionComposer({
         onSend={handleSend}
         placeholder={activeProvider ? `Ask ${activeProvider.name}…` : 'Describe a task…'}
         streamId={streamId}
-        submitDisabled={!agentConnected || configDisabled || phase === 'loading'}
+        submitDisabled={
+          !agentConnected || preparing || setConfigMutation.isPending || phase === 'loading'
+        }
       />
     </>
   )

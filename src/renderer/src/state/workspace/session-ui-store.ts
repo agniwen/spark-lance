@@ -36,6 +36,15 @@ export const defaultDiffPaneState: DiffPaneState = {
 
 export const composerDraftsAtom = atom<Readonly<Record<string, ComposerValue>>>({})
 
+export const restoreComposerDraftAtom = atom(null, (get, set, streamId: string, prompt: string) => {
+  const drafts = get(composerDraftsAtom)
+  const draft = drafts[streamId] ?? []
+  set(composerDraftsAtom, {
+    ...drafts,
+    [streamId]: [...draft, { type: 'text', text: (draft.length ? '\n' : '') + prompt }]
+  })
+})
+
 export const terminalPaneStatesAtom = atom<Readonly<Record<string, TerminalPaneState>>>({})
 
 export const diffPaneStatesAtom = atom<Readonly<Record<string, DiffPaneState>>>({})

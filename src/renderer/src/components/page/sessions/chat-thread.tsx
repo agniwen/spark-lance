@@ -2,7 +2,8 @@ import { ArrowDownIcon, ChevronRightIcon } from '@renderer/components/icons'
 import { Button } from '@renderer/components/ui/button'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
-import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { ChatQueue } from './chat-queue'
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 interface ReadingPosition {
@@ -62,6 +63,34 @@ export function ChatThread({
 }) {
   const viewport = useRef<HTMLDivElement>(null)
   const thread = useRef<HTMLDivElement>(null)
+  const alignQueue = useRef<(() => void) | null>(null)
+  const anchorQueue = useCallback(() => {
+    const view = viewport.current
+    const body = thread.current
+    const list = body?.querySelector<HTMLElement>(':scope > .chat-queue')
+    if (!view || !body || !list) {
+      return
+    }
+    // Leave space below short threads so they can scroll as the reply grows.
+    body.style.marginBlockEnd = Math.max(0, view.clientHeight - body.offsetHeight) + 'px'
+    let top = list.offsetTop
+    alignQueue.current = () => {
+      const next = list.offsetTop
+      if (next !== top) {
+        view.scrollTop += next - top
+        top = next
+      }
+    }
+    return () => {
+      alignQueue.current = null
+      body.style.marginBlockEnd = ''
+    }
+  }, [])
+  // The drag controller measures targets in requestAnimationFrame, before ResizeObserver.
+  useLayoutEffect(() => {
+    alignQueue.current?.()
+  })
+
   const [saved] = useState<ReadingPosition>(
     () => positions.get(streamId) ?? { top: 0, atEnd: true, open: new Set() }
   )
@@ -119,7 +148,9 @@ export function ChatThread({
         : position.top
     }
     const resize = new ResizeObserver(() => {
-      if (position.atEnd && !selected()) {
+      if (alignQueue.current) {
+        alignQueue.current()
+      } else if (position.atEnd && !selected()) {
         view.scrollTop = view.scrollHeight
       }
       setShowJump(remaining() > 24)
@@ -171,6 +202,7 @@ export function ChatThread({
         <ScrollArea viewportRef={viewport} className="session-scroll" scrollFade>
           <div ref={thread} className="session-thread">
             {children}
+            <ChatQueue streamId={streamId} anchor={anchorQueue} />
           </div>
         </ScrollArea>
         {pendingRequest ? (

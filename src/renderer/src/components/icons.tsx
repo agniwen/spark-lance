@@ -20,6 +20,7 @@ import {
   FolderTree,
   GitBranch,
   GitFork,
+  GripVertical,
   Info,
   Keyboard,
   List,
@@ -28,10 +29,12 @@ import {
   Minus,
   MoreHorizontal,
   PanelLeft,
+  PenLine,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
+  SendClock,
   Settings,
   SquareDashed,
   SquareDiff,
@@ -39,11 +42,12 @@ import {
   SquareTerminal,
   Star,
   TriangleAlert,
+  Undo,
   X,
   Zap
 } from '@keyline-icons/react'
 import type { IconProps } from '@keyline-icons/react'
-import { CircleCheck, CircleStop } from '@keyline-icons/react/fill'
+import { CircleCheck } from '@keyline-icons/react/fill'
 
 export type IconComponent = (props: IconProps) => React.JSX.Element
 
@@ -92,7 +96,10 @@ export const SearchIcon = withIconDefaults(Search)
 export const SettingsIcon = withIconDefaults(Settings)
 export const SidebarIcon = withIconDefaults(PanelLeft)
 export const StarIcon = withIconDefaults(Star)
-export const StopCircleFilledIcon = withIconDefaults(CircleStop)
+export const EditIcon = withIconDefaults(PenLine)
+export const GripIcon = withIconDefaults(GripVertical)
+export const QueueIcon = withIconDefaults(SendClock)
+export const UndoIcon = withIconDefaults(Undo)
 export const TerminalSquareIcon = withIconDefaults(SquareTerminal)
 export const TrashIcon = withIconDefaults(Bin)
 export const WarningIcon = withIconDefaults(TriangleAlert)

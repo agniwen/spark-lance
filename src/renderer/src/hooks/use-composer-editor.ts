@@ -48,7 +48,7 @@ type ComposerChangeDetails = {
 type UseComposerEditorOptions = {
   value: ComposerValue
   onValueChange: (value: ComposerValue, details: ComposerChangeDetails) => void
-  onSubmit?: (value: ComposerValue) => void
+  onSubmit?: (value: ComposerValue, alternate: boolean) => void
   onQueryChange?: (query: ComposerQuery | null) => void
   onAction?: (item: ComposerItemValue, query: ComposerQuery) => void
   submitOnEmptySuggestions?: boolean
@@ -58,7 +58,10 @@ type UseComposerEditorOptions = {
   submitDisabled?: boolean
   allowEmpty?: boolean
   submitOnEnter?: 'desktop' | 'always' | 'never'
-  shortcuts?: Pick<Bindings, 'undo' | 'redo' | 'submitMessage' | 'insertLineBreak'>
+  shortcuts?: Pick<
+    Bindings,
+    'undo' | 'redo' | 'submitMessage' | 'submitAlternate' | 'insertLineBreak'
+  >
 }
 
 type ComposerEditorController = {
@@ -427,10 +430,10 @@ export function useComposerEditor({
     dismissSuggestions()
   }
 
-  const performSubmit = (): void => {
+  const performSubmit = (alternate = false): void => {
     if (!canSubmit || composing.current) return
     dismissSuggestions()
-    onSubmit?.(value)
+    onSubmit?.(value, alternate)
   }
 
   const submit = (): void => {
@@ -468,6 +471,9 @@ export function useComposerEditor({
       if (matchesShortcut(event.nativeEvent, shortcuts.submitMessage)) {
         event.preventDefault()
         if (!event.repeat) submit()
+      } else if (matchesShortcut(event.nativeEvent, shortcuts.submitAlternate)) {
+        event.preventDefault()
+        if (!event.repeat) performSubmit(true)
       } else if (matchesShortcut(event.nativeEvent, shortcuts.insertLineBreak)) {
         event.preventDefault()
         if (!readOnly && !disabled) insertLineBreak(event.currentTarget)

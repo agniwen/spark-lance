@@ -11,8 +11,11 @@ import {
 } from '@renderer/components/ui/composer'
 import type { ComposerValue } from '@renderer/components/ui/composer'
 import { composerDraftsAtom } from '@renderer/state/workspace/session-ui-store'
-import { shortcutsAtom } from '@renderer/state/workspace/shortcut-atoms'
-import { ArrowUpIcon, StopCircleFilledIcon } from '@renderer/components/icons'
+import { idleComposerShortcutsAtom, shortcutsAtom } from '@renderer/state/workspace/shortcut-atoms'
+import { followUpBehaviorAtom } from '@renderer/state/workspace/settings-atoms'
+import type { FollowUpBehavior } from '../../../../../shared/settings'
+import { useFormatForDisplay } from '@tanstack/react-hotkeys'
+import { ArrowUpIcon, QueueIcon } from '@renderer/components/icons'
 import { useAtom, useAtomValue } from 'jotai'
 import { memo, useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -30,7 +33,7 @@ export interface ChatComposerProps {
   readonly onCancel?: () => void
   readonly footerSlot?: ReactNode
   readonly onRegisterInsert?: (insert: (text: string) => void) => () => void
-  readonly onSend: (text: string) => void
+  readonly onSend: (text: string, behavior: FollowUpBehavior) => Promise<void>
 }
 
 function useRegisterInsert(
@@ -66,7 +69,14 @@ export const ChatComposer = memo(function ChatComposer({
 }: ChatComposerProps): React.JSX.Element {
   const [drafts, setDrafts] = useAtom(composerDraftsAtom)
   const draft = drafts[streamId] ?? EMPTY_DRAFT
-  const keys = useAtomValue(shortcutsAtom)
+  const keys = useAtomValue(isStreaming ? shortcutsAtom : idleComposerShortcutsAtom)
+  const behavior = useAtomValue(followUpBehaviorAtom)
+  const alternateBehavior = behavior === 'queue' ? 'steer' : 'queue'
+  const format = useFormatForDisplay()
+  const sendLabel = !isStreaming ? 'Send' : behavior === 'queue' ? 'Queue message' : 'Steer reply'
+  const showSend = !isStreaming || !!getComposerText(draft).trim()
+  const hint = (label: string, shortcuts: typeof keys.submitMessage) =>
+    shortcuts.length ? label + ' (' + format(shortcuts[0]) + ')' : label
 
   const updateDraft = useCallback(
     (updater: ComposerValue | ((current: ComposerValue) => ComposerValue)): void => {
@@ -105,13 +115,13 @@ export const ChatComposer = memo(function ChatComposer({
           submitDisabled={submitDisabled}
           shortcuts={keys}
           value={draft}
-          onSubmit={(next) => {
+          onSubmit={(next, alternate) => {
             const text = getComposerText(next).trim()
             if (text.length === 0) {
               return
             }
-            onSend(text)
             updateDraft(EMPTY_DRAFT)
+            void onSend(text, alternate ? alternateBehavior : behavior)
           }}
           onValueChange={updateDraft}
         >
@@ -123,6 +133,32 @@ export const ChatComposer = memo(function ChatComposer({
           />
           <ComposerActions>
             <ComposerActionGroup align="end">
+              {showSend ? (
+                <ComposerSubmit
+                  aria-label={sendLabel}
+                  title={
+                    isStreaming
+                      ? [
+                          hint(sendLabel, keys.submitMessage),
+                          hint(
+                            behavior === 'queue' ? 'Steer reply' : 'Queue message',
+                            keys.submitAlternate
+                          )
+                        ].join(' · ')
+                      : hint(sendLabel, keys.submitMessage)
+                  }
+                  render={
+                    <Button
+                      aria-label={sendLabel}
+                      variant={isStreaming ? 'secondary' : 'default'}
+                      className="rounded-full before:rounded-full"
+                      size="icon-sm"
+                    >
+                      {isStreaming && behavior === 'queue' ? <QueueIcon /> : <ArrowUpIcon />}
+                    </Button>
+                  }
+                />
+              ) : null}
               {isStreaming && onCancel ? (
                 <Button
                   aria-label="Stop"
@@ -130,24 +166,11 @@ export const ChatComposer = memo(function ChatComposer({
                   onClick={onCancel}
                   size="icon-sm"
                   type="button"
-                  variant="secondary"
+                  title="Stop"
                 >
-                  <StopCircleFilledIcon />
+                  <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-current" />
                 </Button>
-              ) : (
-                <ComposerSubmit
-                  aria-label="Send"
-                  render={
-                    <Button
-                      aria-label="Send"
-                      className="rounded-full before:rounded-full"
-                      size="icon-sm"
-                    >
-                      <ArrowUpIcon />
-                    </Button>
-                  }
-                />
-              )}
+              ) : null}
             </ComposerActionGroup>
           </ComposerActions>
         </Composer>
