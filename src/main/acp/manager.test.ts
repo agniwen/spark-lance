@@ -280,6 +280,7 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
         {
           type: 'permission_request',
           requestId: seenRequestId,
+          toolCallId: 'tool-1',
           title: 'Read README.md',
           kind: 'read',
           options: [
@@ -287,6 +288,7 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
             { optionId: 'deny', name: 'Deny', kind: 'reject_once' }
           ]
         },
+        { type: 'permission_result', requestId: seenRequestId, outcome: 'Allow' },
         {
           type: 'tool_call',
           toolCallId: 'tool-1',

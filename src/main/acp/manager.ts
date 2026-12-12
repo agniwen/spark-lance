@@ -24,6 +24,7 @@ import type {
   AgentEventDto
 } from '../../shared/contract'
 import type { AcpLaunchSpec, AcpProviderStore } from './providers'
+import { toolDetails, toolTarget } from './chat-content'
 import { AsyncEventQueue } from './async-event-queue'
 import { configOptionRequest, normalizeConfigOptions } from './config-options'
 import { panelStreamId } from '../../shared/agent-turn'
@@ -795,53 +796,55 @@ export class AcpManager {
     if (!queue) {
       return
     }
+    const redact = session.redact ?? ((text: string) => text)
     switch (update.sessionUpdate) {
-      case 'agent_message_chunk': {
+      case 'agent_message_chunk':
+      case 'agent_thought_chunk':
         if (update.content.type === 'text') {
-          queue.push({ type: 'text', text: update.content.text })
+          const chunk: Extract<AgentEventDto, { type: 'text' | 'thought' }> = {
+            type: update.sessionUpdate === 'agent_message_chunk' ? 'text' : 'thought',
+            text: update.content.text
+          }
+          if (update.messageId) {
+            chunk.messageId = update.messageId
+          }
+          queue.push(chunk)
+        } else if (update.sessionUpdate === 'agent_message_chunk') {
+          const item = update.content
+          const label =
+            item.type === 'resource_link'
+              ? item.name
+              : item.type === 'resource'
+                ? 'Embedded resource'
+                : item.type === 'image'
+                  ? 'Image'
+                  : 'Audio'
+          queue.push({ type: 'resource', label: redact(label) })
         }
         break
-      }
-      case 'agent_thought_chunk': {
-        if (update.content.type === 'text') {
-          queue.push({ type: 'thought', text: update.content.text })
-        }
-        break
-      }
-      case 'tool_call': {
-        const entry = {
-          title: update.title,
-          kind: update.kind ?? 'other',
-          status: update.status ?? 'pending'
-        }
-        session.toolCalls.set(update.toolCallId, entry)
+      case 'plan':
         queue.push({
-          type: 'tool_call',
-          toolCallId: update.toolCallId,
-          title: entry.title,
-          kind: entry.kind,
-          status: entry.status
+          type: 'plan',
+          entries: update.entries.map(({ content, status }) => ({
+            content: redact(content),
+            status
+          }))
         })
         break
-      }
+      case 'tool_call':
       case 'tool_call_update': {
-        const previous = session.toolCalls.get(update.toolCallId) ?? {
-          title: 'Tool call',
-          kind: 'other',
-          status: 'in_progress'
-        }
+        const previous = session.toolCalls.get(update.toolCallId)
         const entry = {
-          title: update.title ?? previous.title,
-          kind: update.kind ?? previous.kind,
-          status: update.status ?? previous.status
+          title: redact(update.title ?? previous?.title ?? update.name ?? 'Tool call'),
+          kind: update.kind ?? previous?.kind ?? 'other',
+          status: update.status ?? previous?.status ?? 'pending'
         }
         session.toolCalls.set(update.toolCallId, entry)
         queue.push({
           type: 'tool_call',
           toolCallId: update.toolCallId,
-          title: entry.title,
-          kind: entry.kind,
-          status: entry.status
+          ...entry,
+          ...toolDetails(update, redact)
         })
         break
       }
@@ -936,21 +939,38 @@ export class AcpManager {
           name: option.name,
           kind: option.kind
         }))
-        session.activeQueue.push({
+        const queue = session.activeQueue
+        const redact = session.redact ?? ((value: string) => value)
+        queue.push({
           type: 'permission_request',
+          toolCallId: req.toolCall.toolCallId,
+          ...toolTarget(req.toolCall, redact),
           requestId,
-          title: req.toolCall.title ?? req.toolCall.name ?? 'Permission requested',
+          title: redact(req.toolCall.title ?? req.toolCall.name ?? 'Permission requested'),
           kind: req.toolCall.kind ?? 'other',
           options
         })
 
         return new Promise<RequestPermissionResponse>((resolve) => {
-          this.pendingPermissions.set(requestId, { streamId, resolve })
+          const finish = (response: RequestPermissionResponse) => {
+            const { outcome } = response
+            const option =
+              outcome.outcome === 'selected'
+                ? options.find((o) => o.optionId === outcome.optionId)
+                : undefined
+            queue.push({
+              type: 'permission_result',
+              requestId,
+              outcome: option?.name ?? 'Cancelled'
+            })
+            resolve(response)
+          }
+          this.pendingPermissions.set(requestId, { streamId, resolve: finish })
           ctx.signal.addEventListener(
             'abort',
             () => {
               if (this.pendingPermissions.delete(requestId)) {
-                resolve({ outcome: { outcome: 'cancelled' } })
+                finish({ outcome: { outcome: 'cancelled' } })
               }
             },
             { once: true }
@@ -1081,6 +1101,7 @@ export class AcpManager {
 
     const queue = new AsyncEventQueue<AgentEventDto>()
     const turnAbort = new AbortController()
+    session.toolCalls.clear()
     session.activeQueue = queue
     session.activeTurnAbort = turnAbort
 

@@ -16,6 +16,7 @@ export interface SessionContextValue {
   readonly isScratch: boolean
   readonly onBeforeFirstSend: (prompt: string) => Promise<SessionDto | null>
   readonly registerComposerInsert: (panelId: string, insert: (text: string) => void) => () => void
+  readonly openWorkspaceDiff: () => void
   readonly citeReference: (text: string) => void
 }
 

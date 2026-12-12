@@ -12,6 +12,7 @@ import {
   ChevronRight,
   ChevronsUpDown,
   CircleX,
+  Copy,
   Folder,
   FolderPlus,
   FolderTree,
@@ -61,6 +62,7 @@ export const ChevronRightIcon = withIconDefaults(ChevronRight)
 export const CircleCheckFilledIcon = withIconDefaults(CircleCheck)
 export const CircleCrossIcon = withIconDefaults(CircleX)
 export const CloseIcon = withIconDefaults(X)
+export const CopyIcon = withIconDefaults(Copy)
 export const FolderIcon = withIconDefaults(Folder)
 export const FolderPlusIcon = withIconDefaults(FolderPlus)
 export const GitBranchIcon = withIconDefaults(GitBranch)

@@ -70,7 +70,12 @@ function publishTurns(channel: StreamChannel, turns: ReadonlyArray<AgentTurn>): 
   }
   publish(channel, {
     phase: last.phase,
-    text: last.text,
+    get text() {
+      return last.parts
+        .filter((part) => part.type === 'text')
+        .map((part) => part.text)
+        .join('')
+    },
     turns,
     message: last.errorMessage ?? undefined
   })
@@ -212,16 +217,10 @@ export async function cancelAgentStream(streamId: string = defaultStreamId): Pro
 
 export async function respondAgentPermission(
   requestId: string,
-  optionId: string | null,
-  streamId: string = defaultStreamId
-): Promise<void> {
-  const channel = channels.get(streamId)
-  if (channel) {
-    updateLast(channel, (turn) =>
-      turn.pendingPermission?.requestId === requestId ? { ...turn, pendingPermission: null } : turn
-    )
-  }
-  await client.agent.respondPermission({ requestId, optionId })
+  optionId: string | null
+): Promise<boolean> {
+  const { resolved } = await client.agent.respondPermission({ requestId, optionId })
+  return resolved
 }
 
 export async function startAgentStream(
@@ -243,6 +242,7 @@ export async function startAgentStream(
   try {
     const stream = await client.agent.stream({
       streamId,
+      turnId: turn.id,
       prompt,
       cwd: options?.cwd ?? null,
       providerId: options?.providerId

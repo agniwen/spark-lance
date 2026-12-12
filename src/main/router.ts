@@ -189,9 +189,6 @@ export function createRouter(deps: RouterDeps) {
       })),
       respondPermission: procedures.agent.respondPermission.handler(({ input }) => {
         const resolved = deps.acp.respondPermission(input.requestId, input.optionId)
-        if (resolved) {
-          deps.conversations.clearPermission(input.requestId)
-        }
         return { resolved }
       }),
       dispose: procedures.agent.dispose.handler(({ input }) => {

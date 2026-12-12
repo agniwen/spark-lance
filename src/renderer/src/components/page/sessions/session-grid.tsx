@@ -330,6 +330,14 @@ export function SessionGrid({
   const isScratch = session.projectId === null
   const isSingleGitProject = !isScratch && !isMultiRoot && Boolean(repoInfo?.isGitRepo)
 
+  const openWorkspaceDiff = useCallback(() => {
+    if (openPanelKinds.has('diff')) {
+      commitTiling((current) => ({ ...current, activeId: 'diff' }))
+    } else {
+      addPanel('diff')
+    }
+  }, [openPanelKinds, commitTiling, addPanel])
+
   const sessionContextValue = useMemo<SessionContextValue>(
     () => ({
       sessionId: session.id,
@@ -343,11 +351,13 @@ export function SessionGrid({
       isMultiRoot,
       isScratch,
       onBeforeFirstSend: (prompt) => onBeforeFirstSend(session.id, prompt),
+      openWorkspaceDiff,
       registerComposerInsert,
       citeReference
     }),
     [
       citeReference,
+      openWorkspaceDiff,
       isMultiRoot,
       isScratch,
       onBeforeFirstSend,

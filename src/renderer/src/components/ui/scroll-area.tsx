@@ -12,6 +12,7 @@ import { cn } from '@renderer/lib/utils'
 export function ScrollArea({
   className,
   children,
+  viewportRef,
   scrollFade = false,
   scrollbarGutter = false,
   fill = false,
@@ -19,6 +20,7 @@ export function ScrollArea({
   overscrollContain = false,
   ...props
 }: React.ComponentProps<typeof ScrollAreaRoot> & {
+  viewportRef?: React.Ref<HTMLDivElement>
   scrollFade?: boolean
   scrollbarGutter?: boolean
   fill?: boolean
@@ -28,6 +30,7 @@ export function ScrollArea({
   return (
     <ScrollAreaRoot className={cn('size-full min-h-0', className)} {...props}>
       <ScrollAreaViewport
+        ref={viewportRef}
         className={cn(
           'size-full rounded-[inherit] outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
           overscrollContain &&

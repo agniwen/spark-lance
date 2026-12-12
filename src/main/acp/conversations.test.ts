@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentEventDto } from '../../shared/contract'
 import { createWorkspaceDb } from '../db'
+import { openDatabase } from '../db/client'
+import { sessionMessages } from '../db/schema'
 import type { WorkspaceDb } from '../db'
 import { AgentConversations } from './conversations'
 
@@ -60,10 +62,12 @@ test('a fresh renderer can read the saved conversation without repeating the pro
       throw new Error('Missing chat history')
     }
     expect(snapshot.turns.map((turn) => turn.prompt)).toEqual(['first', 'second'])
-    expect(snapshot.turns[0]?.text).toEqual('Hello world')
+    expect(snapshot.turns[0]?.parts).toEqual([
+      { type: 'thought', text: 'plan' },
+      { type: 'tool_call', toolCallId: 't', kind: 'read', title: 'Inspect', status: 'completed' },
+      { type: 'text', text: 'Hello world' }
+    ])
     expect(snapshot.turns[0]?.providerId).toEqual('codex')
-    expect(snapshot.turns[0]?.thought).toEqual('plan')
-    expect(snapshot.turns[0]?.toolCalls[0]?.title).toEqual('Inspect')
     expect(snapshot.turns[0]?.phase).toEqual('done')
     expect(db.listTurns('s1', 'side-chat-1').map((turn) => turn.prompt)).toEqual(['side'])
     expect(sent).toEqual(3)
@@ -96,11 +100,13 @@ test('reloading during a reply attaches to the same running turn and misses no c
     if (value?.type !== 'history') {
       throw new Error('Missing partial reply')
     }
-    expect(value.turns.at(-1)?.text).toEqual('one')
+    expect(value.turns.at(-1)?.parts).toEqual([{ type: 'text', text: 'one' }])
     expect(value.turns.at(-1)?.phase).toEqual('streaming')
     gate.resolve()
     expect(await Array.fromAsync(next)).toEqual([{ type: 'text', text: 'two' }])
-    expect(db.listTurns('s1', 'primary').map((turn) => turn.text)).toEqual(['onetwo'])
+    expect(db.listTurns('s1', 'primary').flatMap((turn) => turn.parts)).toEqual([
+      { type: 'text', text: 'onetwo' }
+    ])
     expect(sent).toEqual(1)
   } finally {
     gate.resolve()
@@ -111,14 +117,18 @@ test('reloading during a reply attaches to the same running turn and misses no c
 test('pending permissions survive a reload only while the request is live', async () => {
   const db = setup()
   const gate = Promise.withResolvers<void>()
+  const decision = Promise.withResolvers<void>()
   async function* stream(): AsyncGenerator<AgentEventDto> {
     yield {
       type: 'permission_request',
+      toolCallId: 'read',
       requestId: 'ask',
       title: 'Inspect',
       kind: 'read',
       options: []
     }
+    await decision.promise
+    yield { type: 'permission_result', requestId: 'ask', outcome: 'Deny' }
     await gate.promise
     yield { type: 'text', text: 'partial' }
     throw new Error('Connection closed')
@@ -132,22 +142,42 @@ test('pending permissions survive a reload only while the request is live', asyn
     if (value?.type !== 'history') {
       throw new Error('Missing permission request')
     }
-    expect(value.turns[0]?.pendingPermission?.requestId).toEqual('ask')
-    expect(db.listTurns('s1', 'primary')[0]?.pendingPermission).toEqual(null)
-    chats.clearPermission('ask')
+    expect(value.turns[0]?.parts[0]).toEqual({
+      type: 'permission_request',
+      requestId: 'ask',
+      toolCallId: 'read',
+      title: 'Inspect',
+      kind: 'read',
+      options: []
+    })
+    expect(
+      db.listTurns('s1', 'primary')[0]?.parts.some((p) => p.type === 'permission_request')
+    ).toEqual(false)
+    decision.resolve()
+    expect((await reload.next()).value).toEqual({
+      type: 'permission_result',
+      requestId: 'ask',
+      outcome: 'Deny'
+    })
     const next = chats.history(streamId)
     const replay = await next.next()
     if (replay.value?.type !== 'history') {
       throw new Error('Missing updated history')
     }
-    expect(replay.value.turns[0]?.pendingPermission).toEqual(null)
+    expect(replay.value.turns[0]?.parts[0]).toEqual({
+      type: 'permission_result',
+      requestId: 'ask',
+      outcome: 'Deny'
+    })
     gate.resolve()
     await Array.fromAsync(next)
     const [saved] = db.listTurns('s1', 'primary')
     expect(saved.phase).toEqual('error')
     expect(saved.errorMessage).toEqual('Connection closed')
-    expect(saved.text).toEqual('partial')
-    expect(saved.pendingPermission).toEqual(null)
+    expect(saved.parts).toEqual([
+      { type: 'permission_result', requestId: 'ask', outcome: 'Deny' },
+      { type: 'text', text: 'partial' }
+    ])
   } finally {
     gate.resolve()
     db.close()
@@ -167,5 +197,47 @@ test('native sessions are isolated by panel, provider and working directory', ()
     expect(db.getAgentSessionId(key)).toEqual(undefined)
   } finally {
     db.close()
+  }
+})
+
+test('loads unversioned replies in their original order without stale requests', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spark-chat-'))
+  const path = join(dir, 'workspace.sqlite')
+  try {
+    setup(path).close()
+    const connection = openDatabase(path)
+    const common = { sessionId: 's1', panelId: 'primary', createdAtMs: 1 }
+    const tool = { toolCallId: 'b', title: 'build', kind: 'execute', status: 'completed' }
+    const content = JSON.stringify({
+      phase: 'done',
+      providerId: 'codex',
+      statusPhase: 'completed',
+      stopReason: 'end_turn',
+      errorMessage: null,
+      thought: 'Plan',
+      text: '**Done**',
+      toolCalls: [tool],
+      pendingPermission: null
+    })
+    connection.db
+      .insert(sessionMessages)
+      .values([
+        { ...common, id: 'old', role: 'user', content: 'Try' },
+        { ...common, id: 'old:assistant', role: 'assistant', content }
+      ])
+      .run()
+    connection.sqlite.close()
+    const db = createWorkspaceDb(path)
+    try {
+      expect(db.listTurns('s1', 'primary')[0].parts).toEqual([
+        { type: 'thought', text: 'Plan' },
+        { type: 'tool_call', ...tool },
+        { type: 'text', text: '**Done**' }
+      ])
+    } finally {
+      db.close()
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

@@ -10,7 +10,7 @@ import type { MessageRepo } from '../db/messages'
 import { AsyncEventQueue } from './async-event-queue'
 import type { AcpManager } from './manager'
 
-type PromptInput = Parameters<AcpManager['stream']>[0]
+type PromptInput = Parameters<AcpManager['stream']>[0] & { turnId?: string }
 
 interface ActiveTurn {
   turn: AgentTurnDto
@@ -32,7 +32,7 @@ export class AgentConversations {
     if (this.active.has(streamId)) {
       throw new Error('A reply is already in progress')
     }
-    const turn = createAgentTurn(randomUUID(), prompt, providerId ?? null)
+    const turn = createAgentTurn(input.turnId ?? randomUUID(), prompt, providerId ?? null)
     this.db.startTurn(sessionId, panelId, turn)
     const run: ActiveTurn = {
       turn,
@@ -121,14 +121,6 @@ export class AgentConversations {
           run.queue.push({ type: 'error', message: 'Could not save the reply.' })
         }
         run.queue.close()
-      }
-    }
-  }
-
-  clearPermission(requestId: string): void {
-    for (const run of this.active.values()) {
-      if (run.turn.pendingPermission?.requestId === requestId) {
-        run.turn = { ...run.turn, pendingPermission: null }
       }
     }
   }

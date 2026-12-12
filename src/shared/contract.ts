@@ -85,37 +85,43 @@ export const acpPermissionOptionSchema = type({
   kind: 'string'
 })
 
-export const agentEventSchema = type({
-  type: "'text'",
-  text: 'string'
-})
-  .or({
-    type: "'thought'",
-    text: 'string'
-  })
+const toolDiffSchema = type({ path: 'string', oldText: 'string | null', newText: 'string' })
+const agentPartSchema = type({ type: "'text'", text: 'string', 'messageId?': 'string' })
+  .or({ type: "'thought'", text: 'string', 'messageId?': 'string' })
   .or({
     type: "'tool_call'",
     toolCallId: 'string',
     title: 'string',
     kind: 'string',
-    status: 'string'
+    status: 'string',
+    'command?': 'string',
+    'locations?': 'string[]',
+    'output?': 'string',
+    'exitCode?': 'number',
+    'diffs?': toolDiffSchema.array(),
+    'omitted?': 'boolean'
   })
   .or({
     type: "'permission_request'",
     requestId: 'string',
+    toolCallId: 'string',
     title: 'string',
     kind: 'string',
+    'command?': 'string',
+    'locations?': 'string[]',
     options: acpPermissionOptionSchema.array()
   })
+  .or({ type: "'permission_result'", requestId: 'string', outcome: 'string' })
+  .or({ type: "'resource'", label: 'string' })
+  .or({ type: "'plan'", entries: type({ content: 'string', status: 'string' }).array() })
+
+export const agentEventSchema = agentPartSchema
   .or({
     type: "'status'",
     phase: "'connecting' | 'ready' | 'completed'",
     stopReason: 'string | null'
   })
-  .or({
-    type: "'error'",
-    message: 'string'
-  })
+  .or({ type: "'error'", message: 'string' })
 
 export const agentTurnSchema = type({
   id: 'string',
@@ -123,6 +129,12 @@ export const agentTurnSchema = type({
   providerId: acpProviderIdSchema.or('null'),
   phase: "'streaming' | 'done' | 'error'",
   statusPhase: "'connecting' | 'ready' | 'completed'",
+  parts: agentPartSchema.array(),
+  stopReason: 'string | null',
+  errorMessage: 'string | null'
+})
+
+export const legacyReplySchema = type({
   text: 'string',
   thought: 'string',
   toolCalls: type({
@@ -130,15 +142,7 @@ export const agentTurnSchema = type({
     title: 'string',
     kind: 'string',
     status: 'string'
-  }).array(),
-  pendingPermission: type({
-    requestId: 'string',
-    title: 'string',
-    kind: 'string',
-    options: acpPermissionOptionSchema.array()
-  }).or('null'),
-  stopReason: 'string | null',
-  errorMessage: 'string | null'
+  }).array()
 })
 
 const agentHistoryEventSchema = agentEventSchema.or({
@@ -249,6 +253,7 @@ export type AcpConfigSelectValueDto = typeof acpConfigSelectValueSchema.infer
 export type AcpConfigOptionDto = typeof acpConfigOptionSchema.infer
 export type AcpPermissionOptionDto = typeof acpPermissionOptionSchema.infer
 export type AgentEventDto = typeof agentEventSchema.infer
+export type AgentPartDto = typeof agentPartSchema.infer
 export type AgentTurnDto = typeof agentTurnSchema.infer
 export type AgentHistoryEventDto = typeof agentHistoryEventSchema.infer
 export type EnvMode = typeof envModeSchema.infer
@@ -416,6 +421,7 @@ export const contract = {
       .input(
         type({
           streamId: nonEmpty,
+          'turnId?': 'string.uuid',
           prompt,
           'cwd?': 'string | null',
           'providerId?': acpProviderIdSchema

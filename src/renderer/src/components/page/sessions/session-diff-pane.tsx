@@ -12,16 +12,17 @@ import type { GitStatusEntry, TreeThemeStyles } from '@pierre/trees'
 import { FileTree, useFileTree } from '@pierre/trees/react'
 import { Button } from '@renderer/components/ui/button'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
-import { DIFF_HIGHLIGHT_OPTIONS, getDiffWorkerPool } from '@renderer/lib/diff-worker-pool'
+import { DIFF_HIGHLIGHT_OPTIONS } from '@renderer/lib/highlight-options'
+import { getDiffWorkerPool } from '@renderer/lib/diff-worker-pool'
 import { orpc } from '@renderer/lib/orpc'
 import {
   defaultDiffPaneState,
   diffPaneStatesAtom
 } from '@renderer/state/workspace/session-ui-store'
 import type { DiffPaneState } from '@renderer/state/workspace/session-ui-store'
-import { themeAtom } from '@renderer/state/workspace/settings-atoms'
+import { useResolvedThemeType } from '@renderer/hooks/use-theme-sync'
 import { useQuery } from '@tanstack/react-query'
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtom } from 'jotai'
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import type { GitDiffFileDto, GitDiffStatus, GitRepoDiffDto } from '../../../../../shared/contract'
 import { useSessionContext } from './session-context'
@@ -99,17 +100,6 @@ function splitFilePath(path: string): SplitFilePathResult {
     name: path.slice(slashIndex + 1),
     dir: path.slice(0, slashIndex)
   }
-}
-
-function useResolvedThemeType(): 'light' | 'dark' {
-  const theme = useAtomValue(themeAtom)
-  if (theme === 'dark') {
-    return 'dark'
-  }
-  if (theme === 'light') {
-    return 'light'
-  }
-  return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
 }
 
 // Resolve Vitesse Light/Dark Shiki theme and map it onto --trees-theme-* CSS variables.

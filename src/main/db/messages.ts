@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { finishAgentTurn, parsePanelStreamId } from '../../shared/agent-turn'
-import { agentTurnSchema } from '../../shared/contract'
+import { agentTurnSchema, legacyReplySchema } from '../../shared/contract'
 import type { AcpProviderId, AgentTurnDto } from '../../shared/contract'
 import type { DrizzleDb } from './client'
 import { agentSessions, sessionMessages } from './schema'
@@ -26,6 +26,7 @@ function replyContent(turn: AgentTurnDto): string {
   // A saved checkpoint must never reopen a stale approval or imply an agent is still running.
   const { id: _id, prompt: _prompt, ...reply } = finishAgentTurn(turn)
   return JSON.stringify({
+    version: 2,
     ...reply,
     stopReason: turn.phase === 'streaming' ? 'interrupted' : turn.stopReason
   })
@@ -98,15 +99,47 @@ export function createMessageRepo(db: DrizzleDb): MessageRepo & AgentSessionRepo
           continue
         }
         const content: unknown = JSON.parse(reply.content)
+        if (!content || typeof content !== 'object') {
+          throw new Error('Invalid saved reply')
+        }
+        let normalized = content
+        if (!('version' in content)) {
+          // Old replies kept only the aggregate fields. Preserve their original display order.
+          const old = legacyReplySchema(content)
+          if (!('toolCalls' in old)) {
+            throw new Error('Invalid legacy reply')
+          }
+          normalized = {
+            ...content,
+            parts: [
+              ...(old.thought ? [{ type: 'thought', text: old.thought }] : []),
+              ...old.toolCalls.map((tool) => ({ ...tool, type: 'tool_call' })),
+              ...(old.text ? [{ type: 'text', text: old.text }] : [])
+            ]
+          }
+        }
         const turn = agentTurnSchema({
-          ...(typeof content === 'object' ? content : null),
+          ...normalized,
           id: row.id,
           prompt: row.content
         })
         if (!('prompt' in turn)) {
           throw new Error('Invalid saved chat message')
         }
-        turns.push(turn)
+        // Strip storage metadata and the old aggregate fields before publishing history.
+        const { id, prompt, providerId, phase, statusPhase, stopReason, errorMessage, parts } = turn
+        turns.push(
+          finishAgentTurn({
+            id,
+            prompt,
+            providerId,
+            phase,
+            statusPhase,
+            stopReason,
+            errorMessage,
+            parts
+          })
+        )
       }
       return turns
     }

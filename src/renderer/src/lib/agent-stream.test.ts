@@ -166,11 +166,17 @@ test.serial('upserts tool calls and accumulates thoughts across turns', async ()
   const snap = getAgentStreamSnapshot('panel-rich')
   expect(snap.phase).toEqual('done')
   expect(snap.turns.length).toEqual(1)
-  expect(snap.turns[0]?.thought).toEqual('Step 1')
-  expect(snap.turns[0]?.toolCalls).toEqual([
-    { toolCallId: 't-1', title: 'Inspecting files', kind: 'read', status: 'completed' }
+  expect(snap.turns[0]?.parts).toEqual([
+    { type: 'thought', text: 'Step 1' },
+    {
+      type: 'tool_call',
+      toolCallId: 't-1',
+      title: 'Inspecting files',
+      kind: 'read',
+      status: 'completed'
+    },
+    { type: 'text', text: 'Done!' }
   ])
-  expect(snap.turns[0]?.text).toEqual('Done!')
   disposeAgentStream('panel-rich')
 })
 
@@ -212,7 +218,10 @@ test.serial(
     const existing = finishAgentTurn(createAgentTurn('first', 'old prompt', 'codex'))
     const inProgress = createAgentTurn('second', 'next prompt', 'codex')
     async function* restore(): AsyncGenerator<AgentHistoryEventDto> {
-      yield { type: 'history', turns: [existing, { ...inProgress, text: 'partial' }] }
+      yield {
+        type: 'history',
+        turns: [existing, { ...inProgress, parts: [{ type: 'text', text: 'partial' }] }]
+      }
       yield { type: 'text', text: ' reply' }
     }
     histories.push(restore())

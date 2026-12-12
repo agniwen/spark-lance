@@ -51,3 +51,14 @@ export function useThemeSync(): void {
     }
   }, [theme])
 }
+
+export function useResolvedThemeType(): 'light' | 'dark' {
+  const theme = useAtomValue(themeAtom)
+  if (theme === 'dark') {
+    return 'dark'
+  }
+  if (theme === 'light') {
+    return 'light'
+  }
+  return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+}

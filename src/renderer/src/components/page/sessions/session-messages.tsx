@@ -1,6 +1,8 @@
-import { ChevronDownIcon, ChevronRightIcon, FolderIcon } from '@renderer/components/icons'
-import { Button } from '@renderer/components/ui/button'
-import { ScrollArea } from '@renderer/components/ui/scroll-area'
+import { FolderIcon } from '@renderer/components/icons'
+import { ChatDisclosure, ChatThread } from './chat-thread'
+import { ChatMarkdown, CopyButton } from './chat-markdown'
+import { Activity, PermissionRow, ToolRow } from './chat-activity'
+import { timeline, summarizeTools } from './chat-timeline'
 import {
   Select,
   SelectItem,
@@ -9,13 +11,9 @@ import {
   SelectValue
 } from '@renderer/components/ui/select'
 import { Spinner } from '@renderer/components/ui/spinner'
-import {
-  getAgentStreamSnapshot,
-  respondAgentPermission,
-  subscribeAgentStream
-} from '@renderer/lib/agent-stream'
+import { getAgentStreamSnapshot, subscribeAgentStream } from '@renderer/lib/agent-stream'
 import type { AgentTurn } from '@renderer/lib/agent-stream'
-import { memo, useCallback, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useSyncExternalStore } from 'react'
 import { useSessionContext } from './session-context'
 import { useSessionsWorkspace } from './sessions-workspace'
 
@@ -91,124 +89,97 @@ function SessionProject(): React.JSX.Element | null {
   )
 }
 
-const TurnView = memo(function TurnView({
-  turn,
-  streamId
-}: {
-  readonly turn: AgentTurn
-  readonly streamId: string
-}): React.JSX.Element {
-  const [thoughtOpen, setThoughtOpen] = useState(false)
-  const isWaitingText =
-    turn.phase === 'streaming' &&
-    turn.text.length === 0 &&
-    turn.toolCalls.length === 0 &&
-    turn.pendingPermission === null
-
+const TurnView = memo(function TurnView({ turn }: { turn: AgentTurn }) {
+  const live = turn.phase === 'streaming'
+  const rows = timeline(turn.parts)
+  const pending = turn.parts.filter((part) => part.type === 'permission_request')
+  const hasText = turn.parts.some((part) => part.type === 'text')
+  const interrupted = turn.stopReason === 'interrupted' || turn.stopReason === 'cancelled'
   return (
     <article className="session-turn" data-selectable>
-      <div className="session-turn-prompt">
+      <div className="session-turn-prompt" data-chat-row={turn.id}>
         <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{turn.prompt}</p>
       </div>
-
       <div className="session-turn-response">
-        {turn.thought.length > 0 ? (
-          <div className="session-turn-thought">
-            <button
-              aria-expanded={thoughtOpen}
-              className="session-turn-thought-toggle"
-              onClick={() => setThoughtOpen((open) => !open)}
-              type="button"
-            >
-              {thoughtOpen ? (
-                <ChevronDownIcon className="size-3.5 shrink-0" />
-              ) : (
-                <ChevronRightIcon className="size-3.5 shrink-0" />
-              )}
-              <span>Thinking</span>
-            </button>
-            {thoughtOpen ? (
-              <p className="session-turn-thought-body whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-                {turn.thought}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {turn.toolCalls.length > 0 ? (
-          <ul className="session-turn-tools" aria-label="Tool calls">
-            {turn.toolCalls.map((tool) => (
-              <li className="session-turn-tool-item" key={tool.toolCallId}>
-                <span className="session-turn-tool-dot" data-status={tool.status} />
-                <span className="truncate text-xs text-foreground">{tool.title}</span>
-                <span className="session-turn-tool-status">{tool.status}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {turn.pendingPermission ? (
-          <div className="session-turn-permission" role="region" aria-label="Permission request">
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-xs text-foreground">
-                {turn.pendingPermission.title}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Permission requested ({turn.pendingPermission.kind})
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {turn.pendingPermission.options.map((option) => {
-                const isAllow = option.kind === 'allow_once' || option.kind === 'allow_always'
-                return (
-                  <Button
-                    key={option.optionId}
-                    onClick={() =>
-                      void respondAgentPermission(
-                        turn.pendingPermission?.requestId ?? '',
-                        option.optionId,
-                        streamId
-                      )
-                    }
-                    size="xs"
-                    variant={isAllow ? 'default' : 'outline'}
-                  >
-                    {option.name}
-                  </Button>
-                )
-              })}
-              <Button
-                onClick={() =>
-                  void respondAgentPermission(
-                    turn.pendingPermission?.requestId ?? '',
-                    null,
-                    streamId
-                  )
-                }
-                size="xs"
-                variant="ghost"
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
-        {isWaitingText ? (
+        {live && !rows.length ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Spinner />
-            <span>{turn.statusPhase === 'connecting' ? 'Starting ACP session…' : 'Thinking…'}</span>
+            <Spinner className="size-3.5" />
+            {turn.statusPhase === 'connecting' ? 'Starting ACP session…' : 'Thinking…'}
           </div>
         ) : null}
-
-        {turn.text.length > 0 ? (
-          <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-            {turn.text}
-          </div>
+        {rows.map(({ part, index, group }) => {
+          const id = turn.id + ':' + index
+          const tail = live && index === turn.parts.length - 1
+          if (group) {
+            return (
+              <div key={id} data-chat-row={id} data-activity>
+                <ChatDisclosure id={id + ':group'} label={summarizeTools(group)}>
+                  {group.map((tool) => (
+                    <ToolRow
+                      key={tool.toolCallId}
+                      id={turn.id + ':' + tool.toolCallId}
+                      tool={tool}
+                      live={false}
+                    />
+                  ))}
+                </ChatDisclosure>
+              </div>
+            )
+          }
+          if (part.type === 'text') {
+            return (
+              <div key={id} data-chat-row={id}>
+                <ChatMarkdown text={part.text} streaming={tail} />
+              </div>
+            )
+          }
+          if (
+            part.type === 'tool_call' &&
+            (part.status === 'pending' || part.status === 'in_progress') &&
+            pending.some((request) => request.toolCallId === part.toolCallId) &&
+            !part.diffs?.length &&
+            !part.output
+          ) {
+            return null
+          }
+          if (part.type === 'permission_request') {
+            const tool = turn.parts.find(
+              (p) => p.type === 'tool_call' && p.toolCallId === part.toolCallId
+            )
+            return (
+              <PermissionRow
+                key={part.requestId}
+                request={part}
+                tool={tool?.type === 'tool_call' ? tool : undefined}
+              />
+            )
+          }
+          return (
+            <div key={id} data-chat-row={id} data-activity>
+              <Activity part={part} id={id} live={part.type === 'thought' ? tail : live} />
+            </div>
+          )
+        })}
+        {turn.errorMessage ? (
+          <p className="text-xs text-destructive-foreground" role="alert">
+            {turn.errorMessage}
+          </p>
         ) : null}
-
-        {turn.phase === 'error' && turn.errorMessage ? (
-          <p className="text-xs text-destructive">{turn.errorMessage}</p>
+        {interrupted ? (
+          <p className="text-xs text-muted-foreground">
+            {turn.stopReason === 'cancelled' ? 'Cancelled' : 'Interrupted'}
+          </p>
+        ) : null}
+        {!live && hasText ? (
+          <div className="chat-reply-controls">
+            <CopyButton
+              label="Copy response"
+              value={turn.parts
+                .filter((p) => p.type === 'text')
+                .map((p) => p.text)
+                .join('\n\n')}
+            />
+          </div>
         ) : null}
       </div>
     </article>
@@ -249,16 +220,15 @@ export const SessionMessages = memo(function SessionMessages({
     )
   }
 
+  const pending = stream.turns.at(-1)?.parts.find((part) => part.type === 'permission_request')
   return (
-    <ScrollArea className="session-scroll" scrollFade>
-      <div className="session-thread">
-        <Heading className="sr-only" id={headingId}>
-          Spark Lance
-        </Heading>
-        {stream.turns.map((turn) => (
-          <TurnView key={turn.id} streamId={streamId} turn={turn} />
-        ))}
-      </div>
-    </ScrollArea>
+    <ChatThread key={streamId} streamId={streamId} pendingRequest={pending?.requestId}>
+      <Heading className="sr-only" id={headingId}>
+        Spark Lance
+      </Heading>
+      {stream.turns.map((turn) => (
+        <TurnView key={turn.id} turn={turn} />
+      ))}
+    </ChatThread>
   )
 })

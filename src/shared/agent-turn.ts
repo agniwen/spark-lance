@@ -1,4 +1,4 @@
-import type { AcpProviderId, AgentEventDto, AgentTurnDto } from './contract'
+import type { AcpProviderId, AgentEventDto, AgentPartDto, AgentTurnDto } from './contract'
 
 export function panelStreamId(sessionId: string, panelId: string): string {
   return `session-${sessionId}:${panelId}`
@@ -23,37 +23,66 @@ export function createAgentTurn(
     providerId,
     phase: 'streaming',
     statusPhase: 'connecting',
-    text: '',
-    thought: '',
-    toolCalls: [],
-    pendingPermission: null,
+    parts: [],
     stopReason: null,
     errorMessage: null
   }
 }
 
+function closeRequests(parts: Array<AgentPartDto>): Array<AgentPartDto> {
+  return parts.map((part) =>
+    part.type === 'permission_request'
+      ? { type: 'permission_result', requestId: part.requestId, outcome: 'Cancelled' }
+      : part
+  )
+}
+
 export function applyAgentEvent(turn: AgentTurnDto, event: AgentEventDto): AgentTurnDto {
+  const { parts } = turn
   switch (event.type) {
     case 'text':
-      return { ...turn, text: turn.text + event.text }
-    case 'thought':
-      return { ...turn, thought: turn.thought + event.text }
-    case 'tool_call': {
-      const { toolCallId, title, kind, status } = event
-      const toolCalls = [...turn.toolCalls]
-      const index = toolCalls.findIndex((item) => item.toolCallId === toolCallId)
-      toolCalls[index === -1 ? toolCalls.length : index] = { toolCallId, title, kind, status }
-      return { ...turn, toolCalls }
+    case 'thought': {
+      if (!event.text) {
+        return turn
+      }
+      const last = parts.at(-1)
+      if (last?.type === event.type && last.messageId === event.messageId) {
+        return { ...turn, parts: parts.with(-1, { ...last, text: last.text + event.text }) }
+      }
+      break
     }
-    case 'permission_request': {
-      const { requestId, title, kind, options } = event
-      return { ...turn, pendingPermission: { requestId, title, kind, options } }
+    case 'tool_call': {
+      const index = parts.findIndex(
+        (p) => p.type === 'tool_call' && p.toolCallId === event.toolCallId
+      )
+      const previous = parts[index]
+      if (previous?.type === 'tool_call') {
+        return { ...turn, parts: parts.with(index, { ...previous, ...event }) }
+      }
+      break
+    }
+    case 'plan': {
+      const index = parts.findIndex((p) => p.type === 'plan')
+      if (index !== -1) {
+        return { ...turn, parts: parts.with(index, event) }
+      }
+      break
+    }
+    case 'resource':
+    case 'permission_request':
+      break
+    case 'permission_result': {
+      const index = parts.findIndex(
+        (p) => p.type === 'permission_request' && p.requestId === event.requestId
+      )
+      return index === -1 ? turn : { ...turn, parts: parts.with(index, event) }
     }
     case 'status':
       return { ...turn, statusPhase: event.phase, stopReason: event.stopReason ?? turn.stopReason }
     case 'error':
-      return { ...turn, phase: 'error', errorMessage: event.message, pendingPermission: null }
+      return { ...turn, phase: 'error', errorMessage: event.message, parts: closeRequests(parts) }
   }
+  return { ...turn, parts: [...parts, event] }
 }
 
 export function finishAgentTurn(turn: AgentTurnDto): AgentTurnDto {
@@ -61,6 +90,6 @@ export function finishAgentTurn(turn: AgentTurnDto): AgentTurnDto {
     ...turn,
     phase: turn.phase === 'error' ? 'error' : 'done',
     statusPhase: 'completed',
-    pendingPermission: null
+    parts: closeRequests(turn.parts)
   }
 }
