@@ -186,7 +186,7 @@
 .workspace-navigation {
   --sidebar-icon-inset: 4px;
   --sidebar-icon-slot: 20px;
-  --sidebar-icon-gap: 8px;
+  --sidebar-icon-gap: 4px;
   display: flex;
   min-block-size: 0;
   flex: 1;
@@ -263,6 +263,7 @@
 }
 
 .workspace-tab-row .workspace-sidebar-link {
+  gap: 8px;
   padding-inline: var(--tab-label-start) var(--tab-label-end);
 }
 

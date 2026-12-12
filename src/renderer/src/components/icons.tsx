@@ -15,6 +15,7 @@ import {
   CircleX,
   Copy,
   Folder,
+  FolderOpen,
   FolderPlus,
   FolderTree,
   GitBranch,
@@ -68,6 +69,7 @@ export const CircleCrossIcon = withIconDefaults(CircleX)
 export const CloseIcon = withIconDefaults(X)
 export const CopyIcon = withIconDefaults(Copy)
 export const FolderIcon = withIconDefaults(Folder)
+export const FolderOpenIcon = withIconDefaults(FolderOpen)
 export const FolderPlusIcon = withIconDefaults(FolderPlus)
 export const GitBranchIcon = withIconDefaults(GitBranch)
 export const InfoCircleIcon = withIconDefaults(Info)

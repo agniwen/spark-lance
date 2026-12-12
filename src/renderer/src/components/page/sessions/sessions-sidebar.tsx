@@ -2,6 +2,7 @@ import {
   ArchiveIcon,
   ChevronRightIcon,
   FolderIcon,
+  FolderOpenIcon,
   FolderPlusIcon,
   MoreIcon,
   NewChatIcon,
@@ -336,7 +337,7 @@ export function SessionsSidebar({
                           type="button"
                         >
                           <span className="workspace-icon" aria-hidden="true">
-                            <FolderIcon />
+                            {isCollapsed ? <FolderIcon /> : <FolderOpenIcon />}
                           </span>
                           <span className={isEditingProject ? 'invisible truncate' : 'truncate'}>
                             {project.name}
