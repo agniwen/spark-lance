@@ -12,7 +12,7 @@ export interface PanelMeta {
   readonly kind: PanelKind
   readonly label: string
   readonly defaultTitle: string
-  readonly icon: IconComponent
+  readonly icon?: IconComponent
   // Whether at most one instance of this panel kind can exist in a Session.
   // 同一 Session 内是否只允许打开一个该类型面板。
   readonly singleton: boolean
@@ -25,7 +25,6 @@ export const panelRegistry: ReadonlyArray<PanelMeta> = [
     kind: 'primary-chat',
     label: 'Chat',
     defaultTitle: 'Chat',
-    icon: ChatIcon,
     singleton: true,
     closable: false,
     creatable: false

@@ -91,7 +91,7 @@ const GridPanelView = memo(function GridPanelView({
         <div className="grid-panel-pill" data-dragging={isDragging}>
           {isOnlyPanel ? (
             <div className="grid-panel-title">
-              <Icon className="shrink-0" />
+              {Icon ? <Icon className="shrink-0" /> : null}
               <span className="truncate">{params.title}</span>
             </div>
           ) : (
@@ -102,7 +102,7 @@ const GridPanelView = memo(function GridPanelView({
               role="button"
               tabIndex={0}
             >
-              <Icon className="shrink-0" />
+              {Icon ? <Icon className="shrink-0" /> : null}
               <span className="truncate">{params.title}</span>
             </div>
           )}
@@ -147,7 +147,7 @@ const GridPanelView = memo(function GridPanelView({
                   }
                   onClick={() => choosePanel(id, kind)}
                 >
-                  <ChoiceIcon aria-hidden="true" className="size-4" />
+                  {ChoiceIcon ? <ChoiceIcon aria-hidden="true" className="size-4" /> : null}
                   {label}
                 </ToolbarButton>
               ))}
@@ -527,7 +527,7 @@ export function SessionGrid({
           </Button>
         </div>
 
-        {draggingPanel && DragIcon ? (
+        {draggingPanel ? (
           <div
             ref={ghostRef}
             aria-hidden="true"
@@ -536,7 +536,7 @@ export function SessionGrid({
               transform: `translate3d(${Math.round(draggingPanel.initialX)}px, ${Math.round(draggingPanel.initialY)}px, 0) translate(-50%, -50%)`
             }}
           >
-            <DragIcon className="shrink-0" />
+            {DragIcon ? <DragIcon className="shrink-0" /> : null}
             <span>{draggingPanel.title}</span>
           </div>
         ) : null}
