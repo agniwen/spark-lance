@@ -26,7 +26,7 @@ import type {
   AgentEventDto
 } from '../../shared/contract'
 import type { AcpLaunchSpec, AcpProviderStore } from './providers'
-import { toolDetails, toolTarget } from './chat-content'
+import { permissionDetails, toolDetails } from './chat-content'
 import { TurnQuestions } from './questions'
 import { AsyncEventQueue } from './async-event-queue'
 import { configOptionRequest, normalizeConfigOptions } from './config-options'
@@ -41,6 +41,7 @@ const MAX_STDERR_CHARS = 8192
 
 interface PendingPermission {
   readonly streamId: string
+  readonly options: ReadonlySet<string>
   readonly resolve: (response: RequestPermissionResponse) => void
 }
 
@@ -589,7 +590,7 @@ export class AcpManager {
 
   respondPermission(requestId: string, optionId: string | null): boolean {
     const pending = this.pendingPermissions.get(requestId)
-    if (!pending) {
+    if (!pending || (optionId !== null && !pending.options.has(optionId))) {
       return false
     }
     this.pendingPermissions.delete(requestId)
@@ -1158,13 +1159,24 @@ export class AcpManager {
       .onRequest('session/request_permission', async (ctx): Promise<RequestPermissionResponse> => {
         const req: RequestPermissionRequest = ctx.params
         const session = liveSessionRef
-        if (!session || !session.activeQueue || session.disposed) {
+        if (
+          !session ||
+          !session.activeQueue ||
+          session.disposed ||
+          req.sessionId !== session.acpSessionId ||
+          ctx.signal.aborted ||
+          session.activeTurnAbort?.signal.aborted
+        ) {
           return { outcome: { outcome: 'cancelled' } }
+        }
+        const choice = session.questions?.permissionChoice(req, ctx.signal)
+        if (choice) {
+          return choice
         }
         const requestId = randomUUID()
         const options = req.options.map((option) => ({
           optionId: option.optionId,
-          name: option.name,
+          name: session.redact?.(option.name) ?? option.name,
           kind: option.kind
         }))
         const queue = session.activeQueue
@@ -1172,10 +1184,18 @@ export class AcpManager {
         queue.push({
           type: 'permission_request',
           toolCallId: req.toolCall.toolCallId,
-          ...toolTarget(req.toolCall, redact),
+          source: redact(spec.providerName),
+          cwd: redact(cwd),
+          ...permissionDetails(req.toolCall, redact),
           requestId,
-          title: redact(req.toolCall.title ?? req.toolCall.name ?? 'Permission requested'),
-          kind: req.toolCall.kind ?? 'other',
+          title: redact(
+            req.toolCall.title ??
+              req.toolCall.name ??
+              session.toolCalls.get(req.toolCall.toolCallId)?.title ??
+              'Permission requested'
+          ),
+          kind:
+            req.toolCall.kind ?? session.toolCalls.get(req.toolCall.toolCallId)?.kind ?? 'other',
           options
         })
 
@@ -1193,7 +1213,11 @@ export class AcpManager {
             })
             resolve(response)
           }
-          this.pendingPermissions.set(requestId, { streamId, resolve: finish })
+          this.pendingPermissions.set(requestId, {
+            streamId,
+            options: new Set(options.map((option) => option.optionId)),
+            resolve: finish
+          })
           ctx.signal.addEventListener(
             'abort',
             () => {
@@ -1360,7 +1384,8 @@ export class AcpManager {
     const questions = new TurnQuestions(
       session.acpSessionId,
       (event) => queue.push(event),
-      session.redact
+      session.redact,
+      session.providerId
     )
     turnAbort.signal.addEventListener('abort', () => questions.cancelAll(), { once: true })
     session.questions = questions

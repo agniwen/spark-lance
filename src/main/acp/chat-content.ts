@@ -27,6 +27,24 @@ export function toolTarget(tool: ToolCallUpdate, redact: (value: string) => stri
   return target
 }
 
+export function permissionDetails(tool: ToolCallUpdate, redact: (value: string) => string) {
+  const { command, locations, diffs, omitted, output } = toolDetails(tool, redact)
+  const explanation =
+    field(tool.rawInput, 'reason') ??
+    field(tool.rawInput, 'justification') ??
+    field(tool.rawInput, 'message')
+  const reason = typeof explanation === 'string' ? redact(explanation).slice(0, maxOutput) : output
+  const directory = field(tool.rawInput, 'cwd') ?? field(tool.rawInput, 'working_directory')
+  return {
+    ...(command && { command }),
+    ...(locations && { locations }),
+    ...(diffs && { diffs }),
+    ...(omitted && { omitted }),
+    ...(reason && { reason }),
+    ...(typeof directory === 'string' && directory && { cwd: redact(directory) })
+  }
+}
+
 // Keep display data only. A status-only update must not erase earlier content.
 export function toolDetails(tool: ToolCallUpdate, redact: (value: string) => string) {
   const diffs: NonNullable<Tool['diffs']> = []

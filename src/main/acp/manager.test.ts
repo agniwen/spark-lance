@@ -325,6 +325,7 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
         events.push(event)
         if (event.type === 'permission_request') {
           seenRequestId = event.requestId
+          expect(manager.respondPermission(seenRequestId, 'not-offered')).toEqual(false)
           throws(() => manager.prepareBridgeRemoval('codex'), /finish its current request/)
           expect(manager.respondPermission(event.requestId, 'allow')).toEqual(true)
         }
@@ -344,6 +345,8 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
         },
         {
           type: 'permission_request',
+          source: 'Codex',
+          cwd: dir,
           requestId: seenRequestId,
           toolCallId: 'tool-1',
           title: 'Read README.md',

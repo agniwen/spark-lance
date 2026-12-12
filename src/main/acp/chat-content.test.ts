@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { applyAgentEvent, createAgentTurn, finishAgentTurn } from '../../shared/agent-turn'
 import type { AgentEventDto } from '../../shared/contract'
-import { toolDetails } from './chat-content'
+import { toolDetails, permissionDetails } from './chat-content'
 
 const clean = (s: string) => s.replaceAll('secret', '***')
 const tool = {
@@ -112,4 +112,26 @@ test('keeps stderr with empty or partial stdout when there is no structured outp
     toolDetails({ toolCallId: 'a', rawOutput: { ...raw, stdout } }, clean)
   expect(read('')).toEqual({ output: 'error: ***', exitCode: 2 })
   expect(read('started\n').output).toEqual('started\nerror: ***')
+})
+
+test('approvals only expose redacted request targets, reasons and proposed changes', () => {
+  const details = permissionDetails(
+    {
+      toolCallId: 'preview',
+      rawInput: {
+        cwd: '/secret',
+        command: 'read secret',
+        reason: 'because secret',
+        extra: 'private'
+      },
+      content: [{ type: 'diff', path: 'secret.txt', oldText: null, newText: 'secret' }]
+    },
+    clean
+  )
+  expect(details).toEqual({
+    cwd: '/***',
+    command: 'read ***',
+    reason: 'because ***',
+    diffs: [{ path: '***.txt', oldText: null, newText: '***' }]
+  })
 })

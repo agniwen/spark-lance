@@ -94,6 +94,9 @@ const questionSchema = type({
   options: type({ label: 'string', 'description?': 'string' }).array(),
   required: 'boolean',
   'allowNote?': 'boolean',
+  'customAnswer?': "'replace' | 'append'",
+  'customMin?': 'number',
+  'customMax?': 'number',
   'secret?': 'boolean',
   'min?': 'number',
   'max?': 'number'
@@ -123,6 +126,11 @@ const agentPartSchema = type({ type: "'text'", text: 'string', 'messageId?': 'st
     kind: 'string',
     'command?': 'string',
     'locations?': 'string[]',
+    'source?': 'string',
+    'cwd?': 'string',
+    'reason?': 'string',
+    'diffs?': toolDiffSchema.array(),
+    'omitted?': 'boolean',
     options: acpPermissionOptionSchema.array()
   })
   .or({ type: "'permission_result'", requestId: 'string', outcome: 'string' })

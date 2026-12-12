@@ -8,9 +8,16 @@ import type {
   CreateElicitationResponse,
   ElicitationContentValue,
   ElicitationSchema,
-  EnumOption
+  EnumOption,
+  RequestPermissionRequest,
+  RequestPermissionResponse
 } from '@agentclientprotocol/sdk'
-import type { AgentAnswerDto, AgentEventDto, AgentQuestionDto } from '../../shared/contract'
+import type {
+  AgentAnswerDto,
+  AgentEventDto,
+  AgentQuestionDto,
+  AcpProviderId
+} from '../../shared/contract'
 import { validAnswers } from '../../shared/questions'
 
 type Redact = (value: string) => string
@@ -40,14 +47,40 @@ function optionsFor(values: Array<string>): Array<EnumOption> {
 }
 
 // Keep protocol keys and option values in the main process. The UI only returns indices.
-function fieldsFor(schema: ElicitationSchema, redact: Redact): Array<Field> | null {
+function fieldsFor(
+  schema: ElicitationSchema,
+  redact: Redact,
+  provider: AcpProviderId
+): Array<Field> | null {
   const properties = Object.entries(schema.properties ?? {})
   const notes = new Map<string, string>()
   for (const [id, property] of properties) {
+    if (provider !== 'codex') {
+      const suffix = provider === 'antigravity' ? '_other' : '_custom'
+      const pattern = provider === 'claude' ? /^question_\d+$/ : /^q\d+$/
+      const companionId = id + suffix
+      const companion = schema.properties?.[companionId]
+      if (
+        (provider === 'claude' || provider === 'opencode' || provider === 'antigravity') &&
+        (provider === 'opencode' || pattern.test(id)) &&
+        companion &&
+        ElicitationPropertySchema.isString(companion) &&
+        !companion.oneOf &&
+        !companion.enum &&
+        !schema.required?.includes(companionId) &&
+        ((ElicitationPropertySchema.isString(property) &&
+          (property.oneOf?.length || property.enum?.length)) ||
+          ElicitationPropertySchema.isArray(property))
+      ) {
+        notes.set(id, companionId)
+      }
+      continue
+    }
     const meta = codexMeta(property._meta)
     if (
       meta.role === 'user_note' &&
       typeof meta.questionId === 'string' &&
+      schema.properties?.[meta.questionId] &&
       property.type === 'string'
     ) {
       notes.set(meta.questionId, id)
@@ -55,8 +88,15 @@ function fieldsFor(schema: ElicitationSchema, redact: Redact): Array<Field> | nu
   }
 
   const fields: Array<Field> = []
+  const companions = new Set(notes.values())
+  if (
+    provider === 'antigravity' &&
+    properties.every(([id]) => companions.has(id) || /^q\d+$/.test(id))
+  ) {
+    properties.sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))
+  }
   for (const [id, property] of properties) {
-    if (codexMeta(property._meta).role === 'user_note') {
+    if (companions.has(id)) {
       continue
     }
 
@@ -67,7 +107,7 @@ function fieldsFor(schema: ElicitationSchema, redact: Redact): Array<Field> | nu
     const noteId = notes.get(id)
     if (ElicitationPropertySchema.isString(property)) {
       options = property.oneOf ?? optionsFor(property.enum ?? [])
-      if (noteId) {
+      if (noteId && provider === 'codex') {
         options = options.filter((option) => option.const !== other)
       }
       kind = options.length ? 'choice' : 'text'
@@ -100,6 +140,8 @@ function fieldsFor(schema: ElicitationSchema, redact: Redact): Array<Field> | nu
     } else {
       return null
     }
+    const companion = noteId && schema.properties?.[noteId]
+    const note = companion && ElicitationPropertySchema.isString(companion) ? companion : undefined
     fields.push({
       id,
       noteId,
@@ -113,7 +155,15 @@ function fieldsFor(schema: ElicitationSchema, redact: Redact): Array<Field> | nu
           ...(option.description && { description: redact(option.description) })
         })),
         required: schema.required?.includes(id) ?? false,
-        allowNote: !!noteId,
+        allowNote: !!noteId && kind === 'choice' && (provider === 'codex' || provider === 'claude'),
+        ...(noteId && kind === 'multi' && { customAnswer: 'append' as const }),
+        ...(noteId &&
+          kind === 'choice' &&
+          (provider === 'opencode' || provider === 'antigravity') && {
+            customAnswer: 'replace' as const
+          }),
+        ...(typeof note?.minLength === 'number' && { customMin: note.minLength }),
+        ...(typeof note?.maxLength === 'number' && { customMax: note.maxLength }),
         secret: codexMeta(property._meta).isSecret === true,
         ...(typeof min === 'number' && { min }),
         ...(typeof max === 'number' && { max })
@@ -123,7 +173,12 @@ function fieldsFor(schema: ElicitationSchema, redact: Redact): Array<Field> | nu
   return fields
 }
 
-function encodeAnswers(fields: Array<Field>, answers: Array<AgentAnswerDto>, redact: Redact) {
+function encodeAnswers(
+  fields: Array<Field>,
+  answers: Array<AgentAnswerDto>,
+  redact: Redact,
+  provider: AcpProviderId
+) {
   const entries: Array<[string, ElicitationContentValue]> = []
   const summary: Array<{ title: string; answer: string }> = []
   const replies: Array<string> = []
@@ -132,12 +187,18 @@ function encodeAnswers(fields: Array<Field>, answers: Array<AgentAnswerDto>, red
     if (!choices.length && !text.trim()) {
       continue
     }
+    if (noteId && text.trim()) {
+      entries.push([noteId, text])
+    }
     if (question.kind === 'multi') {
-      entries.push([id, choices.map((n) => String(values[n]))])
+      if (choices.length || question.required) {
+        entries.push([id, choices.map((n) => String(values[n]))])
+      }
     } else if (question.kind === 'choice') {
-      entries.push([id, choices.length ? values[choices[0]] : other])
-      if (noteId && text.trim()) {
-        entries.push([noteId, text])
+      if (choices.length) {
+        entries.push([id, values[choices[0]]])
+      } else if (provider === 'codex') {
+        entries.push([id, other])
       }
     } else {
       entries.push([id, question.kind === 'text' ? text : Number(text)])
@@ -167,8 +228,71 @@ export class TurnQuestions {
   constructor(
     private readonly sessionId: string,
     private readonly emit: (event: AgentEventDto) => void,
-    private readonly redact: Redact = (text) => text
+    private readonly redact: Redact = (text) => text,
+    private readonly provider: AcpProviderId = 'codex'
   ) {}
+
+  // Some native choice prompts travel on the permission channel. Only consume
+  // known shapes, and always reply on that channel with the original option ID.
+  permissionChoice(
+    req: RequestPermissionRequest,
+    signal: AbortSignal
+  ): Promise<RequestPermissionResponse> | undefined {
+    const { toolCall, options } = req
+    const input = toolCall.rawInput
+    const pi =
+      this.provider === 'pi' &&
+      toolCall.toolCallId.startsWith('pi-ui-') &&
+      input &&
+      typeof input === 'object' &&
+      'method' in input &&
+      input.method === 'select'
+    const agy = this.provider === 'antigravity' && toolCall.toolCallId.startsWith('interaction_')
+    if (
+      !(pi || agy) ||
+      options.length === 0 ||
+      options.some((option) => !option.optionId.trim()) ||
+      new Set(options.map((option) => option.optionId)).size !== options.length
+    ) {
+      return
+    }
+    const message =
+      input && typeof input === 'object' && 'message' in input && typeof input.message === 'string'
+        ? input.message
+        : ''
+    return this.ask(
+      {
+        mode: 'form',
+        sessionId: req.sessionId,
+        message,
+        requestedSchema: {
+          type: 'object',
+          required: ['choice'],
+          properties: {
+            choice: {
+              type: 'string',
+              title: toolCall.title || 'Choose an option',
+              oneOf: options.map(({ optionId, name }) => ({
+                const: optionId,
+                title: name || optionId
+              }))
+            }
+          }
+        }
+      },
+      signal
+    ).then((result): RequestPermissionResponse => {
+      const id =
+        result.action === 'accept' &&
+        result.content &&
+        typeof result.content === 'object' &&
+        'choice' in result.content &&
+        result.content.choice
+      return typeof id === 'string'
+        ? { outcome: { outcome: 'selected', optionId: id } }
+        : { outcome: { outcome: 'cancelled' } }
+    })
+  }
 
   async ask(
     req: CreateElicitationRequest,
@@ -181,7 +305,7 @@ export class TurnQuestions {
     ) {
       return { action: 'cancel' }
     }
-    const fields = fieldsFor(req.requestedSchema, this.redact)
+    const fields = fieldsFor(req.requestedSchema, this.redact, this.provider)
     if (!fields) {
       return { action: 'cancel' }
     }
@@ -189,6 +313,7 @@ export class TurnQuestions {
     const requestId = randomUUID()
     const questions = fields.map(({ question }) => question)
     const async =
+      this.provider === 'codex' &&
       codexMeta(req._meta).delivery === 'async' &&
       questions.length > 0 &&
       questions.every((question) => !question.required && !question.secret)
@@ -203,7 +328,9 @@ export class TurnQuestions {
           return false
         }
         signal.removeEventListener('abort', abort)
-        const result = Array.isArray(answers) ? encodeAnswers(fields, answers, this.redact) : null
+        const result = Array.isArray(answers)
+          ? encodeAnswers(fields, answers, this.redact, this.provider)
+          : null
         const outcome = result
           ? 'answered'
           : answers === 'cancel'

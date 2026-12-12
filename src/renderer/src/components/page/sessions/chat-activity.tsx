@@ -65,7 +65,11 @@ export function PermissionRow({ request, tool }: { request: Request; tool?: Tool
   const [state, setState] = useState<'ready' | 'sending' | 'failed' | 'expired'>('ready')
   const busy = state === 'sending'
   const { cwd } = useSessionContext()
-  const command = request.command ?? tool?.command ?? tool?.title
+  const directory = request.cwd ?? cwd
+  const diffs = request.diffs ?? tool?.diffs
+  const [preview, setPreview] = useState(false)
+  const changes = useMemo(() => (preview ? (diffs?.map(parseChange) ?? []) : []), [preview, diffs])
+  const command = request.command ?? tool?.command
   const locations = request.locations ?? tool?.locations
   const decide = async (id: string | null) => {
     setState('sending')
@@ -88,10 +92,43 @@ export function PermissionRow({ request, tool }: { request: Request; tool?: Tool
       aria-label="Permission request"
       data-chat-request
     >
+      <div className="flex min-w-0 gap-1 text-xs text-muted-foreground">
+        {request.source ? <span className="shrink-0">{request.source} ·</span> : null}
+        <span className="truncate" title={directory ?? undefined}>
+          {directory}
+        </span>
+      </div>
       <p className="font-medium">{request.title}</p>
+      {request.reason && request.reason !== request.title && request.reason !== command ? (
+        <p className="max-h-32 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">
+          {request.reason}
+        </p>
+      ) : null}
       {command && command !== request.title ? <pre>{command}</pre> : null}
       {locations?.length ? <pre>{locations.join('\n')}</pre> : null}
-      {cwd ? <div className="text-xs text-muted-foreground">{cwd}</div> : null}
+      {diffs?.length ? (
+        <div className="grid min-w-0 gap-1">
+          <Button
+            className="justify-self-start"
+            variant="ghost"
+            size="xs"
+            aria-expanded={preview}
+            onClick={() => setPreview(!preview)}
+          >
+            {preview ? 'Hide changes' : 'Preview changes'} · {diffs.length}
+          </Button>
+          {preview ? (
+            <div className="max-h-64 overflow-auto">
+              <Changes changes={changes} />
+            </div>
+          ) : null}
+        </div>
+      ) : request.kind === 'edit' || tool?.kind === 'edit' ? (
+        <span className="text-xs text-muted-foreground">No change preview provided</span>
+      ) : null}
+      {request.omitted ? (
+        <span className="text-xs text-muted-foreground">Some details omitted</span>
+      ) : null}
       <div className="flex flex-wrap gap-1.5" data-request-actions>
         {request.options.map((option) => (
           <Button

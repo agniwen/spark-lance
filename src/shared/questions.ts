@@ -25,7 +25,13 @@ export function validAnswers(
       return false
     }
     if (kind === 'choice' || kind === 'multi') {
-      if (text.trim() && !question.allowNote) {
+      if (
+        text.trim() &&
+        ((!question.allowNote && !question.customAnswer) ||
+          (question.customAnswer === 'replace' && choices.length > 0) ||
+          (question.customMin !== undefined && Array.from(text).length < question.customMin) ||
+          (question.customMax !== undefined && Array.from(text).length > question.customMax))
+      ) {
         return false
       }
       if (kind === 'choice' && choices.length > 1) {

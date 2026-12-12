@@ -179,3 +179,110 @@ test('ignores unrelated session and unsupported elicitation requests', async () 
   ).toEqual({ action: 'cancel' })
   expect(events).toEqual([])
 })
+
+test('choice prompts retain provider semantics and companion fields round-trip once', async () => {
+  for (const provider of ['claude', 'opencode', 'antigravity'] as const) {
+    const events: Array<AgentEventDto> = []
+    const turn = new TurnQuestions(
+      'session',
+      (e) => {
+        agentEventSchema.assert(e)
+        events.push(e)
+      },
+      undefined,
+      provider
+    )
+    const field = provider === 'claude' ? 'question_0' : 'q1'
+    const second = provider === 'claude' ? 'question_1' : 'q2'
+    const suffix = provider === 'antigravity' ? '_other' : '_custom'
+    const response = turn.ask(
+      {
+        mode: 'form',
+        sessionId: 'session',
+        message: 'Choose',
+        requestedSchema: {
+          type: 'object',
+          properties: {
+            [field]: { type: 'string', oneOf: [{ const: 'a', title: 'One' }] },
+            [field + suffix]: { type: 'string', title: 'Other', maxLength: 6 },
+            [second]: { type: 'array', items: { type: 'string', enum: ['x', 'y'] }, minItems: 1 },
+            [second + suffix]: { type: 'string' }
+          },
+          required: [second]
+        }
+      },
+      new AbortController().signal
+    )
+    const event = events[0]
+    if (event.type !== 'question_request') {
+      throw new Error('Missing form')
+    }
+    expect(event.questions.length).toEqual(2)
+    expect(event.questions[1].customAnswer).toEqual('append')
+    const answer = [
+      { choices: provider === 'claude' ? [0] : [], text: 'custom' },
+      { choices: [1], text: 'z' }
+    ]
+    expect(turn.respond(event.requestId, answer.with(1, { choices: [], text: 'only' }))).toEqual(
+      false
+    )
+    expect(
+      turn.respond(event.requestId, answer.with(0, { choices: [], text: 'too long' }))
+    ).toEqual(false)
+    if (provider !== 'claude') {
+      expect(turn.respond(event.requestId, answer.with(0, { choices: [0], text: 'both' }))).toEqual(
+        false
+      )
+    }
+    expect(turn.respond(event.requestId, answer)).toEqual(true)
+    expect(await response).toEqual({
+      action: 'accept',
+      content: {
+        ...(provider === 'claude' && { [field]: 'a' }),
+        [field + suffix]: 'custom',
+        [second]: ['y'],
+        [second + suffix]: 'z'
+      }
+    })
+  }
+})
+
+test('Pi and Antigravity route only recognized permission choices to the question composer', async () => {
+  for (const provider of ['grok', 'pi', 'opencode', 'claude', 'codex', 'antigravity'] as const) {
+    const events: Array<AgentEventDto> = []
+    const turn = new TurnQuestions('s', (e) => events.push(e), undefined, provider)
+    const controller = new AbortController()
+    for (const id of ['pi-ui-1', 'interaction_1', 'read_file']) {
+      const req = {
+        sessionId: 's',
+        toolCall: { toolCallId: id, title: 'Choose', rawInput: { method: 'select' } },
+        options: [
+          { optionId: 'first', name: 'Same', kind: 'allow_once' as const },
+          { optionId: 'second', name: 'Same', kind: 'allow_once' as const }
+        ]
+      }
+      const choice = turn.permissionChoice(req, controller.signal)
+      if (
+        (provider === 'pi' && id === 'pi-ui-1') ||
+        (provider === 'antigravity' && id === 'interaction_1')
+      ) {
+        const event = events.at(-1)
+        if (event?.type !== 'question_request') {
+          throw new Error('Missing choice')
+        }
+        expect(turn.respond(event.requestId, [{ choices: [1], text: '' }])).toEqual(true)
+        expect(await choice).toEqual({ outcome: { outcome: 'selected', optionId: 'second' } })
+        expect(turn.respond(event.requestId, null)).toEqual(false)
+        const cancelled = turn.permissionChoice(req, controller.signal)
+        turn.cancelAll()
+        expect(await cancelled).toEqual({ outcome: { outcome: 'cancelled' } })
+      } else {
+        expect(choice).toEqual(undefined)
+      }
+      if (provider === 'pi') {
+        req.toolCall.rawInput.method = 'confirm'
+        expect(turn.permissionChoice(req, controller.signal)).toEqual(undefined)
+      }
+    }
+  }
+})

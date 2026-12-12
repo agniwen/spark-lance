@@ -54,18 +54,22 @@ function Question({
       input.current?.querySelector<HTMLElement>('input,textarea')?.focus()
     }
   }, [writing, custom])
-  const rows = (allowNote ? [...options, { label: 'Other' }] : options).map((option, index) => (
+  const rows = (
+    allowNote || question.customAnswer ? [...options, { label: 'Other' }] : options
+  ).map((option, index) => (
     <label key={index} className="session-question-option">
       {kind === 'multi' ? (
         <Checkbox
           className="mt-0.5"
           disabled={disabled}
-          checked={choices.includes(index)}
+          checked={index === options.length ? !!writing : choices.includes(index)}
           onCheckedChange={(checked) =>
-            onChange({
-              ...answer,
-              choices: checked ? [...choices, index] : choices.filter((n) => n !== index)
-            })
+            index === options.length
+              ? onChange({ ...answer, writing: checked === true, text: '' })
+              : onChange({
+                  ...answer,
+                  choices: checked ? [...choices, index] : choices.filter((n) => n !== index)
+                })
           }
         />
       ) : (
@@ -86,8 +90,14 @@ function Question({
   ))
   const inputProps = {
     disabled,
-    'aria-label': allowNote ? (custom ? 'Your own answer' : 'Additional note') : title,
-    placeholder: choices.length ? 'Add a note…' : 'Your answer…',
+    'aria-label': question.customAnswer
+      ? 'Your own answer'
+      : allowNote
+        ? custom
+          ? 'Your own answer'
+          : 'Additional note'
+        : title,
+    placeholder: choices.length && allowNote ? 'Add a note…' : 'Your answer…',
     autoComplete: 'off',
     'aria-required': question.required && !choices.length,
     value: text,
@@ -199,7 +209,10 @@ export function QuestionComposer({
   const keys = useAtomValue(shortcutsAtom)
   const formRef = useRef<HTMLFormElement>(null)
   const last = step === questions.length - 1
-  const canAdvance = !question || validAnswers([question], [answer])
+  const canAdvance =
+    !question ||
+    (validAnswers([question], [answer]) &&
+      !(question.customAnswer === 'append' && answer.writing && !answer.text.trim()))
   const showMessage =
     !questions.length || (!request.async && message !== 'Codex needs your input to continue.')
   useLayoutEffect(() => {
