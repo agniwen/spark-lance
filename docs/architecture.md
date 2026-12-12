@@ -32,7 +32,7 @@ Project（本地工作区，支持多根目录有序列表）
   - 新建的托管 worktree 位于 `<spark-lance-home>/worktrees/<sessionId>/<repoName>`。macOS 写入 `.metadata_never_index` 禁止 Spotlight 索引。worktree 检出命名分支 `spark/<slug>`。
   - 归档或删除 Session 时执行安全检查：若存在未提交改动或未合并提交，弹窗提示用户选择“保留 Worktree”或“强制清理”。
 
-Spark Lance home 默认为 `~/.sparklance`，可在启动应用前通过 `SPARK_LANCE_HOME` 指定其他目录。`tools/` 是应用管理的工具目录，`worktrees/` 存放新建的托管 worktree。项目和会话数据库、Provider 设置以及窗口状态继续使用 Electron 的 `userData` 目录。已有 worktree 仍按会话记录中的原路径访问。
+Spark Lance home 默认为 `~/.sparklance`，可在启动应用前通过 `SPARK_LANCE_HOME` 指定其他目录。`tools/` 是应用管理的工具目录，`worktrees/` 存放新建的托管 worktree。用户偏好保存在 `settings.json`，详见[配置文件与恢复](./settings.md)。项目和会话数据库、窗口状态、Provider 加密密钥和已确认的启动配置指纹保留在 Electron 的 `userData` 目录。已有 worktree 仍按会话记录中的原路径访问。
 
 ### 2.2 Draft、归档与删除语义
 

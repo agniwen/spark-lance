@@ -7,6 +7,10 @@ Spark Lance is a desktop developer tool for collaborating with coding agents.
 
 **Coming soon.**
 
+## Settings
+
+Choose **Settings → {} → Open Settings Folder**, then edit `settings.json` in your preferred editor. The default directory is `~/.sparklance`. Set `SPARK_LANCE_HOME` before launching to choose a different directory. Spark Lance validates the file on save and keeps the last valid settings if parsing fails. See the [settings guide](docs/settings.md) for examples and recovery.
+
 ## Development
 
 ```bash
