@@ -7,6 +7,7 @@ import {
   parsePanelStreamId
 } from '../../../shared/agent-turn'
 import type {
+  AcpProviderId,
   AgentAnswerDto,
   AgentHistoryEventDto,
   AgentPartDto,
@@ -23,6 +24,7 @@ export type AgentQuestionRequest = Extract<AgentPartDto, { type: 'question_reque
 export interface AgentStreamSnapshot {
   readonly phase: 'idle' | 'loading' | 'streaming' | 'done' | 'error'
   readonly turns: ReadonlyArray<AgentTurn>
+  readonly lockedProviderId?: AcpProviderId
   readonly text: string
   readonly message?: string
   readonly question?: AgentQuestionRequest
@@ -38,6 +40,7 @@ interface StreamChannel {
 }
 
 const idleSnapshot: AgentStreamSnapshot = { phase: 'idle', turns: [], text: '' }
+const loadingSnapshot: AgentStreamSnapshot = { ...idleSnapshot, phase: 'loading' }
 const defaultStreamId = 'main'
 const channels = new Map<string, StreamChannel>()
 
@@ -149,7 +152,7 @@ function getOrCreateChannel(streamId: string, saved?: PendingQueue): StreamChann
   }
   channels.set(streamId, channel)
   if (streamId.startsWith('session-')) {
-    channel.snapshot = { ...idleSnapshot, phase: 'loading' }
+    channel.snapshot = loadingSnapshot
     channel.loading = restoreHistory(streamId, channel, saved).finally(() => {
       channel.loading = null
       channel.queue.drain()
@@ -192,6 +195,11 @@ function publishTurns(channel: StreamChannel, turns: ReadonlyArray<AgentTurn>): 
   }
   publish(channel, {
     phase: last.phase,
+    // Older chats could switch providers. Continue their most recent native session.
+    lockedProviderId:
+      channel.snapshot.lockedProviderId ??
+      turns.findLast((turn) => turn.providerId !== null)?.providerId ??
+      undefined,
     ...(question && { question }),
     get text() {
       return last.parts
@@ -321,7 +329,10 @@ export function subscribeAgentStream(
 }
 
 export function getAgentStreamSnapshot(streamId: string = defaultStreamId): AgentStreamSnapshot {
-  return channels.get(streamId)?.snapshot ?? idleSnapshot
+  return (
+    channels.get(streamId)?.snapshot ??
+    (streamId.startsWith('session-') ? loadingSnapshot : idleSnapshot)
+  )
 }
 
 export function getAgentStreamIsStreaming(streamId: string = defaultStreamId): boolean {
@@ -392,16 +403,16 @@ export async function sendAgentMessage(
   }
   const last = channel.snapshot.turns.at(-1)
   const queue = channel.queue
+  const target = { ...options, providerId: channel.snapshot.lockedProviderId ?? options.providerId }
   if (last?.phase !== 'streaming') {
     if (queue.snapshot.items.length && !queue.snapshot.paused) {
-      queue.enqueue(prompt, options)
+      queue.enqueue(prompt, target)
     } else {
-      void startAgentStream(prompt, streamId, options)
+      void startAgentStream(prompt, streamId, target)
     }
     return
   }
 
-  const target = { ...options, providerId: last.providerId ?? options.providerId }
   if (behavior === 'queue') {
     queue.enqueue(prompt, target)
     return
@@ -442,7 +453,8 @@ export async function startAgentStream(
   }
   closeActiveStream(channel)
   const id = ++channel.runId
-  const turn = createAgentTurn(turnId, prompt, options?.providerId ?? null)
+  const providerId = channel.snapshot.lockedProviderId ?? options?.providerId
+  const turn = createAgentTurn(turnId, prompt, providerId ?? null)
   publishTurns(channel, [...channel.snapshot.turns, turn])
   try {
     const stream = await client.agent.stream({
@@ -450,7 +462,7 @@ export async function startAgentStream(
       turnId: turn.id,
       prompt,
       cwd: options?.cwd ?? null,
-      providerId: options?.providerId
+      providerId
     })
     if (channel.runId !== id) {
       await stream.return?.()

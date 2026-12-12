@@ -250,20 +250,50 @@ test.serial(
   }
 )
 
+test.serial(
+  'each chat keeps its first provider when the next message requests another',
+  async () => {
+    const primary = 'provider-primary'
+    const side = 'provider-side'
+    queued.push(richEvents, richEvents, richEvents)
+    await startAgentStream('main', primary, { providerId: 'codex' })
+    await startAgentStream('side', side, { providerId: 'claude' })
+    await startAgentStream('continue', primary, { providerId: 'claude' })
+
+    expect(getAgentStreamSnapshot(primary).turns.map((turn) => turn.providerId)).toEqual([
+      'codex',
+      'codex'
+    ])
+    expect(getAgentStreamSnapshot(side).lockedProviderId).toEqual('claude')
+    disposeAgentStream(primary)
+    disposeAgentStream(side)
+  }
+)
+
 test.serial('a send overlapping history loading appends to the restored messages', async () => {
   const streamId = 'session-reload:primary'
+  expect(getAgentStreamSnapshot(streamId).phase).toEqual('loading')
   const gate = Promise.withResolvers<void>()
   async function* restore(): AsyncGenerator<AgentHistoryEventDto> {
     await gate.promise
-    yield { type: 'history', turns: [finishAgentTurn(createAgentTurn('old', 'old', 'codex'))] }
+    yield {
+      type: 'history',
+      turns: [
+        finishAgentTurn(createAgentTurn('old', 'old', 'codex')),
+        finishAgentTurn(createAgentTurn('recent', 'recent', 'pi'))
+      ]
+    }
   }
   histories.push(restore())
   queued.push(() => tokens('response', 0))
   const unsubscribe = subscribeAgentStream(() => {}, streamId)
-  const send = startAgentStream('next', streamId)
+  const send = startAgentStream('next', streamId, { providerId: 'grok' })
   gate.resolve()
   await send
-  expect(getAgentStreamSnapshot(streamId).turns.map((turn) => turn.prompt)).toEqual(['old', 'next'])
+  const snapshot = getAgentStreamSnapshot(streamId)
+  expect(snapshot.turns.map((turn) => turn.prompt)).toEqual(['old', 'recent', 'next'])
+  expect(snapshot.turns.at(-1)?.providerId).toEqual('pi')
+  expect(snapshot.lockedProviderId).toEqual('pi')
   unsubscribe()
   disposeAgentStream(streamId)
 })

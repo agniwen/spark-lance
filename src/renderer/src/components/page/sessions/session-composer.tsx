@@ -118,9 +118,15 @@ export const SessionComposer = memo(function SessionComposer({
   )
   const getPhase = useCallback(() => getAgentStreamSnapshot(streamId).phase, [streamId])
   const phase = useSyncExternalStore(subscribe, getPhase)
+  const getLockedProvider = useCallback(
+    () => getAgentStreamSnapshot(streamId).lockedProviderId,
+    [streamId]
+  )
+  const lockedProviderId = useSyncExternalStore(subscribe, getLockedProvider)
   const getQuestion = useCallback(() => getAgentStreamSnapshot(streamId).question, [streamId])
   const question = useSyncExternalStore(subscribe, getQuestion)
   const isStreaming = phase === 'streaming'
+  const historyReady = phase !== 'loading' && (phase !== 'error' || !!lockedProviderId)
 
   const availableProviders = useMemo(
     () =>
@@ -131,26 +137,32 @@ export const SessionComposer = memo(function SessionComposer({
   )
 
   const activeProvider = useMemo(() => {
-    if (selectedProvider) {
-      const matched = availableProviders.find((provider) => provider.id === selectedProvider)
-      if (matched) {
-        return matched
-      }
+    if (!historyReady) {
+      return null
     }
-    const defaultId = providerQuery.data?.defaultProviderId
-    if (defaultId) {
-      const matchedDefault = availableProviders.find((provider) => provider.id === defaultId)
-      if (matchedDefault) {
-        return matchedDefault
-      }
+    if (lockedProviderId) {
+      return availableProviders.find((provider) => provider.id === lockedProviderId) ?? null
     }
-    return availableProviders[0] ?? null
-  }, [availableProviders, providerQuery.data?.defaultProviderId, selectedProvider])
+    return (
+      availableProviders.find((provider) => provider.id === selectedProvider) ??
+      availableProviders.find(
+        (provider) => provider.id === providerQuery.data?.defaultProviderId
+      ) ??
+      availableProviders[0] ??
+      null
+    )
+  }, [
+    availableProviders,
+    historyReady,
+    lockedProviderId,
+    providerQuery.data?.defaultProviderId,
+    selectedProvider
+  ])
 
   const providerConfigOptionsQuery = useQuery({
     ...orpc.provider.getConfig.queryOptions({
       input: {
-        id: activeProvider?.id ?? 'grok',
+        id: activeProvider?.id ?? lockedProviderId ?? 'grok',
         streamId
       }
     }),
@@ -174,8 +186,8 @@ export const SessionComposer = memo(function SessionComposer({
   })
 
   const configOptions = useMemo(
-    () => providerConfigOptionsQuery.data?.options ?? [],
-    [providerConfigOptionsQuery.data?.options]
+    () => (activeProvider ? (providerConfigOptionsQuery.data?.options ?? []) : []),
+    [activeProvider, providerConfigOptionsQuery.data?.options]
   )
   const modelOption = useMemo(
     () => configOptions.find((option) => option.kind === 'model') ?? null,
@@ -220,7 +232,7 @@ export const SessionComposer = memo(function SessionComposer({
 
   const handleSend = useCallback(
     async (text: string, behavior: FollowUpBehavior) => {
-      if (starting.current) {
+      if (starting.current || !activeProvider) {
         restoreDraft(streamId, text)
         return
       }
@@ -241,7 +253,7 @@ export const SessionComposer = memo(function SessionComposer({
           streamId,
           {
             cwd: directory,
-            providerId: activeProvider?.id
+            providerId: activeProvider.id
           },
           behavior
         )
@@ -279,19 +291,35 @@ export const SessionComposer = memo(function SessionComposer({
     [activeProvider, setConfigMutation, streamId]
   )
 
-  const agentConnected = activeProvider !== null
   const configDisabled = preparing || isStreaming || setConfigMutation.isPending
-  const statusLabel = providerQuery.isPending
-    ? 'Checking agents'
-    : providerQuery.isError
-      ? 'Host unreachable'
-      : activeProvider
-        ? `${activeProvider.name} ready`
-        : 'No agent configured'
+  const unavailableName =
+    lockedProviderId && !activeProvider
+      ? (providerQuery.data?.providers.find(({ id }) => id === lockedProviderId)?.name ??
+        providerQuery.data?.availableProviders.find(({ id }) => id === lockedProviderId)?.name ??
+        lockedProviderId)
+      : null
+  const statusLabel =
+    providerQuery.isPending || !historyReady
+      ? 'Checking agents'
+      : providerQuery.isError
+        ? 'Host unreachable'
+        : activeProvider
+          ? `${activeProvider.name} ready`
+          : unavailableName
+            ? `${unavailableName} unavailable`
+            : 'No agent configured'
 
   const combinedFooter = (
     <div className="session-composer-footer">
-      {availableProviders.length > 0 && activeProvider ? (
+      {activeProvider && (lockedProviderId || preparing) ? (
+        <span className="inline-flex h-6 min-w-0 items-center gap-1.5 border border-transparent px-2 text-xs text-muted-foreground">
+          <ProviderLogo className="size-3.5" id={activeProvider.id} />
+          <span className="truncate" title={activeProvider.name}>
+            {activeProvider.name}
+          </span>
+          <ProviderAccentDot accent={activeProvider.accent} />
+        </span>
+      ) : activeProvider ? (
         <Select
           disabled={configDisabled}
           items={providerItems}
@@ -324,14 +352,14 @@ export const SessionComposer = memo(function SessionComposer({
             ))}
           </SelectPopup>
         </Select>
-      ) : !providerQuery.isPending ? (
+      ) : historyReady && !providerQuery.isPending ? (
         <Button
           className="h-6 px-2 text-xs text-muted-foreground"
           render={<Link search={{ tab: 'providers' }} to="/settings" />}
           size="xs"
           variant="ghost"
         >
-          <span>Configure ACP agent…</span>
+          <span>{unavailableName ? `Configure ${unavailableName}…` : 'Configure ACP agent…'}</span>
         </Button>
       ) : null}
 
@@ -385,9 +413,7 @@ export const SessionComposer = memo(function SessionComposer({
         onSend={handleSend}
         placeholder={activeProvider ? `Ask ${activeProvider.name}…` : 'Describe a task…'}
         streamId={streamId}
-        submitDisabled={
-          !agentConnected || preparing || setConfigMutation.isPending || phase === 'loading'
-        }
+        submitDisabled={!activeProvider || preparing || setConfigMutation.isPending}
       />
     </>
   )
