@@ -21,7 +21,9 @@ export function useTilingViewport(
       )
     }
     sync()
-    const observer = new ResizeObserver(sync)
+    // Commit panel bounds before the browser paints the resized surface with stale widths.
+    // 在浏览器绘制新容器前同步更新面板尺寸，避免侧栏切换时闪过旧布局。
+    const observer = new ResizeObserver(() => flushSync(sync))
     observer.observe(element)
     return () => observer.disconnect()
   }, [ref])
