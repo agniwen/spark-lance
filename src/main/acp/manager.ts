@@ -3,11 +3,12 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname } from 'node:path'
+import { dirname, isAbsolute, resolve } from 'node:path'
 import { client, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk/unstable'
 import type {
   ClientConnection,
   InitializeResponse,
+  NewSessionRequest,
   PromptResponse,
   ClientContext,
   RequestPermissionRequest,
@@ -63,6 +64,7 @@ interface LiveAcpSession {
   readonly streamId: string
   readonly providerId: AcpProviderId
   readonly cwd: string
+  readonly extraRoots: Array<string>
   readonly child: ChildProcessWithoutNullStreams
   readonly connection: ClientConnection
   readonly agent: ClientContext
@@ -326,7 +328,10 @@ export class AcpManager {
   constructor(
     store: AcpProviderStore,
     private readonly bindings?: AgentSessionRepo &
-      Pick<SessionRepo, 'suggestTitle' | 'needsAgentTitle' | 'pendingTitle' | 'finishRename'>
+      Pick<
+        SessionRepo,
+        'suggestTitle' | 'needsAgentTitle' | 'pendingTitle' | 'finishRename' | 'sessionRoots'
+      >
   ) {
     this.store = store
   }
@@ -1148,8 +1153,15 @@ export class AcpManager {
     capabilities: InitializeResponse['agentCapabilities'],
     streamId: string,
     providerId: AcpProviderId,
-    cwd: string
+    cwd: string,
+    extraRoots: Array<string>
   ) {
+    const workspace: NewSessionRequest = {
+      cwd,
+      mcpServers: [],
+      ...(capabilities?.sessionCapabilities?.additionalDirectories &&
+        extraRoots.length && { additionalDirectories: extraRoots })
+    }
     const key = { streamId, providerId, cwd }
     const sessionId = this.bindings?.getAgentSessionId(key)
     const options = {
@@ -1162,7 +1174,7 @@ export class AcpManager {
           try {
             const resumed = await agent.request(
               'session/resume',
-              { sessionId, cwd, mcpServers: [] },
+              { sessionId, ...workspace },
               options
             )
             return { sessionId, restored: true, configOptions: sessionOptions(resumed) }
@@ -1176,11 +1188,7 @@ export class AcpManager {
           throw new Error('This agent no longer supports restoring sessions.')
         }
         // The live handler attaches after load, so replay cannot duplicate the local transcript.
-        const loaded = await agent.request(
-          'session/load',
-          { sessionId, cwd, mcpServers: [] },
-          options
-        )
+        const loaded = await agent.request('session/load', { sessionId, ...workspace }, options)
         return { sessionId, restored: true, configOptions: sessionOptions(loaded) }
       } catch (error) {
         throw new Error(`Could not restore the agent session. ${readErrorMessage(error)}`, {
@@ -1188,14 +1196,15 @@ export class AcpManager {
         })
       }
     }
-    const created = await agent.request('session/new', { cwd, mcpServers: [] }, options)
+    const created = await agent.request('session/new', workspace, options)
     return { sessionId: created.sessionId, configOptions: sessionOptions(created), restored: false }
   }
 
   private async createLiveSession(
     streamId: string,
     spec: AcpLaunchSpec,
-    cwd: string
+    cwd: string,
+    extraRoots: Array<string>
   ): Promise<LiveAcpSession> {
     const { child, stream, stderrLines } = createSubprocessTransport(spec, cwd)
 
@@ -1345,7 +1354,8 @@ export class AcpManager {
         initialized.agentCapabilities,
         streamId,
         spec.providerId,
-        cwd
+        cwd,
+        extraRoots
       )
 
       const configKey = spec.providerId + ':' + streamId
@@ -1382,6 +1392,7 @@ export class AcpManager {
         streamId,
         providerId: spec.providerId,
         cwd,
+        extraRoots,
         child,
         connection,
         agent,
@@ -1434,6 +1445,10 @@ export class AcpManager {
 
     yield { type: 'status', phase: 'connecting', stopReason: null }
 
+    const roots = this.bindings?.sessionRoots(parsePanelStreamId(input.streamId).sessionId) ?? []
+    const extraRoots = [
+      ...new Set(roots.filter((path) => isAbsolute(path)).map((path) => resolve(path)))
+    ].filter((path) => path !== resolve(resolvedCwd))
     const existing = this.sessions.get(input.streamId)
     let session: LiveAcpSession
     if (
@@ -1441,6 +1456,8 @@ export class AcpManager {
       !existing.disposed &&
       existing.providerId === spec.providerId &&
       existing.cwd === resolvedCwd &&
+      existing.extraRoots.length === extraRoots.length &&
+      extraRoots.every((path, i) => existing.extraRoots[i] === path) &&
       existing.child.exitCode === null &&
       existing.child.signalCode === null
     ) {
@@ -1449,7 +1466,7 @@ export class AcpManager {
       if (existing) {
         this.dispose(input.streamId)
       }
-      session = await this.createLiveSession(input.streamId, spec, resolvedCwd)
+      session = await this.createLiveSession(input.streamId, spec, resolvedCwd, extraRoots)
     }
 
     if (signal?.aborted) {

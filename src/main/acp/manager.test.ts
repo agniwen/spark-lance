@@ -29,7 +29,8 @@ function setupTitleDb(cwd: string) {
 
 function createMockAgentScript(
   dir: string,
-  recovery: 'resume' | 'load' | 'fallback' | 'missing' | 'titles' | 'none' = 'none'
+  recovery: 'resume' | 'load' | 'fallback' | 'missing' | 'titles' | 'none' = 'none',
+  extraRoots?: Array<string> | null
 ): string {
   const sdkPath = join(
     process.cwd(),
@@ -38,7 +39,7 @@ function createMockAgentScript(
     'sdk',
     'dist',
     'v1',
-    recovery === 'titles' ? 'unstable' : 'stable',
+    recovery === 'titles' || extraRoots !== undefined ? 'unstable' : 'stable',
     'acp.js'
   )
   const scriptPath = join(dir, 'mock-acp-agent.mjs')
@@ -52,6 +53,12 @@ const stream = ndJsonStream(
 )
 
 const recovery = ${JSON.stringify(recovery)}
+const extraRoots = ${JSON.stringify(extraRoots)}
+function checkRoots(ctx) {
+  if(extraRoots===undefined)return
+  if(JSON.stringify(ctx.params.additionalDirectories ?? null)!==JSON.stringify(extraRoots))
+    throw Error('Unexpected workspace roots: '+JSON.stringify(ctx.params))
+}
 let formSupport = false
 let restored = 'new'
 let currentModel = 'alpha'
@@ -117,18 +124,21 @@ const app = agent({ name: 'mock-acp-agent' })
       _meta: recovery === 'none' ? { steering: { supported: true } } : {},
       agentCapabilities: {
         loadSession: recovery !== 'none',
-        sessionCapabilities: recovery === 'titles' ? {title:{},list:{}} : recovery === 'resume' || recovery === 'fallback' ? {resume: {}} : {}
+        sessionCapabilities: {
+          ...(extraRoots ? {additionalDirectories:{}} : {}),
+          ...(recovery === 'titles' ? {title:{},list:{}} : recovery === 'resume' || recovery === 'fallback' ? {resume: {}} : {})
+        }
       }
     }
   })
-  .onRequest('session/new', () => ({
+  .onRequest('session/new', (ctx) => { checkRoots(ctx);return {
     sessionId: 'mock-session-1',
     ...(recovery === 'load' ? {modes:{
       currentModeId:currentMode,
       availableModes:[{id:'default',name:'Default'},{id:'plan',name:'Plan'}]
     }} : {}),
     configOptions: buildConfigOptions()
-  }))
+  }})
   .onRequest('session/set_mode', (ctx) => {
     currentMode = ctx.params.modeId
     return {}
@@ -137,11 +147,13 @@ const app = agent({ name: 'mock-acp-agent' })
     ? {sessions:[{sessionId:'mock-session-1',cwd:ctx.params.cwd,title:'Saved by the harness'}]}
     : {sessions:[{sessionId:'other',cwd:ctx.params.cwd,title:'Not ours'}],nextCursor:'next'})
   .onRequest('session/resume', (ctx) => {
+    checkRoots(ctx)
     if (recovery === 'fallback') throw new Error('Resume unavailable')
     restored = 'resume-' + ctx.params.sessionId
     return {}
   })
   .onRequest('session/load', async (ctx) => {
+    checkRoots(ctx)
     if (recovery === 'missing') throw new Error('Session not found')
     restored = 'load-' + ctx.params.sessionId
     if (recovery === 'titles') {
@@ -647,5 +659,51 @@ test('draft mode stays in its panel across model changes and defaults do not ove
     manager.disposeAll()
     db.close()
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('six-provider ACP replay negotiates project roots on new, resume and load', async () => {
+  const providers = ['codex', 'antigravity', 'claude', 'grok', 'pi', 'opencode'] as const
+  for (const [index, id] of providers.entries()) {
+    const dir = mkdtempSync(join(tmpdir(), 'spark-roots-'))
+    const db = setupTitleDb(dir)
+    const settings = openSettings(dir)
+    const store = new AcpProviderStore(settings, {
+      resolveBinary: (cmd) => (cmd === process.execPath ? cmd : null),
+      readVersion: async () => 'fixture'
+    })
+    const manager = new AcpManager(store, db)
+    try {
+      const roots = [dir, join(dir, 'shared'), join(dir, 'ui')]
+      const project = db.createProject({ name: 'multi', roots: [...roots, roots[1]] })
+      db.saveSession({ ...db.listSessions(false)[0], projectId: project.id })
+      const mode = index % 2 ? 'resume' : 'load'
+      // Capability is a fixture parameter, not a claim about a particular CLI version.
+      const expected = index % 3 ? roots.slice(1) : null
+      await store.addProvider(id)
+      await store.updateProviderConfig({
+        id,
+        enabled: true,
+        customCommand: process.execPath,
+        customArgs: [createMockAgentScript(dir, mode, expected)]
+      })
+      const input = { streamId: 'session-s1:primary', prompt: 'test', cwd: dir, providerId: id }
+      for (const stage of ['new', mode + '-mock-session-1']) {
+        let result = ''
+        for await (const event of manager.stream(input)) {
+          if (event.type === 'text') {
+            result += event.text
+          }
+        }
+        expect(result).toEqual(stage)
+        manager.dispose(input.streamId)
+      }
+      db.saveSession({ ...db.listSessions(false)[0], envMode: 'worktree', worktreePath: dir })
+      expect(db.sessionRoots('s1')).toEqual([])
+    } finally {
+      manager.disposeAll()
+      db.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
   }
 })

@@ -2,7 +2,7 @@ import { EventEmitter, on } from 'node:events'
 import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import type { EnvMode, SessionDto } from '../../shared/contract'
 import type { DrizzleDb } from './client'
-import { sessions } from './schema'
+import { projectRoots, sessions } from './schema'
 
 export interface SaveSessionInput {
   readonly id: string
@@ -18,6 +18,7 @@ export interface SaveSessionInput {
 }
 
 export interface SessionRepo {
+  readonly sessionRoots: (sessionId: string) => Array<string>
   readonly titleChanges: (signal?: AbortSignal) => AsyncGenerator<string>
   readonly needsAgentTitle: (id: string) => boolean
   readonly suggestTitle: (id: string, title: string, source: 'prompt' | 'agent' | 'list') => void
@@ -49,6 +50,24 @@ function getSessionOrThrow(id: string, db: DrizzleDb): SessionDto {
 export function createSessionRepo(db: DrizzleDb): SessionRepo {
   const changes = new EventEmitter()
   return {
+    sessionRoots(sessionId) {
+      // Managed worktrees already share an isolated working directory. Do not
+      // add the source repositories to a worktree agent's scope.
+      return db
+        .select({ path: projectRoots.path })
+        .from(sessions)
+        .innerJoin(projectRoots, eq(sessions.projectId, projectRoots.projectId))
+        .where(
+          and(
+            eq(sessions.id, sessionId),
+            eq(sessions.envMode, 'local'),
+            isNull(sessions.worktreePath)
+          )
+        )
+        .orderBy(projectRoots.position)
+        .all()
+        .map(({ path }) => path)
+    },
     // Titles can arrive even after the prompt stream has finished.
     async *titleChanges(signal) {
       const events = on(changes, 'title', { signal })
