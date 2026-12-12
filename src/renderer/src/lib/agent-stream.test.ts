@@ -2,12 +2,15 @@ import { expect, mock, test } from 'bun:test'
 import { createAgentTurn, finishAgentTurn } from '../../../shared/agent-turn'
 import type { AgentEventDto, AgentHistoryEventDto } from '../../../shared/contract'
 
+let onSteer: (input: { turnId: string; prompt: string }) => Promise<string> = async () =>
+  'unsupported'
 const histories: Array<AsyncGenerator<AgentHistoryEventDto>> = []
 const queued: Array<() => AsyncIterableIterator<AgentEventDto>> = []
 
 mock.module('./orpc', () => ({
   client: {
     agent: {
+      steer: (input: { turnId: string; prompt: string }) => onSteer(input),
       history: () => {
         const history = histories.shift()
         if (!history) {
@@ -31,6 +34,9 @@ mock.module('./orpc', () => ({
 
 const {
   subscribeAgentStream,
+  sendAgentMessage,
+  cancelAgentStream,
+  getFollowUpQueue,
   disposeAgentStream,
   getAgentStreamIsStreaming,
   getAgentStreamSnapshot,
@@ -304,5 +310,172 @@ test.serial(
     disposeAgentStream(streamId)
     expect(requests).toEqual(['later', 'now', 'later', undefined])
     expect(attention).toEqual([true, false])
+  }
+)
+
+function heldReply(stopReason = 'end_turn') {
+  const gate = Promise.withResolvers<void>()
+  async function* stream(): AsyncGenerator<AgentEventDto> {
+    yield { type: 'text', text: 'before' }
+    await gate.promise
+    yield { type: 'text', text: ' after' }
+    yield { type: 'status', phase: 'completed', stopReason }
+  }
+  queued.push(stream)
+  return gate.resolve
+}
+
+function waitForDone(id: string) {
+  return new Promise<void>((resolve) => {
+    const off = subscribeAgentStream(() => {
+      if (getAgentStreamSnapshot(id).phase === 'done') {
+        off()
+        resolve()
+      }
+    }, id)
+  })
+}
+
+test.serial(
+  'a turn finishing during a drag waits for the final order and sends each item once',
+  async () => {
+    const id = 'queue-drag'
+    const finish = heldReply()
+    const next = heldReply()
+    const last = heldReply()
+    const first = startAgentStream('initial', id, { providerId: 'codex' })
+    const queue = getFollowUpQueue(id)!
+    const add = (text: string) =>
+      sendAgentMessage(text, id, { providerId: 'claude', cwd: '/repo' }, 'queue')
+    await add('A')
+    await add('B')
+    const [a, b] = queue.snapshot.items
+    const release = queue.hold()
+    await add('C')
+    finish()
+    await first
+    expect(getAgentStreamSnapshot(id).text).toEqual('before after')
+    expect(getAgentStreamSnapshot(id).turns.length).toEqual(1)
+    expect(queue.recall(a.id)).toEqual('A')
+    expect(queue.recall(a.id)).toEqual(undefined)
+    queue.reorder([b.id, a.id, b.id])
+    expect(queue.snapshot.items.map((i) => i.prompt)).toEqual(['B', 'C'])
+    expect(queue.snapshot.items[0].cwd).toEqual('/repo')
+    const [head, tail] = queue.snapshot.items
+    queue.reorder([tail.id, head.id])
+    release()
+    release()
+    await Promise.resolve()
+    expect(getAgentStreamSnapshot(id).turns.map((t) => t.prompt)).toEqual(['initial', 'C'])
+    expect(getAgentStreamSnapshot(id).turns[1].providerId).toEqual('codex')
+    const done = waitForDone(id)
+    next()
+    await done
+    expect(getAgentStreamSnapshot(id).turns.map((t) => t.prompt)).toEqual(['initial', 'C', 'B'])
+    const final = waitForDone(id)
+    last()
+    await final
+    expect(queue.snapshot.items.length).toEqual(0)
+    disposeAgentStream(id)
+  }
+)
+
+test.serial(
+  'steering uses the current turn, and only a confirmed non-delivery is queued',
+  async () => {
+    const id = 'queue-follow'
+    const finish = heldReply()
+    const run = startAgentStream('first', id)
+    const queue = getFollowUpQueue(id)!
+    const steer = (prompt: string) => sendAgentMessage(prompt, id, {}, 'steer')
+    const reply = Promise.withResolvers<string>()
+    onSteer = async ({ prompt, turnId }) => {
+      expect(turnId).toEqual(getAgentStreamSnapshot(id).turns[0].id)
+      return prompt === 'late' ? reply.promise : prompt
+    }
+    await steer('injected')
+    expect(await steer('failed')).toEqual('failed')
+    expect(queue.snapshot.items.length).toEqual(0)
+    await steer('unsupported')
+    expect(queue.snapshot.items.map((i) => i.prompt)).toEqual(['unsupported'])
+    const release = queue.hold()
+    const late = steer('late')
+    finish()
+    await run
+    reply.resolve('idle')
+    await late
+    expect(queue.snapshot.items.map((i) => i.prompt)).toEqual(['unsupported', 'late'])
+    disposeAgentStream(id)
+    release()
+    await Promise.resolve()
+    expect(getAgentStreamSnapshot(id).phase).toEqual('idle')
+  }
+)
+
+test.serial('stopping pauses the queue and resuming in another panel cannot drain it', async () => {
+  const id = 'queue-stop'
+  const finish = heldReply('cancelled')
+  const other = heldReply()
+  const next = heldReply()
+  const first = startAgentStream('initial', id)
+  const side = startAgentStream('other', 'queue-side')
+  await sendAgentMessage('later', id, {}, 'queue')
+  await cancelAgentStream(id)
+  finish()
+  other()
+  await Promise.all([first, side])
+  const queue = getFollowUpQueue(id)!
+  expect(queue.snapshot.paused).toEqual(true)
+  expect(getAgentStreamSnapshot('queue-side').turns.length).toEqual(1)
+  expect(getAgentStreamSnapshot(id).turns.length).toEqual(1)
+  queue.resume()
+  const done = waitForDone(id)
+  next()
+  await done
+  expect(getAgentStreamSnapshot(id).turns.map((t) => t.prompt)).toEqual(['initial', 'later'])
+  disposeAgentStream(id)
+  disposeAgentStream('queue-side')
+})
+
+test.serial(
+  'inline edits keep the queue order and only block dispatch at the edited item',
+  async () => {
+    const id = 'edit-queue'
+    const finish = heldReply()
+    const earlier = heldReply()
+    const edited = heldReply()
+    const first = startAgentStream('initial', id, { providerId: 'codex' })
+    const queue = getFollowUpQueue(id)!
+    await sendAgentMessage('earlier', id, {}, 'queue')
+    await sendAgentMessage('original', id, { cwd: '/repo' }, 'queue')
+    await sendAgentMessage('later', id, {}, 'queue')
+    const [, item, last] = queue.snapshot.items
+    queue.edit(item.id, 'in progress')
+    finish()
+    await first
+    expect(getAgentStreamSnapshot(id).turns.at(-1)?.prompt).toEqual('earlier')
+    const done = waitForDone(id)
+    earlier()
+    await done
+    expect(queue.snapshot.items).toEqual([{ ...item, draft: 'in progress' }, last])
+    queue.edit(item.id, '  ')
+    queue.finishEdit(item.id, 'save')
+    expect(queue.snapshot.items[0].id).toEqual(item.id)
+    queue.edit(item.id, ' revised\nmessage ')
+    queue.finishEdit(item.id, 'save')
+    queue.finishEdit(item.id, 'save')
+    const sent = getAgentStreamSnapshot(id).turns.at(-1)
+    expect(sent?.id).toEqual(item.id)
+    expect(sent?.prompt).toEqual('revised\nmessage')
+    expect(sent?.providerId).toEqual('codex')
+    expect(queue.snapshot.items).toEqual([last])
+    queue.edit(last.id, 'discard')
+    queue.pause()
+    queue.finishEdit(last.id, 'cancel')
+    const final = waitForDone(id)
+    edited()
+    await final
+    expect(queue.snapshot).toEqual({ items: [last], paused: true })
+    disposeAgentStream(id)
   }
 )

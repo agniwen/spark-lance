@@ -2,16 +2,19 @@ import {
   applyAgentEvent,
   createAgentTurn,
   finishAgentTurn,
+  isAcpProviderId,
   panelStreamId,
   parsePanelStreamId
 } from '../../../shared/agent-turn'
 import type {
-  AcpProviderId,
   AgentAnswerDto,
   AgentHistoryEventDto,
   AgentPartDto,
   AgentTurnDto
 } from '../../../shared/contract'
+import type { FollowUpBehavior } from '../../../shared/settings'
+import { FollowUpQueue } from './follow-up-queue'
+import type { PromptOptions, QueuedMessage, QueueState } from './follow-up-queue'
 import { client } from './orpc'
 
 export type AgentTurn = AgentTurnDto
@@ -25,12 +28,8 @@ export interface AgentStreamSnapshot {
   readonly question?: AgentQuestionRequest
 }
 
-export interface StartAgentStreamOptions {
-  readonly cwd?: string | null
-  readonly providerId?: AcpProviderId
-}
-
 interface StreamChannel {
+  readonly queue: FollowUpQueue
   readonly listeners: Set<() => void>
   snapshot: AgentStreamSnapshot
   runId: number
@@ -41,6 +40,70 @@ interface StreamChannel {
 const idleSnapshot: AgentStreamSnapshot = { phase: 'idle', turns: [], text: '' }
 const defaultStreamId = 'main'
 const channels = new Map<string, StreamChannel>()
+
+const pendingKey = 'spark-lance:pending-messages'
+
+interface PendingQueue extends QueueState {
+  streamId: string
+  turnId: string
+}
+
+function validItem(item: Partial<QueuedMessage> | null) {
+  return (
+    typeof item?.id === 'string' &&
+    typeof item.prompt === 'string' &&
+    item.prompt.trim().length > 0 &&
+    (item.draft === undefined || typeof item.draft === 'string') &&
+    (item.cwd === undefined || item.cwd === null || typeof item.cwd === 'string') &&
+    (item.providerId === undefined || isAcpProviderId(item.providerId))
+  )
+}
+
+function isPendingQueue(value: unknown): value is PendingQueue {
+  if (!value || typeof value !== 'object' || !('items' in value) || !Array.isArray(value.items)) {
+    return false
+  }
+  return (
+    'streamId' in value &&
+    typeof value.streamId === 'string' &&
+    /^session-[^:]+:.+$/.test(value.streamId) &&
+    'turnId' in value &&
+    typeof value.turnId === 'string' &&
+    'paused' in value &&
+    typeof value.paused === 'boolean' &&
+    value.items.length > 0 &&
+    value.items.every(validItem)
+  )
+}
+
+// Snapshot only at reload. Drag previews and token updates never write to storage.
+export function reconnectQueues() {
+  const saved = new Map<string, PendingQueue>()
+  try {
+    const raw = sessionStorage.getItem(pendingKey)
+    sessionStorage.removeItem(pendingKey)
+    const data: unknown = JSON.parse(raw ?? '[]')
+    for (const record of Array.isArray(data) ? data.filter(isPendingQueue) : []) {
+      saved.set(record.streamId, record)
+      const channel = getOrCreateChannel(record.streamId, record)
+      void channel.loading?.then(() => saved.delete(record.streamId))
+    }
+  } catch {
+    // An invalid snapshot must not prevent the workspace from opening.
+  }
+  window.addEventListener('pagehide', () => {
+    for (const [streamId, channel] of channels) {
+      const turnId = channel.snapshot.turns.at(-1)?.id
+      const queue = channel.queue.snapshot
+      if (turnId && queue.items.length) {
+        saved.set(streamId, { streamId, turnId, ...queue })
+      }
+    }
+    if (saved.size) {
+      sessionStorage.setItem(pendingKey, JSON.stringify([...saved.values()]))
+    }
+  })
+}
 
 const questionListeners = new Set<() => void>()
 let questionSessions: ReadonlySet<string> = new Set()
@@ -67,12 +130,17 @@ function refreshQuestionSessions() {
   }
 }
 
-function getOrCreateChannel(streamId: string): StreamChannel {
+function getOrCreateChannel(streamId: string, saved?: PendingQueue): StreamChannel {
   const existing = channels.get(streamId)
   if (existing) {
     return existing
   }
   const channel: StreamChannel = {
+    queue: new FollowUpQueue(
+      () => notify(channel),
+      () => channel.snapshot.phase !== 'streaming' && !channel.loading && !channel.activeStream,
+      (item) => void startAgentStream(item.prompt, streamId, item, item.id)
+    ),
     listeners: new Set(),
     snapshot: idleSnapshot,
     runId: 0,
@@ -82,8 +150,9 @@ function getOrCreateChannel(streamId: string): StreamChannel {
   channels.set(streamId, channel)
   if (streamId.startsWith('session-')) {
     channel.snapshot = { ...idleSnapshot, phase: 'loading' }
-    channel.loading = restoreHistory(streamId, channel).finally(() => {
+    channel.loading = restoreHistory(streamId, channel, saved).finally(() => {
       channel.loading = null
+      channel.queue.drain()
     })
   }
   return channel
@@ -95,6 +164,10 @@ function publish(channel: StreamChannel, next: AgentStreamSnapshot): void {
   if (pendingChanged) {
     refreshQuestionSessions()
   }
+  notify(channel)
+}
+
+function notify(channel: StreamChannel) {
   for (const listener of channel.listeners) {
     listener()
   }
@@ -171,16 +244,27 @@ async function receiveEvents(
     }
   } catch (error) {
     if (channel.runId === id) {
+      channel.queue.pause()
       failTurn(channel, error)
     }
   } finally {
     if (channel.activeStream === stream) {
       channel.activeStream = null
+      const last = channel.snapshot.turns.at(-1)
+      if (last?.phase === 'done' && (!last.stopReason || last.stopReason === 'end_turn')) {
+        channel.queue.drain()
+      } else {
+        channel.queue.pause()
+      }
     }
   }
 }
 
-async function restoreHistory(streamId: string, channel: StreamChannel): Promise<void> {
+async function restoreHistory(
+  streamId: string,
+  channel: StreamChannel,
+  saved?: PendingQueue
+): Promise<void> {
   const id = ++channel.runId
   try {
     const stream = await client.agent.history({ streamId })
@@ -197,6 +281,12 @@ async function restoreHistory(streamId: string, channel: StreamChannel): Promise
       throw new Error('Missing chat history')
     }
     const { turns } = first.value
+    const last = turns.at(-1)
+    if (saved && last && last.id === saved.turnId) {
+      const interrupted =
+        last.phase === 'error' || (!!last.stopReason && last.stopReason !== 'end_turn')
+      channel.queue.restore({ items: saved.items, paused: saved.paused || interrupted })
+    }
     publishTurns(channel, turns)
     if (turns.at(-1)?.phase === 'streaming') {
       void receiveEvents(channel, id, stream)
@@ -242,14 +332,11 @@ export function disposeAgentStream(streamId: string): void {
   const channel = channels.get(streamId)
   if (channel) {
     channel.runId += 1
+    channel.queue.dispose()
     closeActiveStream(channel)
-    if (streamId !== defaultStreamId) {
-      channels.delete(streamId)
-      if (channel.snapshot.question) {
-        refreshQuestionSessions()
-      }
-    } else {
-      publish(channel, idleSnapshot)
+    channels.delete(streamId)
+    if (channel.snapshot.question) {
+      refreshQuestionSessions()
     }
   }
   void client.agent.dispose({ streamId }).catch(() => {})
@@ -265,6 +352,7 @@ export function disposeSessionStreams(sessionId: string): void {
 }
 
 export async function cancelAgentStream(streamId: string = defaultStreamId): Promise<void> {
+  channels.get(streamId)?.queue.pause()
   await client.agent.cancel({ streamId })
 }
 
@@ -285,10 +373,65 @@ export async function respondAgentPermission(
   return resolved
 }
 
+export function getFollowUpQueue(streamId: string) {
+  return channels.get(streamId)?.queue
+}
+
+export async function sendAgentMessage(
+  prompt: string,
+  streamId: string,
+  options: PromptOptions,
+  behavior: FollowUpBehavior
+) {
+  const channel = getOrCreateChannel(streamId)
+  if (channel.loading) {
+    await channel.loading
+  }
+  if (channels.get(streamId) !== channel) {
+    return
+  }
+  const last = channel.snapshot.turns.at(-1)
+  const queue = channel.queue
+  if (last?.phase !== 'streaming') {
+    if (queue.snapshot.items.length && !queue.snapshot.paused) {
+      queue.enqueue(prompt, options)
+    } else {
+      void startAgentStream(prompt, streamId, options)
+    }
+    return
+  }
+
+  const target = { ...options, providerId: last.providerId ?? options.providerId }
+  if (behavior === 'queue') {
+    queue.enqueue(prompt, target)
+    return
+  }
+  const release = queue.hold()
+  try {
+    const result = await client.agent.steer({ streamId, turnId: last.id, prompt })
+    if (channels.get(streamId) !== channel) {
+      return
+    }
+    if (result === 'unsupported' || result === 'idle') {
+      queue.enqueue(prompt, target)
+      if (
+        channel.snapshot.phase === 'error' ||
+        channel.snapshot.turns.at(-1)?.stopReason === 'cancelled'
+      ) {
+        queue.pause()
+      }
+    }
+    return result
+  } finally {
+    release()
+  }
+}
+
 export async function startAgentStream(
   prompt: string,
   streamId: string = defaultStreamId,
-  options?: StartAgentStreamOptions
+  options?: PromptOptions,
+  turnId: string = crypto.randomUUID()
 ): Promise<void> {
   const channel = getOrCreateChannel(streamId)
   if (channel.loading) {
@@ -299,7 +442,7 @@ export async function startAgentStream(
   }
   closeActiveStream(channel)
   const id = ++channel.runId
-  const turn = createAgentTurn(crypto.randomUUID(), prompt, options?.providerId ?? null)
+  const turn = createAgentTurn(turnId, prompt, options?.providerId ?? null)
   publishTurns(channel, [...channel.snapshot.turns, turn])
   try {
     const stream = await client.agent.stream({
@@ -316,6 +459,7 @@ export async function startAgentStream(
     await receiveEvents(channel, id, stream)
   } catch (error) {
     if (channel.runId === id) {
+      channel.queue.pause()
       failTurn(channel, error)
     }
   }

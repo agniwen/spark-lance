@@ -2,6 +2,7 @@ import './assets/main.css'
 
 import { ToastProvider } from '@renderer/components/ui/toast'
 import { TooltipProvider } from '@renderer/components/ui/tooltip'
+import { reconnectQueues } from '@renderer/lib/agent-stream'
 import { initializeSettings, workspaceStore } from '@renderer/state/workspace/settings-atoms'
 import { applyTheme } from '@renderer/hooks/use-theme-sync'
 import { HotkeysProvider } from '@tanstack/react-hotkeys'
@@ -29,6 +30,7 @@ declare module '@tanstack/react-router' {
 }
 
 applyTheme(await initializeSettings(queryClient))
+reconnectQueues()
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {

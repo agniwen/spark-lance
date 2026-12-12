@@ -1,5 +1,9 @@
 import type { AcpProviderId, AgentEventDto, AgentPartDto, AgentTurnDto } from './contract'
 
+export function isAcpProviderId(value: unknown): value is AcpProviderId {
+  return value === 'grok' || value === 'codex' || value === 'pi' || value === 'claude'
+}
+
 export const PRIMARY_PANEL_ID = 'primary'
 
 export function panelStreamId(sessionId: string, panelId: string): string {
