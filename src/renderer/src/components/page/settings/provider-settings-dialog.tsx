@@ -25,7 +25,7 @@ import {
   PlusIcon,
   StarIcon,
   TrashIcon
-} from '@wonder-design/icons-react'
+} from '@renderer/components/icons'
 import { useQuery } from '@tanstack/react-query'
 import { orpc } from '@renderer/lib/orpc'
 import { cn } from '@renderer/lib/utils'
@@ -80,7 +80,7 @@ function ModelPreferences({
   if (query.isPending) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Spinner className="size-4" size={16} /> Loading models…
+        <Spinner /> Loading models…
       </div>
     )
   }
@@ -162,10 +162,7 @@ function ModelPreferences({
                   type="button"
                   variant="ghost"
                 >
-                  <StarIcon
-                    className={cn('size-4', preference.favorite && 'fill-current')}
-                    size={16}
-                  />
+                  <StarIcon className={preference.favorite ? 'fill-current' : undefined} />
                 </Button>
                 <Button
                   aria-label={`Move ${choice.name} up`}
@@ -175,7 +172,7 @@ function ModelPreferences({
                   type="button"
                   variant="ghost"
                 >
-                  <ArrowUpIcon className="size-4" size={16} />
+                  <ArrowUpIcon />
                 </Button>
                 <Button
                   aria-label={`Move ${choice.name} down`}
@@ -185,7 +182,7 @@ function ModelPreferences({
                   type="button"
                   variant="ghost"
                 >
-                  <ArrowDownIcon className="size-4" size={16} />
+                  <ArrowDownIcon />
                 </Button>
               </div>
             </div>
@@ -264,7 +261,7 @@ function EnvironmentVariables({
               type="button"
               variant="ghost"
             >
-              <TrashIcon className="size-4" size={16} />
+              <TrashIcon />
             </Button>
           </div>
         )
@@ -278,19 +275,23 @@ function EnvironmentVariables({
         type="button"
         variant="outline"
       >
-        <PlusIcon className="size-4" size={16} /> Add variable
+        <PlusIcon /> Add variable
       </Button>
     </div>
   )
 }
 
 export function ProviderSettingsDialog({
+  open,
+  onOpenChangeComplete,
   provider,
   onClose,
   onSave,
   saving
 }: {
   readonly provider: AcpProviderStatusDto
+  readonly open: boolean
+  readonly onOpenChangeComplete: (open: boolean) => void
   readonly onClose: () => void
   readonly onSave: (input: ProviderUpdate) => void
   readonly saving: boolean
@@ -326,9 +327,12 @@ export function ProviderSettingsDialog({
 
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !saving) {
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
+      onOpenChange={(nextOpen, details) => {
+        if (saving) {
+          details.cancel()
+        } else if (!nextOpen) {
           onClose()
         }
       }}
@@ -495,7 +499,7 @@ export function ProviderSettingsDialog({
             Cancel
           </Button>
           <Button disabled={!dirty || saving || authBusy} form={formId} size="sm" type="submit">
-            {saving ? <Spinner className="size-3.5" size={16} /> : null} Save changes
+            {saving ? <Spinner className="size-3.5" /> : null} Save changes
           </Button>
         </DialogFooter>
       </DialogPopup>

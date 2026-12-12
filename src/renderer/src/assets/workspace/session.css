@@ -2,16 +2,17 @@
   --composer-available-height: max(28px, calc(100cqh - var(--grid-panel-header-height) - 104px));
   display: grid;
   inline-size: 100%;
-  max-inline-size: 56rem;
-  justify-self: center;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) max-content;
   min-block-size: 0;
   overflow: auto;
-  padding: 0 var(--workspace-gutter) 16px;
+  padding-block-end: 16px;
 }
 
-.session-scroll {
-  min-block-size: 0;
+.session-thread,
+.session-composer {
+  inline-size: calc(min(100%, 56rem) - 2 * var(--workspace-gutter));
+  margin-inline: auto;
 }
 
 .session-scroll [data-slot='scroll-area-content'] {
@@ -95,11 +96,16 @@
   flex-direction: column;
   gap: 24px;
   padding: 20px 4px 24px;
+  overflow-wrap: anywhere;
 }
 
 .session-turn {
   display: grid;
   gap: 12px;
+}
+
+.session-turn button {
+  user-select: none;
 }
 
 .session-turn-prompt {

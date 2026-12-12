@@ -1,4 +1,4 @@
-import { LightningBoltIcon, ModelIcon } from '@wonder-design/icons-react'
+import { LightningBoltIcon, ModelIcon } from '@renderer/components/icons'
 import { ProviderAccentDot, ProviderLogo } from '@renderer/components/provider-logo'
 import { Button } from '@renderer/components/ui/button'
 import {
@@ -299,7 +299,7 @@ export const SessionComposer = memo(function SessionComposer({
         <ConfigOptionSelect
           choices={modelChoices}
           disabled={configDisabled}
-          icon={<ModelIcon className="size-4 shrink-0" size={16} />}
+          icon={<ModelIcon className="size-3.5 shrink-0" />}
           maxWidthClass="max-w-44"
           onSelect={handleSelectConfigOption}
           option={modelOption}
@@ -318,7 +318,7 @@ export const SessionComposer = memo(function SessionComposer({
       {speedOption ? (
         <ConfigOptionSelect
           disabled={configDisabled}
-          icon={<LightningBoltIcon className="size-4 shrink-0" size={16} />}
+          icon={<LightningBoltIcon className="size-3.5 shrink-0" />}
           maxWidthClass="max-w-28"
           onSelect={handleSelectConfigOption}
           option={speedOption}

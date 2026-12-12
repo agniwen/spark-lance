@@ -1,4 +1,4 @@
-import { ChevronRightIcon } from '@wonder-design/icons-react'
+import { CheckIcon, ChevronRightIcon } from '@renderer/components/icons'
 import {
   createMenuController,
   Menu as MenuRoot,
@@ -133,20 +133,7 @@ export function MenuCheckboxItem({
       ) : (
         <>
           <MenuItemIndicator className="col-start-1 -ms-0.5">
-            <svg
-              aria-hidden="true"
-              fill="none"
-              height="24"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="24"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
-            </svg>
+            <CheckIcon />
           </MenuItemIndicator>
           <span className="col-start-2">{children}</span>
         </>
@@ -177,20 +164,7 @@ export function MenuRadioItem({
       {...props}
     >
       <MenuItemIndicator className="col-start-1 -ms-0.5">
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="24"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-          width="24"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
-        </svg>
+        <CheckIcon />
       </MenuItemIndicator>
       <span className="col-start-2">{children}</span>
     </MenuRadioItemPrimitive>
@@ -261,7 +235,7 @@ export function MenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRightIcon className="ms-auto -me-0.5 size-5 opacity-80" size={16} />
+      <ChevronRightIcon className="ms-auto -me-0.5 size-3.5 opacity-80" />
     </MenuSubTriggerPrimitive>
   )
 }

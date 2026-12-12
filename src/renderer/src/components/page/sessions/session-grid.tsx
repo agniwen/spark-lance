@@ -4,7 +4,7 @@ import {
   GitBranchIcon,
   PlusIcon,
   WorktreeIcon
-} from '@wonder-design/icons-react'
+} from '@renderer/components/icons'
 import {
   chooseAddPanelDirection,
   computeDropPreview
@@ -40,6 +40,7 @@ import type { SessionContextValue } from './session-context'
 import { SessionDiffPane } from './session-diff-pane'
 import {
   deserializeSessionLayout,
+  panelStreamId,
   PRIMARY_PANEL_ID,
   serializeSessionLayout
 } from './session-layout-codec'
@@ -51,10 +52,6 @@ import type { PanelKind } from './workbench-panel-registry'
 const minPanelWidth = 220
 const minPanelHeight = 150
 const gridGap = 4
-
-export function panelStreamId(sessionId: string, panelId: string): string {
-  return `session-${sessionId}:${panelId}`
-}
 
 const GridPanelView = memo(function GridPanelView({
   id,
@@ -97,7 +94,7 @@ const GridPanelView = memo(function GridPanelView({
         <div className="grid-panel-pill" data-dragging={isDragging}>
           {isOnlyPanel ? (
             <div className="grid-panel-title">
-              <Icon className="size-5 shrink-0" size={16} />
+              <Icon className="shrink-0" />
               <span className="truncate">{params.title}</span>
             </div>
           ) : (
@@ -108,7 +105,7 @@ const GridPanelView = memo(function GridPanelView({
               role="button"
               tabIndex={0}
             >
-              <Icon className="size-5 shrink-0" size={16} />
+              <Icon className="shrink-0" />
               <span className="truncate">{params.title}</span>
             </div>
           )}
@@ -119,7 +116,7 @@ const GridPanelView = memo(function GridPanelView({
               onClick={() => closePanel(id)}
               type="button"
             >
-              <CloseIcon size={16} />
+              <CloseIcon className="size-3.5" />
             </button>
           ) : null}
         </div>
@@ -420,9 +417,9 @@ export function SessionGrid({
             variant="ghost"
           >
             {session.envMode === 'worktree' ? (
-              <WorktreeIcon className="size-5 shrink-0" size={16} />
+              <WorktreeIcon className="size-3.5 shrink-0" />
             ) : (
-              <FolderIcon className="size-5 shrink-0" size={16} />
+              <FolderIcon className="size-3.5 shrink-0" />
             )}
             <SelectValue />
           </SelectTrigger>
@@ -447,7 +444,7 @@ export function SessionGrid({
               size="sm"
               variant="ghost"
             >
-              <GitBranchIcon className="size-5 shrink-0" size={16} />
+              <GitBranchIcon className="size-3.5 shrink-0" />
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>
@@ -512,7 +509,7 @@ export function SessionGrid({
                   variant="ghost"
                 >
                   <span className="workspace-icon" aria-hidden="true">
-                    <PlusIcon className="size-5" size={16} />
+                    <PlusIcon />
                   </span>
                 </Button>
               }
@@ -530,7 +527,7 @@ export function SessionGrid({
                       key={panel.kind}
                       onSelect={() => addPanel(panel.kind)}
                     >
-                      <Icon className="size-5" size={16} />
+                      <Icon />
                       <span>{panel.label}</span>
                     </MenuItem>
                   )
@@ -548,7 +545,7 @@ export function SessionGrid({
               transform: `translate3d(${Math.round(draggingPanel.initialX)}px, ${Math.round(draggingPanel.initialY)}px, 0) translate(-50%, -50%)`
             }}
           >
-            <DragIcon className="size-5 shrink-0" size={16} />
+            <DragIcon className="shrink-0" />
             <span>{draggingPanel.title}</span>
           </div>
         ) : null}

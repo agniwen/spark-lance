@@ -21,9 +21,10 @@ import {
 import { Spinner } from '@renderer/components/ui/spinner'
 import { Switch } from '@renderer/components/ui/switch'
 import { toastManager } from '@renderer/components/ui/toast'
+import { useDialogState } from '@renderer/hooks/use-dialog-state'
 import { orpc } from '@renderer/lib/orpc'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MoreIcon, PlusIcon, RefreshIcon } from '@wonder-design/icons-react'
+import { MoreIcon, PlusIcon, RefreshIcon } from '@renderer/components/icons'
 import { useState } from 'react'
 import type {
   AcpProbeResultDto,
@@ -154,7 +155,7 @@ function ProviderRow({
               size="xs"
               variant="outline"
             >
-              {isProbing ? <Spinner className="size-3.5" size={16} /> : null}
+              {isProbing ? <Spinner className="size-3.5" /> : null}
               <span>{isProbing ? 'Testing…' : 'Test'}</span>
             </Button>
           )}
@@ -163,7 +164,7 @@ function ProviderRow({
               aria-label={`Actions for ${provider.name}`}
               render={<Button size="icon-xs" variant="ghost" />}
             >
-              <MoreIcon className="size-4" size={16} />
+              <MoreIcon />
             </MenuTrigger>
             <MenuPopup align="end">
               <MenuItem disabled={isMutating} onSelect={() => onConfigure(provider)}>
@@ -210,11 +211,13 @@ export function ProvidersSettings(): React.JSX.Element {
     Partial<Record<AcpProviderId, AcpProbeResultDto>>
   >({})
   const [probingId, setProbingId] = useState<AcpProviderId | null>(null)
-  const [addOpen, setAddOpen] = useState(false)
-  const [configTarget, setConfigTarget] = useState<AcpProviderStatusDto | null>(null)
-  const [setupTarget, setSetupTarget] = useState<AcpProviderStatusDto | null>(null)
-
   const providersQuery = useQuery(orpc.provider.list.queryOptions())
+  const options = providersQuery.data?.availableProviders ?? []
+  const configDialog = useDialogState<AcpProviderStatusDto>()
+  const setupDialog = useDialogState<{
+    provider: AcpProviderStatusDto | null
+    options: typeof options
+  }>()
 
   const invalidateProviders = async (): Promise<void> => {
     await Promise.all([
@@ -254,7 +257,7 @@ export function ProvidersSettings(): React.JSX.Element {
       ),
     onSuccess: async (_result, { action, name }) => {
       await invalidateProviders()
-      setAddOpen(false)
+      setupDialog.close()
       toastManager.success(action === 'add' ? 'Provider added' : `${name} bridge installed`)
     }
   })
@@ -280,7 +283,7 @@ export function ProvidersSettings(): React.JSX.Element {
     onSuccess: async (_result, input) => {
       setProbeResults((current) => ({ ...current, [input.id]: undefined }))
       if (input.displayName !== undefined) {
-        setConfigTarget(null)
+        configDialog.close()
         toastManager.success('Provider settings saved')
       }
       await invalidateProviders()
@@ -319,8 +322,16 @@ export function ProvidersSettings(): React.JSX.Element {
   })
 
   const providers = providersQuery.data?.providers ?? []
-  const availableProviders = providersQuery.data?.availableProviders ?? []
-  const pendingSetup = setupMutation.isPending ? setupMutation.variables : null
+  const setupTarget = setupDialog.target?.provider
+  const availableProviders = setupDialog.target?.options ?? []
+  const pendingSetup =
+    setupMutation.isPending || setupMutation.isSuccess ? setupMutation.variables : null
+
+  function openSetup(provider: AcpProviderStatusDto | null): void {
+    setupMutation.reset()
+    setupDialog.show({ provider, options })
+  }
+
   const setupActionLabel = setupTarget?.canUpdateBridge ? 'Update bridge' : 'Install bridge'
   const isMutating =
     setDefaultMutation.isPending || updateConfigMutation.isPending || removeMutation.isPending
@@ -338,22 +349,24 @@ export function ProvidersSettings(): React.JSX.Element {
             size="xs"
             variant="ghost"
           >
-            <RefreshIcon className="size-4" size={16} />
+            <RefreshIcon />
             <span>Refresh</span>
           </Button>
           <Dialog
-            onOpenChange={(open) => {
-              if (!pendingSetup) {
-                if (open) {
-                  setSetupTarget(null)
-                }
-                setAddOpen(open)
+            open={setupDialog.open}
+            onOpenChangeComplete={setupDialog.onOpenChangeComplete}
+            onOpenChange={(open, details) => {
+              if (setupMutation.isPending) {
+                details.cancel()
+              } else if (open) {
+                openSetup(null)
+              } else {
+                setupDialog.close()
               }
             }}
-            open={addOpen}
           >
             <DialogTrigger render={<Button disabled={providersQuery.isPending} size="xs" />}>
-              <PlusIcon className="size-4" size={16} />
+              <PlusIcon />
               <span>Add provider</span>
             </DialogTrigger>
             <DialogPopup
@@ -437,7 +450,7 @@ export function ProvidersSettings(): React.JSX.Element {
       <SettingsGroup title="ACP Agents">
         {providersQuery.isPending ? (
           <div className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground">
-            <Spinner className="size-4" size={16} />
+            <Spinner />
             <span>Detecting installed agents…</span>
           </div>
         ) : providersQuery.isError ? (
@@ -452,13 +465,13 @@ export function ProvidersSettings(): React.JSX.Element {
               isMutating={isMutating}
               isProbing={probingId === provider.id}
               key={provider.id}
-              onSetup={(provider) => {
-                setSetupTarget(provider)
-                setAddOpen(true)
-              }}
+              onSetup={openSetup}
               onProbe={(id) => void probeMutation.mutate(id)}
               onRemove={(id, clearBridge) => void removeMutation.mutate({ id, clearBridge })}
-              onConfigure={setConfigTarget}
+              onConfigure={(provider) => {
+                updateConfigMutation.reset()
+                configDialog.show(provider)
+              }}
               onSetDefault={(id) => void setDefaultMutation.mutate(id)}
               onToggleEnabled={(id, enabled) => void updateConfigMutation.mutate({ id, enabled })}
               probeResult={probeResults[provider.id]}
@@ -467,13 +480,15 @@ export function ProvidersSettings(): React.JSX.Element {
           ))
         )}
       </SettingsGroup>
-      {configTarget ? (
+      {configDialog.target ? (
         <ProviderSettingsDialog
-          key={configTarget.id}
-          onClose={() => setConfigTarget(null)}
+          key={configDialog.target.id}
+          open={configDialog.open}
+          onOpenChangeComplete={configDialog.onOpenChangeComplete}
+          onClose={configDialog.close}
           onSave={updateConfigMutation.mutate}
-          provider={configTarget}
-          saving={updateConfigMutation.isPending}
+          provider={configDialog.target}
+          saving={updateConfigMutation.isPending || updateConfigMutation.isSuccess}
         />
       ) : null}
     </>

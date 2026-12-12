@@ -1,25 +1,26 @@
 import { Button } from '@renderer/components/ui/button'
 import { Link } from '@tanstack/react-router'
-import type { WonderIcon } from '@wonder-design/icons-react'
+import type { IconComponent } from '@renderer/components/icons'
+import type { SettingsSearch } from '@renderer/routes/_workspace/settings'
 import type { ReactNode } from 'react'
 
 type WorkspaceSidebarLinkProps =
   | {
       to: '/'
-      icon: WonderIcon
+      icon: IconComponent
       children: ReactNode
     }
   | {
       to: '/settings'
-      search?: { tab?: 'general' | 'providers' }
+      search?: SettingsSearch
       active?: boolean
-      icon: WonderIcon
+      icon: IconComponent
       children: ReactNode
     }
   | {
       to: '/sessions/$sessionId'
       params: { sessionId: string }
-      icon: WonderIcon
+      icon: IconComponent
       children: ReactNode
     }
 
@@ -47,7 +48,7 @@ export function WorkspaceSidebarLink(props: WorkspaceSidebarLinkProps): React.JS
       variant="ghost"
     >
       <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
-        <Icon className="size-5" size={16} />
+        <Icon />
       </span>
       <span className="truncate">{children}</span>
     </Button>

@@ -1,4 +1,4 @@
-import { SearchIcon } from '@wonder-design/icons-react'
+import { SearchIcon } from '@renderer/components/icons'
 import {
   Command as CommandRoot,
   CommandEmpty as CommandEmptyPrimitive,
@@ -80,7 +80,7 @@ export function CommandInput({
 }: React.ComponentProps<typeof CommandInputPrimitive>): React.ReactElement | null {
   return (
     <div className="flex items-center gap-2 px-3.5 py-2.5">
-      <SearchIcon className="size-5 shrink-0 opacity-70" size={16} />
+      <SearchIcon className="shrink-0 opacity-70" />
       <CommandInputPrimitive
         autoFocus
         className={cn(

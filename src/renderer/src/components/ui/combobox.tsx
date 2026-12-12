@@ -1,4 +1,4 @@
-import { ChevronGrabberVerticalIcon, CloseIcon } from '@wonder-design/icons-react'
+import { CheckIcon, ChevronGrabberVerticalIcon, CloseIcon } from '@renderer/components/icons'
 import {
   Combobox as ComboboxRoot,
   ComboboxChip as ComboboxChipPrimitive,
@@ -127,7 +127,7 @@ export function ComboboxInput({
           )}
           {...triggerProps}
         >
-          <ChevronGrabberVerticalIcon className="size-5" data-slot="combobox-icon" size={16} />
+          <ChevronGrabberVerticalIcon data-slot="combobox-icon" />
         </ComboboxTrigger>
       )}
       {showClear && (
@@ -138,7 +138,7 @@ export function ComboboxInput({
           )}
           {...clearProps}
         >
-          <CloseIcon className="size-5" size={16} />
+          <CloseIcon />
         </ComboboxClear>
       )}
     </div>
@@ -204,20 +204,7 @@ export function ComboboxItem<T = string>({
       {...props}
     >
       <ComboboxItemIndicator className="col-start-1">
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="24"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-          width="24"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
-        </svg>
+        <CheckIcon />
       </ComboboxItemIndicator>
       <div className="wrap-anywhere col-start-2 min-w-0">{children}</div>
     </ComboboxItemPrimitive>
@@ -367,7 +354,7 @@ export function ComboboxChipRemove(
       className="h-full shrink-0 cursor-default px-1.5 opacity-80 hover:opacity-100 [&_svg:not([class*='size-'])]:size-3.5"
       {...props}
     >
-      <CloseIcon className="size-4" size={16} />
+      <CloseIcon />
     </ComboboxChipRemovePrimitive>
   )
 }

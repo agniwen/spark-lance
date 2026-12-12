@@ -1,36 +1,76 @@
 import {
   ArchiveIcon,
-  ChatIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
   FolderIcon,
   FolderPlusIcon,
-  GitBranchIcon,
   MoreIcon,
   PlusIcon,
-  ResetIcon,
   SettingsIcon,
   TrashIcon
-} from '@wonder-design/icons-react'
+} from '@renderer/components/icons'
+import type { IconComponent } from '@renderer/components/icons'
 import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/workspace-sidebar-link'
 import { Button } from '@renderer/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
+import { sidebarCollapsedProjectsAtom } from '@renderer/state/workspace/session-ui-store'
 import {
-  sidebarArchivedOpenAtom,
-  sidebarCollapsedProjectsAtom
-} from '@renderer/state/workspace/session-ui-store'
+  sidebarProjectsOpenAtom,
+  sidebarScratchOpenAtom
+} from '@renderer/state/workspace/sidebar-atoms'
 import type { ProjectDto, SessionDto } from '../../../../../shared/contract'
 import { Link } from '@tanstack/react-router'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { useAtom } from 'jotai'
+import type { WritableAtom } from 'jotai'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import type { SessionAttentionStatus } from './session-context'
 
 export interface SidebarSessionItem {
   readonly session: SessionDto
   readonly isDraft: boolean
   readonly attentionStatus: SessionAttentionStatus
+}
+
+function SidebarSection({
+  title,
+  openAtom,
+  actionLabel,
+  actionIcon: ActionIcon,
+  onAction,
+  children
+}: {
+  readonly title: string
+  readonly openAtom: WritableAtom<boolean, [boolean], void>
+  readonly actionLabel: string
+  readonly actionIcon: IconComponent
+  readonly onAction: () => void
+  readonly children: ReactNode
+}): React.JSX.Element {
+  const [open, setOpen] = useAtom(openAtom)
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <div className="workspace-section-header">
+        <CollapsibleTrigger className="workspace-navigation-label workspace-section-toggle">
+          {title}
+          <ChevronRightIcon aria-hidden="true" size={14} />
+        </CollapsibleTrigger>
+        <Button
+          aria-label={actionLabel}
+          className="workspace-section-action"
+          onClick={onAction}
+          size="icon-xs"
+          title={actionLabel}
+          variant="ghost"
+        >
+          <ActionIcon className="size-4" />
+        </Button>
+      </div>
+      <CollapsiblePanel>{children}</CollapsiblePanel>
+    </Collapsible>
+  )
 }
 
 function InlineNameInput({
@@ -89,14 +129,12 @@ function InlineNameInput({
 function SessionRow({
   item,
   editingId,
-  showIcon = true,
   onStartEdit,
   onFinishEdit,
   onArchiveSession
 }: {
   readonly item: SidebarSessionItem
   readonly editingId: string | null
-  readonly showIcon?: boolean
   readonly onStartEdit: (id: string) => void
   readonly onFinishEdit: (id: string, nextTitle: string) => void
   readonly onArchiveSession: (session: SessionDto, origin: HTMLElement) => void
@@ -105,7 +143,7 @@ function SessionRow({
   const isEditing = editingId === session.id
 
   return (
-    <div className="workspace-tab-row" data-no-icon={!showIcon || undefined} key={session.id}>
+    <div className="workspace-tab-row">
       <Button
         aria-label={session.title}
         className="workspace-sidebar-link"
@@ -125,22 +163,13 @@ function SessionRow({
         size="sm"
         variant="ghost"
       >
-        {showIcon ? (
-          <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
-            {attentionStatus === 'idle' ? (
-              <ChatIcon className="size-5" size={16} />
-            ) : (
-              <span className="workspace-session-dot" data-status={attentionStatus} />
-            )}
-          </span>
-        ) : attentionStatus !== 'idle' ? (
+        <span className={isEditing ? 'invisible truncate' : 'truncate'}>{session.title}</span>
+        {!isEditing && attentionStatus !== 'idle' ? (
           <span className="workspace-session-dot" data-status={attentionStatus} />
         ) : null}
-        <span className={isEditing ? 'invisible truncate' : 'truncate'}>{session.title}</span>
         {!isEditing && session.branch ? (
-          <span className="workspace-session-branch" title={session.branch}>
-            <GitBranchIcon size={16} />
-            <span className="truncate">{session.branch}</span>
+          <span className="workspace-session-branch truncate" title={session.branch}>
+            {session.branch}
           </span>
         ) : null}
       </Button>
@@ -159,7 +188,7 @@ function SessionRow({
         title="Archive session"
         type="button"
       >
-        <ArchiveIcon aria-hidden="true" className="size-5" size={16} />
+        <ArchiveIcon aria-hidden="true" className="size-3.5" />
       </button>
     </div>
   )
@@ -169,7 +198,6 @@ export interface SessionsSidebarProps {
   readonly sidebarRef: Ref<HTMLElement>
   readonly projects: ReadonlyArray<ProjectDto>
   readonly activeSessions: ReadonlyArray<SidebarSessionItem>
-  readonly archivedSessions: ReadonlyArray<SessionDto>
   readonly onAddProject: () => void
   readonly onAddProjectRoot: (project: ProjectDto) => void
   readonly onRenameProject: (projectId: string, name: string) => void
@@ -177,29 +205,23 @@ export interface SessionsSidebarProps {
   readonly onCreateDraftSession: (projectId: string | null) => void
   readonly onRenameSession: (sessionId: string, title: string) => void
   readonly onRequestArchiveSession: (session: SessionDto, origin: HTMLElement) => void
-  readonly onRestoreSession: (sessionId: string) => void
-  readonly onDeleteSession: (session: SessionDto) => void
 }
 
 export function SessionsSidebar({
   sidebarRef,
   projects,
   activeSessions,
-  archivedSessions,
   onAddProject,
   onAddProjectRoot,
   onRenameProject,
   onRequestRemoveProject,
   onCreateDraftSession,
   onRenameSession,
-  onRequestArchiveSession,
-  onRestoreSession,
-  onDeleteSession
+  onRequestArchiveSession
 }: SessionsSidebarProps): React.JSX.Element {
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null)
   const [collapsedProjects, setCollapsedProjects] = useAtom(sidebarCollapsedProjectsAtom)
-  const [archivedOpen, setArchivedOpen] = useAtom(sidebarArchivedOpenAtom)
 
   // Hide unpersisted draft sessions in the sidebar until they are saved to SQLite.
   // 未写入 SQLite 的内存草稿 Session 不在侧边栏展示，避免出现无意义的占位项。
@@ -233,19 +255,13 @@ export function SessionsSidebar({
     <nav ref={sidebarRef} className="workspace-navigation" aria-label="Workspace">
       <ScrollArea className="min-h-0 flex-1" scrollFade>
         <div className="grid gap-3">
-          <div>
-            <div className="workspace-section-header">
-              <p className="workspace-navigation-label">Scratch</p>
-              <button
-                aria-label="New scratch session"
-                className="workspace-section-action"
-                onClick={() => onCreateDraftSession(null)}
-                title="New scratch session"
-                type="button"
-              >
-                <PlusIcon className="size-5" size={16} />
-              </button>
-            </div>
+          <SidebarSection
+            actionIcon={PlusIcon}
+            actionLabel="New scratch session"
+            onAction={() => onCreateDraftSession(null)}
+            openAtom={sidebarScratchOpenAtom}
+            title="Scratch"
+          >
             <div className="grid gap-0.5">
               {scratchSessions.map((item) => (
                 <SessionRow
@@ -263,22 +279,15 @@ export function SessionsSidebar({
                 />
               ))}
             </div>
-          </div>
+          </SidebarSection>
 
-          <div>
-            <div className="workspace-section-header">
-              <p className="workspace-navigation-label">Projects</p>
-              <button
-                aria-label="Add project"
-                className="workspace-section-action"
-                onClick={onAddProject}
-                title="Add project"
-                type="button"
-              >
-                <FolderPlusIcon className="size-5" size={16} />
-              </button>
-            </div>
-
+          <SidebarSection
+            actionIcon={FolderPlusIcon}
+            actionLabel="Add project"
+            onAction={onAddProject}
+            openAtom={sidebarProjectsOpenAtom}
+            title="Projects"
+          >
             {projects.length === 0 ? (
               <Button
                 className="workspace-sidebar-link text-muted-foreground"
@@ -287,7 +296,7 @@ export function SessionsSidebar({
                 variant="ghost"
               >
                 <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
-                  <FolderPlusIcon className="size-5" size={16} />
+                  <FolderPlusIcon />
                 </span>
                 <span className="truncate">Add local folder…</span>
               </Button>
@@ -307,13 +316,8 @@ export function SessionsSidebar({
                           onClick={() => toggleProject(project.id)}
                           type="button"
                         >
-                          {isCollapsed ? (
-                            <ChevronRightIcon size={16} />
-                          ) : (
-                            <ChevronDownIcon size={16} />
-                          )}
                           <span className="workspace-icon" aria-hidden="true">
-                            <FolderIcon className="size-5" size={16} />
+                            <FolderIcon />
                           </span>
                           <span className={isEditingProject ? 'invisible truncate' : 'truncate'}>
                             {project.name}
@@ -346,7 +350,7 @@ export function SessionsSidebar({
                             title="New session"
                             type="button"
                           >
-                            <PlusIcon className="size-5" size={16} />
+                            <PlusIcon />
                           </button>
                           <Menu>
                             <MenuTrigger
@@ -356,23 +360,23 @@ export function SessionsSidebar({
                                   className="workspace-section-action"
                                   type="button"
                                 >
-                                  <MoreIcon className="size-5" size={16} />
+                                  <MoreIcon />
                                 </button>
                               }
                             />
                             <MenuPopup align="start" side="bottom" sideOffset={4}>
                               <MenuItem onSelect={() => onAddProjectRoot(project)}>
-                                <FolderPlusIcon className="size-5" size={16} />
+                                <FolderPlusIcon />
                                 <span>Add root folder</span>
                               </MenuItem>
                               <MenuItem onSelect={() => setEditingProjectId(project.id)}>
-                                <FolderIcon className="size-5" size={16} />
+                                <FolderIcon />
                                 <span>Rename project</span>
                               </MenuItem>
                               <MenuItem
                                 onSelect={() => onRequestRemoveProject(project, document.body)}
                               >
-                                <TrashIcon className="size-5" size={16} />
+                                <TrashIcon />
                                 <span>Remove project</span>
                               </MenuItem>
                             </MenuPopup>
@@ -395,7 +399,6 @@ export function SessionsSidebar({
                                 }
                               }}
                               onStartEdit={setEditingSessionId}
-                              showIcon={false}
                             />
                           ))}
                         </div>
@@ -405,52 +408,7 @@ export function SessionsSidebar({
                 })}
               </div>
             )}
-          </div>
-
-          {archivedSessions.length > 0 ? (
-            <div>
-              <button
-                aria-expanded={archivedOpen}
-                className="workspace-project-toggle workspace-archived-toggle"
-                onClick={() => setArchivedOpen((open) => !open)}
-                type="button"
-              >
-                {archivedOpen ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
-                <span>Archived ({archivedSessions.length})</span>
-              </button>
-              {archivedOpen ? (
-                <div className="mt-1 grid gap-0.5">
-                  {archivedSessions.map((session) => (
-                    <div className="workspace-archived-row" key={session.id}>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {session.title}
-                      </span>
-                      <div className="flex items-center gap-0.5">
-                        <button
-                          aria-label={`Restore ${session.title}`}
-                          className="workspace-section-action"
-                          onClick={() => onRestoreSession(session.id)}
-                          title="Restore session"
-                          type="button"
-                        >
-                          <ResetIcon className="size-5" size={16} />
-                        </button>
-                        <button
-                          aria-label={`Delete ${session.title}`}
-                          className="workspace-section-action"
-                          onClick={() => onDeleteSession(session)}
-                          title="Delete permanently"
-                          type="button"
-                        >
-                          <TrashIcon className="size-5" size={16} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+          </SidebarSection>
         </div>
       </ScrollArea>
       <div className="workspace-navigation-footer">

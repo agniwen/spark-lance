@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ChevronGrabberVerticalIcon } from '@wonder-design/icons-react'
+import { CheckIcon, ChevronDownIcon, ChevronGrabberVerticalIcon } from '@renderer/components/icons'
 import {
   createSelectController,
   Select as SelectRoot,
@@ -46,7 +46,7 @@ export const selectTriggerVariants = cva(
   }
 )
 
-export const selectTriggerIconClassName = '-me-1 opacity-80 size-5'
+export const selectTriggerIconClassName = '-me-0.5 opacity-80'
 
 export interface SelectButtonProps extends RenderElementProps<'button'> {
   size?: VariantProps<typeof selectTriggerVariants>['size']
@@ -66,7 +66,7 @@ export function SelectButton({
         <span className="flex-1 truncate in-data-placeholder:text-muted-foreground/72">
           {children}
         </span>
-        <ChevronGrabberVerticalIcon className={selectTriggerIconClassName} size={16} />
+        <ChevronGrabberVerticalIcon className={selectTriggerIconClassName} />
       </>
     ),
     className: cn(selectTriggerVariants({ size }), 'min-w-0', className),
@@ -94,9 +94,9 @@ export function SelectTrigger({
       {children}
       <span aria-hidden="true" data-slot="select-icon">
         {variant === 'ghost' ? (
-          <ChevronDownIcon className="size-4 opacity-60" size={16} />
+          <ChevronDownIcon className="size-3.5 opacity-60" />
         ) : (
-          <ChevronGrabberVerticalIcon className={selectTriggerIconClassName} size={16} />
+          <ChevronGrabberVerticalIcon className={selectTriggerIconClassName} />
         )}
       </span>
     </SelectTriggerPrimitive>
@@ -168,20 +168,7 @@ export function SelectItem<T = string>({
       {...props}
     >
       <SelectItemIndicator className="col-start-1">
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="24"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-          width="24"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
-        </svg>
+        <CheckIcon />
       </SelectItemIndicator>
       {icon ? (
         <SelectItemIcon className="col-start-2 row-start-1 inline-flex items-center justify-center">

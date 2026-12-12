@@ -1,4 +1,4 @@
-import { CloseIcon } from '@wonder-design/icons-react'
+import { CloseIcon } from '@renderer/components/icons'
 import {
   createDialogController,
   Dialog as DialogRoot,
@@ -80,7 +80,7 @@ export function DialogPopup({
             render={<Button size="icon" variant="ghost" />}
             {...closeProps}
           >
-            <CloseIcon className="size-5" size={16} />
+            <CloseIcon />
           </DialogClosePrimitive>
         )}
       </DialogContentPrimitive>

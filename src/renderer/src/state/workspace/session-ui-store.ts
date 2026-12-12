@@ -42,8 +42,6 @@ export const diffPaneStatesAtom = atom<Readonly<Record<string, DiffPaneState>>>(
 
 export const sidebarCollapsedProjectsAtom = atom<ReadonlySet<string>>(new Set<string>())
 
-export const sidebarArchivedOpenAtom = atom<boolean>(false)
-
 export const draftSessionAtom = atom<SessionDto | null>(null)
 
 export const lastSessionIdAtom = atom<string | null>(null)

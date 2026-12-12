@@ -1,4 +1,4 @@
-import { CloseIcon } from '@wonder-design/icons-react'
+import { CloseIcon } from '@renderer/components/icons'
 import {
   Drawer as DrawerRoot,
   DrawerBackdrop as DrawerBackdropPrimitive,
@@ -87,7 +87,7 @@ export function SheetPopup({
             render={<Button size="icon" variant="ghost" />}
             {...closeProps}
           >
-            <CloseIcon className="size-5" size={16} />
+            <CloseIcon />
           </DrawerClosePrimitive>
         )}
       </DrawerContentPrimitive>

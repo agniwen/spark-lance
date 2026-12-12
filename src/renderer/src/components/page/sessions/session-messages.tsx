@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ChevronRightIcon } from '@wonder-design/icons-react'
+import { ChevronDownIcon, ChevronRightIcon } from '@renderer/components/icons'
 import { Button } from '@renderer/components/ui/button'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { Spinner } from '@renderer/components/ui/spinner'
@@ -31,7 +31,7 @@ const TurnView = memo(function TurnView({
     turn.pendingPermission === null
 
   return (
-    <article className="session-turn">
+    <article className="session-turn" data-selectable>
       <div className="session-turn-prompt">
         <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{turn.prompt}</p>
       </div>
@@ -46,9 +46,9 @@ const TurnView = memo(function TurnView({
               type="button"
             >
               {thoughtOpen ? (
-                <ChevronDownIcon className="size-4 shrink-0" size={16} />
+                <ChevronDownIcon className="size-3.5 shrink-0" />
               ) : (
-                <ChevronRightIcon className="size-4 shrink-0" size={16} />
+                <ChevronRightIcon className="size-3.5 shrink-0" />
               )}
               <span>Thinking</span>
             </button>
@@ -121,7 +121,7 @@ const TurnView = memo(function TurnView({
 
         {isWaitingText ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Spinner className="size-4" size={16} />
+            <Spinner />
             <span>{turn.statusPhase === 'connecting' ? 'Starting ACP session…' : 'Thinking…'}</span>
           </div>
         ) : null}

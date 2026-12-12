@@ -238,12 +238,7 @@
 }
 
 .workspace-tab-row {
-  --tab-inline-padding: 8px;
-  --tab-icon-size: 20px;
-  --tab-icon-gap: 6px;
-  --tab-label-start: calc(
-    1px + var(--tab-inline-padding) + var(--tab-icon-size) + var(--tab-icon-gap)
-  );
+  --tab-label-start: 8px;
   --tab-label-end: 31px;
   --tab-label-line-height: 20px;
   position: relative;
@@ -251,13 +246,8 @@
 }
 
 .workspace-tab-row .workspace-sidebar-link {
-  gap: var(--tab-icon-gap);
-  padding-inline: var(--tab-inline-padding) calc(var(--tab-label-end) - 1px);
+  padding-inline: calc(var(--tab-label-start) - 1px) calc(var(--tab-label-end) - 1px);
   line-height: var(--tab-label-line-height);
-}
-
-.workspace-tab-row .workspace-icon {
-  inline-size: var(--tab-icon-size);
 }
 
 .workspace-tab-name-input {
@@ -327,13 +317,48 @@
 .workspace-section-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   padding-inline-end: 4px;
   margin-block-end: 4px;
 }
 
-.workspace-section-header .workspace-navigation-label {
-  margin-block-end: 0;
+.workspace-section-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  block-size: 20px;
+  margin: 0;
+  padding-inline: 8px;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.workspace-section-toggle:focus-visible {
+  background: var(--accent);
+}
+
+.workspace-section-toggle svg {
+  flex: none;
+  translate: 0 1px;
+  transform-origin: center;
+  opacity: 0;
+}
+
+.workspace-section-toggle[data-open] svg {
+  rotate: 90deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-section-toggle svg {
+    transition:
+      rotate 160ms ease-in-out,
+      opacity 100ms ease;
+  }
+}
+
+.workspace-section-header:hover .workspace-section-toggle svg,
+.workspace-section-toggle:focus-visible svg {
+  opacity: 1;
 }
 
 .workspace-section-action {
@@ -359,6 +384,8 @@
 }
 
 .workspace-project-header {
+  --tab-label-end: 56px;
+  --tab-label-line-height: 20px;
   position: relative;
   display: flex;
   align-items: center;
@@ -419,15 +446,15 @@
   gap: 2px;
 }
 
+.workspace-project-header,
 .workspace-project-sessions .workspace-tab-row {
-  /* Align child session label (1px button border + 55px padding = 56px) with project title (8px + 16px caret + 6px gap + 20px folder icon + 6px gap = 56px). */
-  /* 将子 Session 文本起始位置（1px 边框 + 55px 内边距 = 56px）与 Project 标题（8px + 16px 箭头 + 6px 间距 + 20px 文件夹图标 + 6px 间距 = 56px）像素级对齐。 */
-  --tab-inline-padding: 55px;
-  --tab-label-start: calc(1px + var(--tab-inline-padding));
+  /* Align project and session titles after the padding, folder and gap. */
+  /* 项目名与会话名对齐，留出内边距、文件夹和间距。 */
+  --tab-label-start: calc(8px + 20px + 6px);
 }
 
 .workspace-session-dot {
-  display: inline-block;
+  flex: none;
   inline-size: 7px;
   block-size: 7px;
   border-radius: 999px;
@@ -451,33 +478,9 @@
 }
 
 .workspace-session-branch {
-  display: inline-flex;
   max-inline-size: 76px;
-  min-inline-size: 0;
   flex: none;
-  align-items: center;
-  gap: 3px;
   margin-inline-start: auto;
   color: var(--workspace-muted);
   font-size: 11px;
-}
-
-.workspace-archived-toggle {
-  color: var(--workspace-muted);
-  font-size: 12px;
-  font-weight: var(--font-weight-normal);
-}
-
-.workspace-archived-row {
-  display: flex;
-  block-size: 26px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding-inline: 30px 4px;
-  border-radius: 6px;
-}
-
-.workspace-archived-row:hover {
-  background: var(--accent);
 }

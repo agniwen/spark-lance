@@ -14,6 +14,8 @@ export const sidebarWidthAtom = createBoundedIntAtom(
 )
 
 export const sidebarOpenAtom = createBooleanAtom('spark-lance:sidebar-open', true)
+export const sidebarScratchOpenAtom = createBooleanAtom('spark-lance:sidebar-scratch-open', true)
+export const sidebarProjectsOpenAtom = createBooleanAtom('spark-lance:sidebar-projects-open', true)
 
 export const toggleSidebarAtom = atom(null, (get, set): void => {
   set(sidebarOpenAtom, !get(sidebarOpenAtom))

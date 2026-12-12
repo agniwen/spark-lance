@@ -1,10 +1,5 @@
-import {
-  ChatIcon,
-  ChatTextIcon,
-  PlusMinusSquareIcon,
-  TerminalSquareIcon
-} from '@wonder-design/icons-react'
-import type { WonderIcon } from '@wonder-design/icons-react'
+import { ChatIcon, PlusMinusSquareIcon, TerminalSquareIcon } from '@renderer/components/icons'
+import type { IconComponent } from '@renderer/components/icons'
 
 export type PanelKind = 'primary-chat' | 'side-chat' | 'diff' | 'terminal'
 
@@ -12,7 +7,7 @@ export interface PanelMeta {
   readonly kind: PanelKind
   readonly label: string
   readonly defaultTitle: string
-  readonly icon: WonderIcon
+  readonly icon: IconComponent
   // Whether at most one instance of this panel kind can exist in a Session.
   // 同一 Session 内是否只允许打开一个该类型面板。
   readonly singleton: boolean
@@ -36,7 +31,7 @@ export const panelRegistry: ReadonlyArray<PanelMeta> = [
     kind: 'side-chat',
     label: 'Side Chat',
     defaultTitle: 'Side Chat',
-    icon: ChatTextIcon,
+    icon: ChatIcon,
     singleton: false,
     closable: true,
     creatable: true

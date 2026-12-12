@@ -9,13 +9,9 @@ import {
   AlertDialogTitle
 } from '@renderer/components/ui/alert-dialog'
 import { Button } from '@renderer/components/ui/button'
-import { disposeAgentStream } from '@renderer/lib/agent-stream'
-import { client, orpc } from '@renderer/lib/orpc'
-import {
-  clearSessionUiStateAtom,
-  draftSessionAtom,
-  terminalPaneStatesAtom
-} from '@renderer/state/workspace/session-ui-store'
+import { useDialogState } from '@renderer/hooks/use-dialog-state'
+import { orpc } from '@renderer/lib/orpc'
+import { draftSessionAtom } from '@renderer/state/workspace/session-ui-store'
 import type {
   EnvMode,
   GitRepoInfoDto,
@@ -25,9 +21,9 @@ import type {
 } from '../../../../../shared/contract'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
-import { useAtom, useSetAtom, useStore } from 'jotai'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { panelStreamId } from './session-grid'
+import { useAtom } from 'jotai'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react'
+import { useDisposeSession } from './use-dispose-session'
 import {
   createDefaultSessionTiling,
   PRIMARY_PANEL_ID,
@@ -117,7 +113,7 @@ export function useEnsureDraftSession(): SessionDto | null {
 
 export function SessionsWorkspaceLayout(): React.JSX.Element {
   const queryClient = useQueryClient()
-  const store = useStore()
+  const disposeSession = useDisposeSession()
   const navigate = useNavigate()
   const params = useParams({ strict: false })
   const activeRouteSessionId =
@@ -129,11 +125,11 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
 
   const projectsQuery = useQuery(orpc.project.list.queryOptions())
   const sessionsQuery = useQuery(
-    orpc.session.list.queryOptions({ input: { includeArchived: true } })
+    orpc.session.list.queryOptions({ input: { includeArchived: false } })
   )
 
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
-  const persistedSessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data])
+  const activePersisted = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data])
 
   const singleRoots = useMemo(
     () =>
@@ -150,21 +146,17 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
   )
 
   const [draftSession, setDraftSession] = useAtom(draftSessionAtom)
-  const clearSessionUiState = useSetAtom(clearSessionUiStateAtom)
-  const [dialogState, setDialogState] = useState<PendingDialog | null>(null)
+  const {
+    open,
+    target: dialogState,
+    show,
+    close,
+    onOpenChangeComplete
+  } = useDialogState<PendingDialog>()
 
   const projectsById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects]
-  )
-
-  const activePersisted = useMemo(
-    () => persistedSessions.filter((session) => session.archivedAtMs === null),
-    [persistedSessions]
-  )
-  const archivedSessions = useMemo(
-    () => persistedSessions.filter((session) => session.archivedAtMs !== null),
-    [persistedSessions]
   )
 
   const activeSessions = useMemo<ReadonlyArray<SidebarSessionItem>>(() => {
@@ -185,17 +177,6 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
   const ensureDraftSession = useCallback((): void => {
     setDraftSession((current) => current ?? createDraftSession(null))
   }, [setDraftSession])
-
-  const killSessionTerminals = useCallback(
-    (sessionId: string): void => {
-      const paneState = store.get(terminalPaneStatesAtom)[sessionId]
-      const tabIds = paneState ? paneState.tabs.map((tab) => tab.id) : ['term-1']
-      for (const tabId of tabIds) {
-        void client.terminal.kill({ id: `${sessionId}:${tabId}` })
-      }
-    },
-    [store]
-  )
 
   const handleCreateDraftSession = useCallback(
     (projectId: string | null): void => {
@@ -397,9 +378,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
 
   const finalizeArchive = useCallback(
     async (session: SessionDto, removeWorktree: boolean, repoRoot: string | null) => {
-      disposeAgentStream(panelStreamId(session.id, PRIMARY_PANEL_ID))
-      killSessionTerminals(session.id)
-      clearSessionUiState(session.id)
+      disposeSession(session.id)
       if (removeWorktree && session.worktreePath && repoRoot) {
         await orpc.worktree.remove.call({
           repoRoot,
@@ -422,14 +401,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
         }
       }
     },
-    [
-      activePersisted,
-      activeRouteSessionId,
-      clearSessionUiState,
-      invalidateWorkspace,
-      killSessionTerminals,
-      navigate
-    ]
+    [activePersisted, activeRouteSessionId, disposeSession, invalidateWorkspace, navigate]
   )
 
   const handleRequestArchiveSession = useCallback(
@@ -447,7 +419,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
           })
           if (inspection.exists && (inspection.dirty || inspection.unmergedCommits > 0)) {
             closeOrigin.current = origin
-            setDialogState({ kind: 'archive-worktree', session, inspection, repoRoot })
+            show({ kind: 'archive-worktree', session, inspection, repoRoot })
             return
           }
           await finalizeArchive(session, inspection.exists, repoRoot)
@@ -456,30 +428,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
         await finalizeArchive(session, false, null)
       })()
     },
-    [draftSession, finalizeArchive, projectsById, setDraftSession]
-  )
-
-  const handleRestoreSession = useCallback(
-    async (sessionId: string): Promise<void> => {
-      await orpc.session.unarchive.call({ id: sessionId })
-      await invalidateWorkspace()
-      await navigate({ to: '/sessions/$sessionId', params: { sessionId } })
-    },
-    [invalidateWorkspace, navigate]
-  )
-
-  const handleDeleteSession = useCallback(
-    async (session: SessionDto): Promise<void> => {
-      disposeAgentStream(panelStreamId(session.id, PRIMARY_PANEL_ID))
-      killSessionTerminals(session.id)
-      clearSessionUiState(session.id)
-      await orpc.session.delete.call({ id: session.id })
-      await invalidateWorkspace()
-      if (activeRouteSessionId === session.id) {
-        await navigate({ to: '/', replace: true })
-      }
-    },
-    [activeRouteSessionId, clearSessionUiState, invalidateWorkspace, killSessionTerminals, navigate]
+    [draftSession, finalizeArchive, projectsById, setDraftSession, show]
   )
 
   const contextValue = useMemo<SessionsWorkspaceContextValue>(
@@ -514,19 +463,16 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
       <WorkspaceSidebarContent>
         <SessionsSidebar
           activeSessions={activeSessions}
-          archivedSessions={archivedSessions}
           onAddProject={() => void handleAddProject()}
           onAddProjectRoot={(project) => void handleAddProjectRoot(project)}
           onCreateDraftSession={handleCreateDraftSession}
-          onDeleteSession={(session) => void handleDeleteSession(session)}
           onRenameProject={(id, name) => void handleRenameProject(id, name)}
           onRenameSession={(id, title) => void handleRenameSession(id, title)}
           onRequestArchiveSession={handleRequestArchiveSession}
           onRequestRemoveProject={(project, origin) => {
             closeOrigin.current = origin
-            setDialogState({ kind: 'remove-project', project })
+            show({ kind: 'remove-project', project })
           }}
-          onRestoreSession={(id) => void handleRestoreSession(id)}
           projects={projects}
           sidebarRef={sidebarRef}
         />
@@ -535,14 +481,29 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
       <Outlet />
 
       <AlertDialog
-        onOpenChange={(open) => {
-          if (!open) {
-            setDialogState(null)
+        open={open}
+        onOpenChangeComplete={onOpenChangeComplete}
+        onOpenChange={(nextOpen, { returnValue }) => {
+          if (nextOpen) {
+            return
+          }
+          close()
+          if (
+            dialogState?.kind === 'archive-worktree' &&
+            (returnValue === 'keep' || returnValue === 'remove')
+          ) {
+            void finalizeArchive(
+              dialogState.session,
+              returnValue === 'remove',
+              dialogState.repoRoot
+            )
+          } else if (dialogState?.kind === 'remove-project' && returnValue === 'remove-project') {
+            void orpc.project.delete.call({ id: dialogState.project.id }).then(invalidateWorkspace)
           }
         }}
-        open={dialogState !== null}
       >
         <AlertDialogPopup
+          className="h-fit"
           finalFocus={() => (closeOrigin.current?.isConnected ? closeOrigin.current : null)}
           initialFocus={() => cancelRef.current}
         >
@@ -567,28 +528,16 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
                 <AlertDialogClose ref={cancelRef} render={<Button size="sm" variant="outline" />}>
                   Cancel
                 </AlertDialogClose>
-                <Button
-                  onClick={() => {
-                    const current = dialogState
-                    setDialogState(null)
-                    void finalizeArchive(current.session, false, current.repoRoot)
-                  }}
-                  size="sm"
-                  variant="secondary"
-                >
+                <AlertDialogClose value="keep" render={<Button size="sm" variant="secondary" />}>
                   Keep Worktree
-                </Button>
-                <Button
-                  onClick={() => {
-                    const current = dialogState
-                    setDialogState(null)
-                    void finalizeArchive(current.session, true, current.repoRoot)
-                  }}
-                  size="sm"
-                  variant="destructive"
+                </AlertDialogClose>
+                <AlertDialogClose
+                  value="remove"
+                  data-agent-confirm="Force deletes the worktree and its local changes."
+                  render={<Button size="sm" variant="destructive" />}
                 >
                   Force Delete Worktree
-                </Button>
+                </AlertDialogClose>
               </AlertDialogFooter>
             </>
           ) : dialogState?.kind === 'remove-project' ? (
@@ -605,17 +554,13 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
                 <AlertDialogClose ref={cancelRef} render={<Button size="sm" variant="outline" />}>
                   Cancel
                 </AlertDialogClose>
-                <Button
-                  onClick={() => {
-                    const targetId = dialogState.project.id
-                    setDialogState(null)
-                    void orpc.project.delete.call({ id: targetId }).then(invalidateWorkspace)
-                  }}
-                  size="sm"
-                  variant="destructive"
+                <AlertDialogClose
+                  value="remove-project"
+                  data-agent-confirm="Removes the project from the workspace."
+                  render={<Button size="sm" variant="destructive" />}
                 >
                   Remove Project
-                </Button>
+                </AlertDialogClose>
               </AlertDialogFooter>
             </>
           ) : null}

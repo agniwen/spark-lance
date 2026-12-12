@@ -5,7 +5,7 @@ import { sidebarOpenAtom, toggleSidebarAtom } from '@renderer/state/workspace/si
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useRef, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { SidebarIcon } from '@wonder-design/icons-react'
+import { SidebarIcon } from '@renderer/components/icons'
 import { useSidebarResize } from './use-sidebar-resize'
 import { WorkspaceSidebarProvider, WorkspaceSidebarTarget } from './workspace-sidebar-portal'
 import { WorkspaceTitlebarButton } from './workspace-titlebar-button'
@@ -50,7 +50,7 @@ function WorkspaceShell({ children }: { readonly children: ReactNode }): React.J
             controls="workspace-sidebar"
             expanded={sidebarOpen}
             hotkey={shortcuts.toggleSidebar.hotkey}
-            icon={<SidebarIcon className="size-5" size={16} />}
+            icon={<SidebarIcon />}
             label="Hide sidebar"
             onClick={toggleSidebar}
           />
@@ -68,7 +68,7 @@ function WorkspaceShell({ children }: { readonly children: ReactNode }): React.J
             controls="workspace-sidebar"
             expanded={sidebarOpen}
             hotkey={shortcuts.toggleSidebar.hotkey}
-            icon={<SidebarIcon className="size-5" size={16} />}
+            icon={<SidebarIcon />}
             label="Show sidebar"
             onClick={toggleSidebar}
           />

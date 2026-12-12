@@ -4,7 +4,7 @@ import {
   ListTreeIcon,
   MentionIcon,
   RefreshIcon
-} from '@wonder-design/icons-react'
+} from '@renderer/components/icons'
 import { resolveTheme } from '@pierre/diffs'
 import { PatchDiff, WorkerPoolContext } from '@pierre/diffs/react'
 import { themeToTreeStyles } from '@pierre/trees'
@@ -321,7 +321,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
             repo.isGitRepo && repo.branch
               ? [
                   <span className="session-branch-pill" key={repo.rootPath}>
-                    <GitBranchIcon className="shrink-0" size={16} />
+                    <GitBranchIcon className="size-3.5 shrink-0" />
                     <span className="truncate">
                       {isMultiRoot ? `${repo.repoName}: ${repo.branch}` : repo.branch}
                     </span>
@@ -353,7 +353,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
               title="Cite file in chat"
               variant="ghost"
             >
-              <MentionIcon className="size-4" size={16} />
+              <MentionIcon />
               <span className="session-diff-cite-label">Cite</span>
             </Button>
           ) : null}
@@ -389,7 +389,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
             title="Refresh diff"
             variant="ghost"
           >
-            <RefreshIcon className="size-4" size={16} />
+            <RefreshIcon />
           </Button>
         </div>
       </div>
@@ -421,11 +421,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
                   title={sidebarMode === 'tree' ? 'Flat list' : 'Tree view'}
                   variant="ghost"
                 >
-                  {sidebarMode === 'tree' ? (
-                    <ListIcon className="size-5" size={16} />
-                  ) : (
-                    <ListTreeIcon className="size-5" size={16} />
-                  )}
+                  {sidebarMode === 'tree' ? <ListIcon /> : <ListTreeIcon />}
                 </Button>
               </div>
             </div>

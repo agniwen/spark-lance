@@ -1,4 +1,4 @@
-import { MinusIcon, PlusIcon } from '@wonder-design/icons-react'
+import { MinusIcon, PlusIcon } from '@renderer/components/icons'
 import {
   NumberInput,
   NumberInputControl,
@@ -68,7 +68,7 @@ export function NumberFieldDecrement({
       )}
       {...props}
     >
-      <MinusIcon className="size-5" size={16} />
+      <MinusIcon />
     </NumberInputDecrement>
   )
 }
@@ -85,7 +85,7 @@ export function NumberFieldIncrement({
       )}
       {...props}
     >
-      <PlusIcon className="size-5" size={16} />
+      <PlusIcon />
     </NumberInputIncrement>
   )
 }

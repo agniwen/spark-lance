@@ -13,7 +13,7 @@ import { shortcuts } from '@renderer/lib/shortcuts'
 import { composerDraftsAtom } from '@renderer/state/workspace/session-ui-store'
 import { submitWithModEnterAtom } from '@renderer/state/workspace/settings-atoms'
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
-import { ArrowUpIcon, StopCircleFilledIcon } from '@wonder-design/icons-react'
+import { ArrowUpIcon, StopCircleFilledIcon } from '@renderer/components/icons'
 import { useAtom, useAtomValue } from 'jotai'
 import { memo, useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
@@ -131,7 +131,7 @@ export const ChatComposer = memo(function ChatComposer({
   })
 
   return (
-    <div className="grid w-full gap-1.5">
+    <div className="session-composer grid gap-1.5">
       <Composer
         ref={composerRef}
         className="w-full [--composer-min-rows:1] [--composer-padding:--spacing(2)] [--composer-radius:22px]"
@@ -167,7 +167,7 @@ export const ChatComposer = memo(function ChatComposer({
                 type="button"
                 variant="secondary"
               >
-                <StopCircleFilledIcon className="size-5" size={16} />
+                <StopCircleFilledIcon />
               </Button>
             ) : (
               <ComposerSubmit
@@ -178,7 +178,7 @@ export const ChatComposer = memo(function ChatComposer({
                     className="rounded-full before:rounded-full"
                     size="icon-sm"
                   >
-                    <ArrowUpIcon className="size-5" size={16} />
+                    <ArrowUpIcon />
                   </Button>
                 }
               />

@@ -188,7 +188,7 @@ export function ProviderSignIn({
   if (query.isPending) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Spinner className="size-4" size={16} /> Checking sign-in…
+        <Spinner /> Checking sign-in…
       </div>
     )
   }
@@ -238,7 +238,7 @@ export function ProviderSignIn({
             variant="outline"
           >
             {mutation.isPending && mutation.variables === method.id ? (
-              <Spinner className="size-3.5" size={16} />
+              <Spinner className="size-3.5" />
             ) : null}
             {method.kind === 'terminal' ? 'Open terminal' : 'Sign in'}
           </Button>

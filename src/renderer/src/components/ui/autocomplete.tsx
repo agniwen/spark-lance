@@ -1,4 +1,4 @@
-import { ChevronGrabberVerticalIcon, CloseIcon } from '@wonder-design/icons-react'
+import { ChevronGrabberVerticalIcon, CloseIcon } from '@renderer/components/icons'
 import {
   Autocomplete as AutocompleteRoot,
   AutocompleteClear as AutocompleteClearPrimitive,
@@ -74,7 +74,7 @@ export function AutocompleteInput({
           )}
           {...triggerProps}
         >
-          <ChevronGrabberVerticalIcon className="size-5" data-slot="autocomplete-icon" size={16} />
+          <ChevronGrabberVerticalIcon data-slot="autocomplete-icon" />
         </AutocompleteTrigger>
       )}
       {showClear && (
@@ -85,7 +85,7 @@ export function AutocompleteInput({
           )}
           {...clearProps}
         >
-          <CloseIcon className="size-5" size={16} />
+          <CloseIcon />
         </AutocompleteClear>
       )}
     </div>
@@ -207,7 +207,7 @@ export function AutocompleteClear({
       )}
       {...props}
     >
-      <CloseIcon className="size-5" size={16} />
+      <CloseIcon />
     </AutocompleteClearPrimitive>
   )
 }

@@ -1,6 +1,7 @@
-import { AgentIcon, ArrowLeftIcon, SettingsIcon } from '@wonder-design/icons-react'
+import { AgentIcon, ArchiveIcon, ArrowLeftIcon, SettingsIcon } from '@renderer/components/icons'
 import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/workspace-sidebar-link'
 import { WorkspaceSidebarContent } from '@renderer/components/layout/workspace/workspace-sidebar-portal'
+import { ArchivedSettings } from '@renderer/components/page/settings/archived-settings'
 import { ProvidersSettings } from '@renderer/components/page/settings/providers-settings'
 import { SettingsGroup, SettingsItem } from '@renderer/components/page/settings/settings-card'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
@@ -28,7 +29,7 @@ const themeItems: Array<{ value: ThemePreference; label: string }> = [
 
 export function SettingsPage(): React.JSX.Element {
   const search = useSearch({ from: '/_workspace/settings' })
-  const activeTab = search.tab === 'providers' ? 'providers' : 'general'
+  const activeTab = search.tab ?? 'general'
   const [theme, setTheme] = useAtom(themeAtom)
   const [submitWithModEnter, setSubmitWithModEnter] = useAtom(submitWithModEnterAtom)
   const lastSessionId = useAtomValue(lastSessionIdAtom)
@@ -55,7 +56,12 @@ export function SettingsPage(): React.JSX.Element {
               Back to workspace
             </WorkspaceSidebarLink>
           )}
-          <ScrollArea className="min-h-0 flex-1" scrollFade>
+          <ScrollArea
+            aria-label="Settings navigation"
+            className="min-h-0 flex-1"
+            role="group"
+            scrollFade
+          >
             <div className="grid gap-0.5">
               <p className="workspace-navigation-label">Settings</p>
               <WorkspaceSidebarLink
@@ -74,6 +80,14 @@ export function SettingsPage(): React.JSX.Element {
               >
                 Providers
               </WorkspaceSidebarLink>
+              <WorkspaceSidebarLink
+                active={activeTab === 'archived'}
+                icon={ArchiveIcon}
+                search={{ tab: 'archived' }}
+                to="/settings"
+              >
+                Archived
+              </WorkspaceSidebarLink>
             </div>
           </ScrollArea>
         </nav>
@@ -82,13 +96,15 @@ export function SettingsPage(): React.JSX.Element {
       <div className="settings-shell">
         <div className="settings-surface">
           <div className="settings-drag-region" aria-hidden="true" />
-          <ScrollArea className="min-h-0" scrollFade>
+          <ScrollArea aria-label="Settings content" className="min-h-0" role="group" scrollFade>
             <section
               aria-labelledby="settings-title"
               className="mx-auto grid w-full max-w-2xl content-start gap-6 px-6 pt-2 pb-10"
             >
               {activeTab === 'providers' ? (
                 <ProvidersSettings />
+              ) : activeTab === 'archived' ? (
+                <ArchivedSettings />
               ) : (
                 <>
                   <h1 className="text-lg font-semibold" id="settings-title">

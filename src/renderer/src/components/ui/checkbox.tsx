@@ -1,3 +1,4 @@
+import { CheckIcon, MinusIcon } from '@renderer/components/icons'
 import { Checkbox as CheckboxRoot, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import type React from 'react'
 import { cn } from '@renderer/lib/utils'
@@ -19,39 +20,7 @@ export function Checkbox({
         keepMounted
       >
         {(state) =>
-          state.indeterminate ? (
-            <svg
-              aria-hidden="true"
-              className="size-3"
-              fill="none"
-              height="24"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="3"
-              viewBox="0 0 24 24"
-              width="24"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path d="M5.252 12h13.496" />
-            </svg>
-          ) : (
-            <svg
-              aria-hidden="true"
-              className="size-3"
-              fill="none"
-              height="24"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="3"
-              viewBox="0 0 24 24"
-              width="24"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
-            </svg>
-          )
+          state.indeterminate ? <MinusIcon className="size-3" /> : <CheckIcon className="size-3" />
         }
       </CheckboxIndicator>
     </CheckboxRoot>

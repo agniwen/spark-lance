@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from '@wonder-design/icons-react'
+import { ChevronDownIcon } from '@renderer/components/icons'
 import {
   Accordion as AccordionRoot,
   AccordionHeader,
@@ -40,9 +40,8 @@ export function AccordionTrigger({
       >
         {children}
         <ChevronDownIcon
-          className="pointer-events-none size-5 shrink-0 translate-y-0.5 opacity-80 transition-transform duration-200 ease-in-out"
+          className="pointer-events-none shrink-0 translate-y-0.5 opacity-80 transition-transform duration-200 ease-in-out"
           data-slot="accordion-indicator"
-          size={16}
         />
       </AccordionTriggerPrimitive>
     </AccordionHeader>
