@@ -4,6 +4,7 @@
 
 - For every ACP feature or fix, assess compatibility with **Codex, Antigravity, Claude Code, Grok, Pi, and OpenCode**. Include all six even if a harness does not yet have a built-in provider.
 - Prefer shared ACP methods and notifications. Use negotiated capabilities where available and isolate any harness-specific behavior in the adapter.
+- Route model, reasoning effort and speed through the shared composer `ModelPicker`. Prefer ACP `configOptions` over mirrored legacy modes, preserve the harness's IDs and values on write, and keep independent approval and agent modes separate.
 - Check the affected behavior for each harness against its CLI or adapter version. Note any gaps, fallback behavior, and unverified cases. For session titles, check automatic title updates and manual rename sync separately.
 
 ## Schemas

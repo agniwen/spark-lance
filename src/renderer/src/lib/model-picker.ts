@@ -1,6 +1,24 @@
 import type { AcpConfigOptionDto, AcpProviderModelPreference } from '../../../shared/contract'
 
-const levels = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'extrahigh', 'max']
+const levels = [
+  'None',
+  'Off',
+  'Minimal',
+  'Low',
+  'Medium',
+  'High',
+  'Extra',
+  'Extra High',
+  'Max',
+  'Ultra',
+  'Persistent'
+]
+const levelKeys = levels.map((level) => level.toLowerCase().replaceAll(' ', ''))
+
+function levelIndex(value: string) {
+  const key = value.toLowerCase().replaceAll(/[-_ ]/g, '')
+  return levelKeys.indexOf(key === 'xhigh' ? 'extrahigh' : key)
+}
 
 function isCollaborationMode({ id, name }: AcpConfigOptionDto) {
   return [id, name].some((key) => /^collaboration[\s_-]*mode$/i.test(key.trim()))
@@ -45,16 +63,34 @@ export function effortIndex(position: number, current: number, reason: string) {
 }
 
 function orderedEffort(option: AcpConfigOptionDto) {
-  const ranked = option.options.map((choice) => ({
-    choice,
-    rank: levels.indexOf(choice.value.toLowerCase().replaceAll(/[-_ ]/g, ''))
-  }))
-  if (ranked.some(({ rank }) => rank < 0)) {
-    return option
+  const ranked = option.options.map((choice) => {
+    const label = choice.name.replace(/^(?:thinking|reasoning(?: effort)?)\s*:\s*/i, '')
+    const name = levels[levelIndex(label)] ?? (label || choice.name)
+    return { choice: { ...choice, name }, rank: levelIndex(choice.value) }
+  })
+  if (ranked.every(({ rank }) => rank >= 0)) {
+    ranked.sort((a, b) => a.rank - b.rank)
   }
   return {
     ...option,
-    options: ranked.sort((a, b) => a.rank - b.rank).map(({ choice }) => choice)
+    name: 'Reasoning effort',
+    options: ranked.map(({ choice }) => choice)
+  }
+}
+
+function speedControl(option: AcpConfigOptionDto) {
+  const toggle =
+    option.options.length === 2 &&
+    option.options.every(({ value }) => /^(on|off|true|false)$/i.test(value))
+  return {
+    ...option,
+    name: 'Speed',
+    options: toggle
+      ? option.options.map((choice) => ({
+          ...choice,
+          name: /^(on|true)$/i.test(choice.value) ? 'Fast' : 'Standard'
+        }))
+      : option.options
   }
 }
 
@@ -83,7 +119,14 @@ export function composerOptions(
         (left?.index ?? prefs.size) - (right?.index ?? prefs.size)
       )
     })
-  return { model, models, effort: effort && orderedEffort(effort), speed, mode, more }
+  return {
+    model,
+    models,
+    effort: effort && orderedEffort(effort),
+    speed: speed && speedControl(speed),
+    mode,
+    more
+  }
 }
 
 export function choiceName(option: AcpConfigOptionDto) {

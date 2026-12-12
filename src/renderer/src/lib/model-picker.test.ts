@@ -46,8 +46,30 @@ test('only reorder recognized effort levels and preserve their original ACP valu
   expect(ordered?.currentValue).toEqual('extra-high')
   expect(effort.options[0].value).toEqual('extra-high')
   const custom = option('thought_level', 'auto', 'high', 'low')
-  expect(composerOptions([custom]).effort).toEqual(custom)
+  expect(composerOptions([custom]).effort?.options.map(({ value }) => value)).toEqual([
+    'auto',
+    'high',
+    'low'
+  ])
   expect(choiceName({ ...custom, currentValue: 'legacy' })).toEqual('legacy')
+})
+
+test('reasoning levels have compact labels without changing provider IDs or values', () => {
+  const raw = option('thought_level', 'off', 'low', 'medium', 'high', 'xhigh')
+  const { effort, mode, more } = composerOptions([
+    {
+      ...raw,
+      currentValue: 'medium',
+      name: 'Thinking',
+      options: raw.options.map(({ value }) => ({ value, name: `Thinking: ${value}` }))
+    }
+  ])
+  expect(mode).toEqual(undefined)
+  expect(more).toEqual([])
+  expect(effort?.name).toEqual('Reasoning effort')
+  expect(effort && choiceName(effort)).toEqual('Medium')
+  expect(effort?.options.at(-1)).toEqual({ value: 'xhigh', name: 'Extra High' })
+  expect(effort?.options.map(({ value }) => value)).toEqual(raw.options.map(({ value }) => value))
 })
 
 test('pointer input commits the nearest effort and keyboard adjustments take a full step', () => {
@@ -107,7 +129,16 @@ test('a new config replaces the previous capabilities without dropping additiona
   const extra = { ...speed, id: 'another-speed' }
   const other = option('other', 'compact', 'full')
   const full = composerOptions([model, effort, speed, mode, extra, other])
-  expect([full.model, full.effort, full.speed, full.mode]).toEqual([model, effort, speed, mode])
+  expect([full.model, full.effort?.id, full.speed?.id, full.mode]).toEqual([
+    model,
+    effort.id,
+    speed.id,
+    mode
+  ])
+  expect(full.speed?.options).toEqual([
+    { value: 'false', name: 'Standard' },
+    { value: 'true', name: 'Fast' }
+  ])
   expect(full.more).toEqual([extra, other])
   const limited = composerOptions([{ ...model, currentValue: 'b' }, option('speed'), mode])
   expect([limited.effort, limited.speed, limited.mode, limited.more]).toEqual([
@@ -117,5 +148,9 @@ test('a new config replaces the previous capabilities without dropping additiona
     []
   ])
   const standalone = composerOptions([speed])
-  expect([standalone.models, standalone.effort, standalone.speed]).toEqual([[], undefined, speed])
+  expect([standalone.models, standalone.effort, standalone.speed]).toEqual([
+    [],
+    undefined,
+    full.speed
+  ])
 })
