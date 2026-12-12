@@ -92,6 +92,73 @@
   padding-inline: 0;
 }
 
+.reasoning-fill {
+  background-color: color-mix(
+    in oklab,
+    var(--color-blue-500),
+    var(--color-blue-700) var(--slider-indicator-size)
+  );
+}
+
+.reasoning-sparks {
+  position: absolute;
+  inset: 0 0 0 -112px;
+  background: url('../reasoning-sparks.svg') repeat-x center left;
+  animation: reasoning-drift 9s linear infinite paused;
+}
+
+.reasoning-sparks::before,
+.reasoning-sparks::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: inherit;
+}
+
+.reasoning-sparks::before {
+  background-position-x: 48px;
+  transform: scaleY(-1);
+  opacity: calc((var(--slider-indicator-size) - 35%) * 2.5);
+}
+
+.reasoning-sparks::after {
+  background-position-x: 96px;
+  opacity: calc((var(--slider-indicator-size) - 65%) * 2.5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reasoning-track:not([data-sliding]) {
+    --effort-transition: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    [data-slot='slider-indicator'] {
+      transition: width var(--effort-transition);
+    }
+
+    [data-slot='slider-thumb'] {
+      transition: inset-inline var(--effort-transition);
+    }
+
+    .reasoning-fill {
+      transition: background-color var(--effort-transition);
+    }
+
+    .reasoning-sparks::before,
+    .reasoning-sparks::after {
+      transition: opacity var(--effort-transition);
+    }
+  }
+
+  .reasoning-sparks {
+    animation-play-state: running;
+  }
+}
+
+@keyframes reasoning-drift {
+  to {
+    transform: translateX(112px);
+  }
+}
+
 .session-composer-footer {
   display: flex;
   flex-wrap: wrap;

@@ -1,4 +1,4 @@
-import { LightningBoltIcon, ModelIcon, MoreIcon } from '@renderer/components/icons'
+import { MoreIcon } from '@renderer/components/icons'
 import { ProviderAccentDot, ProviderLogo } from '@renderer/components/provider-logo'
 import {
   Menu,
@@ -27,6 +27,7 @@ import {
 } from '@renderer/lib/agent-stream'
 import type { FollowUpBehavior } from '../../../../../shared/settings'
 import { restoreComposerDraftAtom } from '@renderer/state/workspace/session-ui-store'
+import { composerOptions } from '@renderer/lib/model-picker'
 import { orpc } from '@renderer/lib/orpc'
 import { isAcpProviderId } from '../../../../../shared/agent-turn'
 import { selectedProviderAtom } from '@renderer/state/workspace/settings-atoms'
@@ -44,12 +45,9 @@ import {
   useState
 } from 'react'
 import type { ReactNode } from 'react'
-import type {
-  AcpConfigOptionDto,
-  AcpConfigSelectValueDto,
-  AcpProviderId
-} from '../../../../../shared/contract'
+import type { AcpConfigOptionDto, AcpProviderId } from '../../../../../shared/contract'
 import { ChatComposer } from './chat-composer'
+import { ModelPicker } from './model-picker'
 import { useSessionContext } from './session-context'
 
 export interface SessionComposerProps {
@@ -57,63 +55,6 @@ export interface SessionComposerProps {
   readonly streamId?: string
   readonly inputLabel?: string
   readonly footerSlot?: ReactNode
-}
-
-function ConfigOptionSelect({
-  option,
-  choices = option.options,
-  icon,
-  disabled,
-  maxWidthClass = 'max-w-36',
-  onSelect
-}: {
-  readonly option: AcpConfigOptionDto
-  readonly choices?: ReadonlyArray<AcpConfigSelectValueDto>
-  readonly icon?: ReactNode
-  readonly disabled: boolean
-  readonly maxWidthClass?: string
-  readonly onSelect: (configId: string, value: string) => void
-}): React.JSX.Element | null {
-  const items = useMemo(
-    () => choices.map((choice) => ({ value: choice.value, label: choice.name })),
-    [choices]
-  )
-  if (option.options.length === 0) {
-    return null
-  }
-
-  return (
-    <Select
-      disabled={disabled || choices.length === 0}
-      items={items}
-      itemToLabel={(value) =>
-        option.options.find((choice) => choice.value === value)?.name ?? value
-      }
-      onValueChange={(value) => {
-        if (value !== null && value !== option.currentValue) {
-          onSelect(option.id, value)
-        }
-      }}
-      value={option.currentValue}
-    >
-      <SelectTrigger
-        aria-label={option.name}
-        className={`h-6 min-h-6 w-auto min-w-0 px-2 text-xs ${maxWidthClass}`}
-        size="sm"
-        variant="ghost"
-      >
-        {icon}
-        <SelectValue />
-      </SelectTrigger>
-      <SelectPopup>
-        {choices.map((choice) => (
-          <SelectItem key={choice.value} value={choice.value}>
-            {choice.name}
-          </SelectItem>
-        ))}
-      </SelectPopup>
-    </Select>
-  )
 }
 
 function useRefreshSessionConfig(
@@ -224,50 +165,15 @@ export const SessionComposer = memo(function SessionComposer({
       toastManager.error('Could not change setting', { description: error.message })
   })
 
-  const configOptions = useMemo(
-    () => (activeProvider ? (providerConfigOptionsQuery.data?.options ?? []) : []),
+  const settings = useMemo(
+    () =>
+      composerOptions(
+        activeProvider ? (providerConfigOptionsQuery.data?.options ?? []) : [],
+        activeProvider?.models
+      ),
     [activeProvider, providerConfigOptionsQuery.data?.options]
   )
-  const modelOption = useMemo(
-    () => configOptions.find((option) => option.kind === 'model') ?? null,
-    [configOptions]
-  )
-  const modelChoices = useMemo(() => {
-    if (!modelOption || !activeProvider?.models.length) {
-      return modelOption?.options
-    }
-    const preferences = new Map(
-      activeProvider.models.map((model, index) => [model.id, { ...model, index }])
-    )
-    return modelOption.options
-      .filter((choice) => !preferences.get(choice.value)?.hidden)
-      .sort((left, right) => {
-        const leftModel = preferences.get(left.value)
-        const rightModel = preferences.get(right.value)
-        return (
-          Number(Boolean(rightModel?.favorite)) - Number(Boolean(leftModel?.favorite)) ||
-          (leftModel?.index ?? preferences.size) - (rightModel?.index ?? preferences.size)
-        )
-      })
-  }, [activeProvider, modelOption])
-  const thoughtOption = useMemo(
-    () => configOptions.find((option) => option.kind === 'thought_level') ?? null,
-    [configOptions]
-  )
-  const speedOption = useMemo(
-    () => configOptions.find((option) => option.kind === 'speed') ?? null,
-    [configOptions]
-  )
-
-  const modeOption = configOptions.find((option) => option.kind === 'mode')
-  const moreOptions = configOptions.filter(
-    (option) =>
-      option.options.length > 0 &&
-      option !== modelOption &&
-      option !== thoughtOption &&
-      option !== speedOption &&
-      option !== modeOption
-  )
+  const { mode: modeOption, more: moreOptions } = settings
   const providerItems = useMemo(
     () => availableProviders.map((provider) => ({ value: provider.id, label: provider.name })),
     [availableProviders]
@@ -331,9 +237,16 @@ export const SessionComposer = memo(function SessionComposer({
   }, [streamId])
 
   const handleSelectConfigOption = useCallback(
-    (configId: string, value: string) => {
+    (
+      configId: string,
+      value: string,
+      onSettled?: (options?: Array<AcpConfigOptionDto>) => void
+    ) => {
       if (activeProvider) {
-        setConfigMutation.mutate({ id: activeProvider.id, configId, value, streamId })
+        setConfigMutation.mutate(
+          { id: activeProvider.id, configId, value, streamId },
+          { onSettled: (data) => onSettled?.(data?.options) }
+        )
       }
     },
     [activeProvider, setConfigMutation, streamId]
@@ -411,43 +324,44 @@ export const SessionComposer = memo(function SessionComposer({
         </Button>
       ) : null}
 
-      {modelOption ? (
-        <ConfigOptionSelect
-          choices={modelChoices}
-          disabled={configDisabled}
-          icon={<ModelIcon className="size-3.5 shrink-0" />}
-          maxWidthClass="max-w-44"
-          onSelect={handleSelectConfigOption}
-          option={modelOption}
-        />
-      ) : null}
-
-      {thoughtOption ? (
-        <ConfigOptionSelect
-          disabled={configDisabled}
-          maxWidthClass="max-w-32"
-          onSelect={handleSelectConfigOption}
-          option={thoughtOption}
-        />
-      ) : null}
-
-      {speedOption ? (
-        <ConfigOptionSelect
-          disabled={configDisabled}
-          icon={<LightningBoltIcon className="size-3.5 shrink-0" />}
-          maxWidthClass="max-w-28"
-          onSelect={handleSelectConfigOption}
-          option={speedOption}
-        />
-      ) : null}
-
+      <ModelPicker
+        key={activeProvider?.id}
+        settings={settings}
+        disabled={preparing || isStreaming}
+        pending={setConfigMutation.isPending ? setConfigMutation.variables : undefined}
+        onSelect={handleSelectConfigOption}
+      />
       {modeOption ? (
-        <ConfigOptionSelect
-          option={modeOption}
+        <Select
           disabled={configDisabled}
-          maxWidthClass="max-w-32"
-          onSelect={handleSelectConfigOption}
-        />
+          items={modeOption.options.map((choice) => ({ value: choice.value, label: choice.name }))}
+          onValueChange={(value) => {
+            if (value !== null && value !== modeOption.currentValue) {
+              handleSelectConfigOption(modeOption.id, value)
+            }
+          }}
+          value={modeOption.currentValue}
+        >
+          <SelectTrigger
+            aria-label={modeOption.name}
+            className="h-6 min-h-6 w-auto min-w-0 max-w-32 px-2 text-xs"
+            size="sm"
+            variant="ghost"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectPopup>
+            {modeOption.options.map((choice) => (
+              <SelectItem
+                key={choice.value}
+                value={choice.value}
+                title={choice.description ?? undefined}
+              >
+                {choice.name}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
       ) : null}
       {moreOptions.length ? (
         <Menu>
