@@ -1,6 +1,13 @@
-import { ChevronDownIcon, ChevronRightIcon } from '@renderer/components/icons'
+import { ChevronDownIcon, ChevronRightIcon, FolderIcon } from '@renderer/components/icons'
 import { Button } from '@renderer/components/ui/button'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
 import { Spinner } from '@renderer/components/ui/spinner'
 import {
   getAgentStreamSnapshot,
@@ -9,11 +16,79 @@ import {
 } from '@renderer/lib/agent-stream'
 import type { AgentTurn } from '@renderer/lib/agent-stream'
 import { memo, useCallback, useState, useSyncExternalStore } from 'react'
+import { useSessionContext } from './session-context'
+import { useSessionsWorkspace } from './sessions-workspace'
 
 export interface SessionMessagesProps {
   readonly streamId?: string
   readonly headingLevel?: 'h1' | 'h2'
   readonly headingId?: string
+}
+
+const noProject = { value: '', label: 'No project' }
+
+function SessionProject(): React.JSX.Element | null {
+  const { sessionId, projectId, envLocked } = useSessionContext()
+  const { projectsById, onChangeDraftProject } = useSessionsWorkspace()
+  const project = projectId ? projectsById.get(projectId) : undefined
+  if (projectId && !project) {
+    return null
+  }
+
+  const icon = project ? <FolderIcon aria-hidden="true" className="size-3.5 shrink-0" /> : null
+  if (envLocked || projectsById.size === 0) {
+    return (
+      <p className="flex h-7 max-w-full items-center gap-1 text-sm text-muted-foreground">
+        {icon}
+        <span className="truncate" title={project?.name}>
+          {project?.name ?? noProject.label}
+        </span>
+      </p>
+    )
+  }
+
+  const items = [
+    noProject,
+    ...Array.from(projectsById.values(), ({ id, name }) => ({ value: id, label: name }))
+  ]
+  const selected = projectId ?? noProject.value
+  return (
+    <Select
+      items={items}
+      onValueChange={(value) => {
+        if (value === null || value === selected) {
+          return
+        }
+        const next = value === noProject.value ? null : projectsById.get(value)
+        if (next !== undefined) {
+          onChangeDraftProject(sessionId, next)
+        }
+      }}
+      value={selected}
+    >
+      <SelectTrigger
+        aria-label="Project"
+        className="w-auto max-w-full min-w-0 gap-1 px-2 focus-visible:bg-accent"
+        size="sm"
+        title={project?.name}
+        variant="ghost"
+      >
+        {icon}
+        <SelectValue />
+      </SelectTrigger>
+      <SelectPopup
+        align="center"
+        alignItemWithTrigger={false}
+        className="min-w-44 max-w-[min(20rem,100cqw-2rem)]"
+      >
+        {items.map(({ value, label }) => (
+          <SelectItem className="*:truncate" key={value} label={label} title={label} value={value}>
+            {label}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </Select>
+  )
 }
 
 const TurnView = memo(function TurnView({
@@ -166,7 +241,10 @@ export const SessionMessages = memo(function SessionMessages({
     }
     return (
       <div className="session-empty">
-        <Heading id={headingId}>Spark Lance</Heading>
+        <div className="session-empty-content">
+          <Heading id={headingId}>Spark Lance</Heading>
+          <SessionProject />
+        </div>
       </div>
     )
   }

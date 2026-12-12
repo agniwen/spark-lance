@@ -49,19 +49,29 @@ function basenameOf(path: string): string {
   return parts.at(-1) ?? path
 }
 
+type DraftEnvironment = Pick<
+  SessionDto,
+  'projectId' | 'envMode' | 'cwd' | 'worktreePath' | 'branch'
+>
+
+function draftProjectDefaults(project: ProjectDto | null): DraftEnvironment {
+  return {
+    projectId: project?.id ?? null,
+    envMode: project && project.roots.length === 1 ? project.defaultEnvMode : 'local',
+    cwd: project?.roots[0] ?? null,
+    worktreePath: null,
+    branch: null
+  }
+}
+
 export function createDraftSession(project: ProjectDto | null): SessionDto {
   const now = Date.now()
   const defaultLayout = createDefaultSessionTiling()
-  const primaryCwd = project?.roots[0] ?? null
   return {
     id: crypto.randomUUID(),
-    projectId: project?.id ?? null,
+    ...draftProjectDefaults(project),
     title: 'New session',
-    envMode: project && project.roots.length === 1 ? project.defaultEnvMode : 'local',
     envLocked: false,
-    cwd: primaryCwd,
-    worktreePath: null,
-    branch: null,
     layoutJson: serializeSessionLayout(defaultLayout),
     activePanelId: PRIMARY_PANEL_ID,
     createdAtMs: now,
@@ -87,6 +97,7 @@ export interface SessionsWorkspaceContextValue {
   readonly hotkeysEnabled: boolean
   readonly ensureDraftSession: () => void
   readonly onUpdateLayout: (sessionId: string, layoutJson: string, activePanelId: string) => void
+  readonly onChangeDraftProject: (sessionId: string, project: ProjectDto | null) => void
   readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
   readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<SessionDto | null>
 }
@@ -267,19 +278,20 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
     [activePersisted, draftSession, invalidateWorkspace, navigate, setDraftSession]
   )
 
-  const handleChangeDraftEnv = useCallback(
-    (sessionId: string, envMode: EnvMode, branch: string | null): void => {
+  const updateDraftEnvironment = useCallback(
+    (
+      sessionId: string,
+      changes: DraftEnvironment | Pick<DraftEnvironment, 'envMode' | 'branch'>
+    ): void => {
       if (draftSession?.id === sessionId && !draftSession.envLocked) {
-        setDraftSession({ ...draftSession, envMode, branch })
+        setDraftSession({ ...draftSession, ...changes })
         return
       }
       const existing = activePersisted.find((session) => session.id === sessionId)
       if (!existing || existing.envLocked) {
         return
       }
-      void orpc.session.save
-        .call({ ...existing, envMode, branch })
-        .then(() => invalidateWorkspace())
+      void orpc.session.save.call({ ...existing, ...changes }).then(() => invalidateWorkspace())
     },
     [activePersisted, draftSession, invalidateWorkspace, setDraftSession]
   )
@@ -441,7 +453,9 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
       hotkeysEnabled: dialogState === null,
       ensureDraftSession,
       onUpdateLayout: handleUpdateLayout,
-      onChangeDraftEnv: handleChangeDraftEnv,
+      onChangeDraftProject: (id, project) =>
+        updateDraftEnvironment(id, draftProjectDefaults(project)),
+      onChangeDraftEnv: (id, envMode, branch) => updateDraftEnvironment(id, { envMode, branch }),
       onBeforeFirstSend: handleBeforeFirstSend
     }),
     [
@@ -450,11 +464,11 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
       draftSession,
       ensureDraftSession,
       handleBeforeFirstSend,
-      handleChangeDraftEnv,
       handleUpdateLayout,
       projectsById,
       repoInfoByRoot,
-      sessionsQuery.isPending
+      sessionsQuery.isPending,
+      updateDraftEnvironment
     ]
   )
 
@@ -498,7 +512,13 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
               dialogState.repoRoot
             )
           } else if (dialogState?.kind === 'remove-project' && returnValue === 'remove-project') {
-            void orpc.project.delete.call({ id: dialogState.project.id }).then(invalidateWorkspace)
+            const projectId = dialogState.project.id
+            void orpc.project.delete.call({ id: projectId }).then(() => {
+              setDraftSession((draft) =>
+                draft?.projectId === projectId ? { ...draft, ...draftProjectDefaults(null) } : draft
+              )
+              return invalidateWorkspace()
+            })
           }
         }}
       >

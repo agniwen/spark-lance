@@ -27,11 +27,20 @@
   overflow: hidden;
 }
 
-.session-empty :is(h1, h2) {
+.session-empty-content {
   position: absolute;
-  inset-inline: 0;
-  inset-block-start: max(24px, calc((100cqh - var(--grid-panel-header-height) - 120px) / 2));
+  inset-inline: 16px;
+  inset-block-start: clamp(28px, calc((100cqh - var(--grid-panel-header-height) - 120px) / 2), 50%);
+  display: flex;
+  max-inline-size: 20rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-inline: auto;
   transform: translateY(-50%);
+}
+
+.session-empty :is(h1, h2) {
   font-size: 18px;
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
