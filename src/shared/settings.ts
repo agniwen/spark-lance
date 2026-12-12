@@ -1,6 +1,8 @@
 import { type } from 'arktype'
 
-export const acpProviderIdSchema = type("'grok' | 'codex' | 'pi' | 'claude'")
+export const acpProviderIdSchema = type(
+  "'grok' | 'codex' | 'pi' | 'claude' | 'opencode' | 'antigravity'"
+)
 export const providerAccent = type("'neutral' | 'blue' | 'violet' | 'green' | 'amber' | 'rose'")
 export const providerEnvName = type('/^[A-Za-z_][A-Za-z0-9_]*$/')
 export const providerModelPreference = type({
@@ -56,7 +58,9 @@ export const settingsFileSchema = type({
       'grok?': providerOverride,
       'codex?': providerOverride,
       'claude?': providerOverride,
-      'pi?': providerOverride
+      'pi?': providerOverride,
+      'opencode?': providerOverride,
+      'antigravity?': providerOverride
     }
   }
 })

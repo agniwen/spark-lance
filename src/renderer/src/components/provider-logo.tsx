@@ -1,3 +1,6 @@
+import antigravityLogo from '@renderer/assets/providers/google-antigravity.svg'
+import opencodeLogo from '@renderer/assets/providers/opencode.svg'
+import opencodeDarkLogo from '@renderer/assets/providers/opencode-dark.svg'
 import claudeLogo from '@renderer/assets/providers/claude-code.svg'
 import codexLogo from '@renderer/assets/providers/codex.svg'
 import grokLogo from '@renderer/assets/providers/grok.svg'
@@ -6,6 +9,8 @@ import { cn } from '@renderer/lib/utils'
 import type { AcpProviderAccent, AcpProviderId } from '../../../shared/contract'
 
 const providerLogos = {
+  antigravity: antigravityLogo,
+  opencode: opencodeLogo,
   claude: claudeLogo,
   codex: codexLogo,
   grok: grokLogo,
@@ -42,8 +47,17 @@ export function ProviderLogo({
       aria-hidden="true"
       className={cn('inline-grid size-5 shrink-0 place-items-center', className)}
     >
-      {id === 'claude' ? (
-        <img alt="" className="size-full object-contain" src={claudeLogo} />
+      {id === 'opencode' ? (
+        <>
+          <img alt="" className="size-full object-contain dark:hidden" src={opencodeLogo} />
+          <img
+            alt=""
+            className="hidden size-full object-contain dark:block"
+            src={opencodeDarkLogo}
+          />
+        </>
+      ) : id === 'claude' || id === 'antigravity' ? (
+        <img alt="" className="size-full object-contain" src={providerLogos[id]} />
       ) : (
         <span
           className={cn(

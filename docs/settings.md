@@ -35,7 +35,7 @@
 - 回复过程中，`chat.followUpBehavior` 默认为 `queue`（排队），也可设为 `steer`（引导当前回复）。`shortcuts.submitMessage` 执行默认操作，`shortcuts.submitAlternate` 执行另一种操作。默认按键分别为 Enter 和 Mod+Enter，Shift+Enter 换行。未在回复时，默认的 Mod+Enter 仍可换行。开启 `submitWithModEnter` 后分别为 Mod+Enter 和 Mod+Shift+Enter，Enter 也可换行。
 - 快捷键数组替换对应操作的整组默认绑定。空数组禁用该操作的快捷键。Mod 在 macOS 上表示 Command，在其他平台表示 Control。相同操作的等价按键只显示一次。不同操作的快捷键在作用范围重叠时不能冲突。
 - 自定义发送和换行键的优先级高于 General 中的发送偏好。交换按键时应一起修改涉及的 `submitMessage`、`submitAlternate` 和 `insertLineBreak`，以免与另一项默认值冲突。
-- `providers.overrides` 的每个条目代表已添加的 Provider。支持 `codex`、`claude`、`grok` 和 `pi`。默认 Provider 必须存在且启用。添加条目不会自动安装工具或登录账号。
+- `providers.overrides` 的每个条目代表已添加的 Provider。支持 `codex`、`claude`、`grok`、`pi`、`opencode` 和 `antigravity`。后两者默认分别启动本地的 `opencode acp` 和 `agy acp`。默认 Provider 必须存在且启用。添加条目不会自动安装工具或登录账号。
 - 可设置 `enabled`、`displayName`、`accent`、`customCommand`、`customArgs`、`models` 和 `environment`。启动参数使用字符串数组。模型偏好包含 `id`、`favorite` 和 `hidden`。
 
 ## 本机密钥与启动确认

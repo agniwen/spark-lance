@@ -17,7 +17,14 @@ import type { BridgePackage } from './managed-bridge'
 
 const execFileAsync = promisify(execFile)
 
-export const PROVIDER_ORDER: ReadonlyArray<AcpProviderId> = ['grok', 'codex', 'pi', 'claude']
+export const PROVIDER_ORDER: ReadonlyArray<AcpProviderId> = [
+  'grok',
+  'codex',
+  'pi',
+  'claude',
+  'opencode',
+  'antigravity'
+]
 
 interface ProviderPreset {
   readonly id: AcpProviderId
@@ -33,6 +40,26 @@ interface ProviderPreset {
 }
 
 const PROVIDER_PRESETS: Record<AcpProviderId, ProviderPreset> = {
+  opencode: {
+    id: 'opencode',
+    name: 'OpenCode',
+    description: 'OpenCode CLI via native ACP',
+    transportNote: 'Native ACP (opencode acp)',
+    nativeBinary: 'opencode',
+    nativeArgs: ['acp'],
+    nativeEnv: {},
+    adapterBinaries: []
+  },
+  antigravity: {
+    id: 'antigravity',
+    name: 'Antigravity',
+    description: 'Google Antigravity CLI via native ACP',
+    transportNote: 'Native ACP (agy acp)',
+    nativeBinary: 'agy',
+    nativeArgs: ['acp'],
+    nativeEnv: {},
+    adapterBinaries: []
+  },
   grok: {
     id: 'grok',
     name: 'Grok',
@@ -171,6 +198,8 @@ export function buildAugmentedEnv(baseEnv: NodeJS.ProcessEnv = process.env): Nod
       : [
           ...existing,
           join(home, '.grok', 'bin'),
+          join(home, '.opencode', 'bin'),
+          join(home, '.antigravity', 'bin'),
           join(home, '.local', 'bin'),
           join(home, 'Library', 'pnpm'),
           ...collectNvmBinDirs(home),

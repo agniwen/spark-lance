@@ -37,7 +37,9 @@ test('only lists explicitly added providers even if their CLI or bridge is on PA
       'grok',
       'codex',
       'pi',
-      'claude'
+      'claude',
+      'opencode',
+      'antigravity'
     ])
     expect(await store.resolveLaunchSpec('claude')).toEqual(null)
 
@@ -301,3 +303,28 @@ function openSettings(root: string) {
   settings.initialize()
   return settings
 }
+
+test('native OpenCode and Antigravity use local ACP binaries without a bridge install', async () => {
+  await withTempSettings(async (root) => {
+    const store = new AcpProviderStore(openSettings(root), {
+      resolveBinary: (command) =>
+        ['agy', 'opencode'].includes(command) ? '/test/' + command : null,
+      readVersion: async () => 'test',
+      installBridge: async () => {
+        throw new Error('Unexpected install')
+      }
+    })
+    for (const [id, binary] of [
+      ['antigravity', 'agy'],
+      ['opencode', 'opencode']
+    ] as const) {
+      await store.addProvider(id)
+      const spec = await store.resolveLaunchSpec(id)
+      expect(spec?.command).toEqual('/test/' + binary)
+      expect(spec?.args).toEqual(['acp'])
+    }
+    const missing = new AcpProviderStore(openSettings(root), { resolveBinary: () => null })
+    expect(await missing.resolveLaunchSpec('opencode')).toEqual(null)
+    expect(await missing.resolveLaunchSpec('antigravity')).toEqual(null)
+  })
+})
