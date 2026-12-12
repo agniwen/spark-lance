@@ -17,6 +17,7 @@ export const shortcuts = {
   renameSession: { label: 'Rename session', scope: 'session' },
   archiveSession: { label: 'Archive session', scope: 'session' },
   submitMessage: { label: 'Send message', scope: 'composer' },
+  submitAlternate: { label: 'Alternate send while replying', scope: 'composer' },
   insertLineBreak: { label: 'Insert line break', scope: 'composer' },
   undo: { label: 'Undo', scope: 'composer' },
   redo: { label: 'Redo', scope: 'composer' },
@@ -33,7 +34,10 @@ export const shortcutGroups: ReadonlyArray<{ title: string; actions: ReadonlyArr
   [
     { title: 'Workspace', actions: ['toggleSidebar', 'toggleSidePanel'] },
     { title: 'Sessions', actions: ['renameSession', 'archiveSession'] },
-    { title: 'Chat', actions: ['submitMessage', 'insertLineBreak', 'undo', 'redo'] },
+    {
+      title: 'Chat',
+      actions: ['submitMessage', 'submitAlternate', 'insertLineBreak', 'undo', 'redo']
+    },
     {
       title: 'Terminal',
       actions: ['findTerminal', 'nextMatch', 'previousMatch', 'closeSearch', 'renameTerminal']
@@ -52,7 +56,8 @@ export function defaultBindings(
     renameSession: ['F2'],
     archiveSession: ['Delete'],
     submitMessage: [submitWithModEnter ? 'Mod+Enter' : 'Enter'],
-    insertLineBreak: ['Shift+Enter', submitWithModEnter ? 'Enter' : 'Mod+Enter'],
+    submitAlternate: [submitWithModEnter ? 'Mod+Shift+Enter' : 'Mod+Enter'],
+    insertLineBreak: submitWithModEnter ? ['Shift+Enter', 'Enter'] : ['Shift+Enter'],
     undo: mac ? ['Mod+Z', 'Control+Z'] : ['Mod+Z'],
     redo: mac ? ['Mod+Shift+Z', 'Control+Shift+Z', 'Control+Y'] : ['Mod+Shift+Z', 'Mod+Y'],
     findTerminal: mac ? ['Mod+F', 'Control+F'] : ['Mod+F'],

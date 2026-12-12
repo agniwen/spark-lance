@@ -62,6 +62,22 @@ test('creates sparse defaults and a schema covering every shortcut', () =>
     expect(parseJson(read(store.path))).toEqual(emptyFile)
   }))
 
+test('follow-up behavior and alternate send bindings round-trip through settings', () =>
+  withSettings((store) => {
+    const start = store.initialize()
+    expect(start.followUpBehavior).toEqual('queue')
+    const next = store.update(start.revision, {
+      followUpBehavior: 'steer',
+      shortcuts: { submitAlternate: ['Mod+J', 'Mod+J'] }
+    })
+    expect(next.followUpBehavior).toEqual('steer')
+    expect(next.shortcuts.submitAlternate).toEqual(['Mod+J'])
+    expect(reopen(store).initialize().followUpBehavior).toEqual('steer')
+    throws(() => decodeSettings({ chat: { followUpBehavior: 'cancel' } }, {}))
+    store.update(next.revision, { followUpBehavior: 'queue', shortcuts: {} })
+    expect(parseJson(read(store.path))).toEqual(emptyFile)
+  }))
+
 test('imports legacy preferences and providers once without copying secret values to the home', () =>
   withSettings(async (store) => {
     const old = join(store.userData, 'acp-settings.json')
@@ -284,9 +300,20 @@ test('normalizes equivalent shortcuts on the host platform and rejects contextua
     'Mod+K',
     'Meta+K'
   ])
+  expect(
+    decodeSettings({ shortcuts: { insertLineBreak: ['Cmd+Enter'] } }, {}, 'mac').shortcuts
+  ).toEqual({
+    insertLineBreak: ['Mod+Enter'],
+    submitAlternate: []
+  })
   throws(
-    () => decodeSettings({ shortcuts: { submitMessage: ['Cmd+Enter'] } }, {}, 'mac'),
-    /insertLineBreak/
+    () =>
+      decodeSettings(
+        { shortcuts: { submitAlternate: ['Mod+Enter'], submitMessage: ['Cmd+Enter'] } },
+        {},
+        'mac'
+      ),
+    /submitAlternate/
   )
   expect(
     decodeSettings({ shortcuts: { renameSession: ['F2'], renameTerminal: ['F2'] } }, {}).shortcuts

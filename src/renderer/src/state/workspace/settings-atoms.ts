@@ -63,6 +63,7 @@ const fallback: SettingsSnapshot = {
   providerVersion: 0,
   theme: 'system',
   submitWithModEnter: false,
+  followUpBehavior: 'queue',
   shortcuts: {},
   source: 'defaults',
   error: null,
@@ -140,6 +141,12 @@ export const updateSettingsAtom = atom(null, async (get, _set, patch: Preference
 export const themeAtom = atom(
   (get) => get(settingsAtom).theme,
   (_get, set, theme: ThemePreference) => set(updateSettingsAtom, { theme })
+)
+
+export const followUpBehaviorAtom = atom(
+  (get) => get(settingsAtom).followUpBehavior,
+  (_get, set, followUpBehavior: SettingsSnapshot['followUpBehavior']) =>
+    set(updateSettingsAtom, { followUpBehavior })
 )
 
 export const submitWithModEnterAtom = atom(

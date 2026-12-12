@@ -25,7 +25,11 @@ import { Switch } from '@renderer/components/ui/switch'
 import { sameKeys } from '@renderer/lib/shortcuts'
 import { shortcutsAtom, shortcutDefaultsAtom } from '@renderer/state/workspace/shortcut-atoms'
 import { lastSessionIdAtom } from '@renderer/state/workspace/session-ui-store'
-import { submitWithModEnterAtom, themeAtom } from '@renderer/state/workspace/settings-atoms'
+import {
+  followUpBehaviorAtom,
+  submitWithModEnterAtom,
+  themeAtom
+} from '@renderer/state/workspace/settings-atoms'
 import type { ThemePreference } from '@renderer/state/workspace/settings-atoms'
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
 import { Link, useSearch } from '@tanstack/react-router'
@@ -37,9 +41,15 @@ const themeItems: Array<{ value: ThemePreference; label: string }> = [
   { value: 'dark', label: 'Dark' }
 ]
 
+const followUpItems = [
+  { value: 'queue' as const, label: 'Queue' },
+  { value: 'steer' as const, label: 'Steer' }
+]
+
 export function SettingsPage(): React.JSX.Element {
   const search = useSearch({ from: '/_workspace/settings' })
   const activeTab = search.tab ?? 'general'
+  const [behavior, setBehavior] = useAtom(followUpBehaviorAtom)
   const [theme, setTheme] = useAtom(themeAtom)
   const [submitWithModEnter, setSubmitWithModEnter] = useAtom(submitWithModEnterAtom)
   const lastSessionId = useAtomValue(lastSessionIdAtom)
@@ -47,6 +57,7 @@ export function SettingsPage(): React.JSX.Element {
   const bindings = useAtomValue(shortcutsAtom)
   const defaults = useAtomValue(shortcutDefaultsAtom)
   const customSubmit =
+    !sameKeys(bindings.submitAlternate, defaults.submitAlternate) ||
     !sameKeys(bindings.submitMessage, defaults.submitMessage) ||
     !sameKeys(bindings.insertLineBreak, defaults.insertLineBreak)
   const submitShortcutLabel = formatForDisplay('Mod+Enter', {
@@ -154,6 +165,32 @@ export function SettingsPage(): React.JSX.Element {
                 </SettingsGroup>
 
                 <SettingsGroup title="Chat">
+                  <SettingsItem label="Send while agent is replying">
+                    <Select
+                      items={followUpItems}
+                      value={behavior}
+                      onValueChange={(value) => {
+                        if (value !== null) {
+                          void setBehavior(value)
+                        }
+                      }}
+                    >
+                      <SelectTrigger
+                        aria-label="Send while agent is replying"
+                        className="w-36"
+                        size="sm"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectPopup>
+                        {followUpItems.map(({ value, label }) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectPopup>
+                    </Select>
+                  </SettingsItem>
                   {customSubmit ? (
                     <Link
                       to="/settings"

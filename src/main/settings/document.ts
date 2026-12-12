@@ -82,6 +82,13 @@ function validatedShortcuts(file: SettingsFile, os: HotkeyPlatform) {
       )
     ]
   }
+  // Keep older shortcut files valid when the new default was already in use.
+  if (
+    !file.shortcuts?.submitAlternate &&
+    shortcutConflict(keys, 'submitAlternate', keys.submitAlternate, os)
+  ) {
+    keys.submitAlternate = []
+  }
   for (const id of shortcutIds) {
     const conflict = shortcutConflict(keys, id, keys[id], os)
     if (conflict) {
@@ -206,6 +213,12 @@ export function changePreferences(current: SettingsFile, patch: PreferencesPatch
   }
   if (patch.submitWithModEnter !== undefined) {
     file.chat = { ...file.chat, submitWithModEnter: patch.submitWithModEnter || undefined }
+  }
+  if (patch.followUpBehavior !== undefined) {
+    file.chat = {
+      ...file.chat,
+      followUpBehavior: patch.followUpBehavior === 'queue' ? undefined : patch.followUpBehavior
+    }
   }
   if (patch.shortcuts !== undefined) {
     const next = { ...file.shortcuts }

@@ -18,10 +18,10 @@ test('every command appears once and both send preferences have conflict-free de
       expect(shortcutConflict(keys, id, keys[id])).toEqual(null)
     }
     expect(keys.submitMessage).toEqual([submitWithModEnter ? 'Mod+Enter' : 'Enter'])
-    expect(keys.insertLineBreak).toEqual([
-      'Shift+Enter',
-      submitWithModEnter ? 'Enter' : 'Mod+Enter'
-    ])
+    expect(keys.submitAlternate).toEqual([submitWithModEnter ? 'Mod+Shift+Enter' : 'Mod+Enter'])
+    expect(keys.insertLineBreak).toEqual(
+      submitWithModEnter ? ['Shift+Enter', 'Enter'] : ['Shift+Enter']
+    )
   }
 })
 

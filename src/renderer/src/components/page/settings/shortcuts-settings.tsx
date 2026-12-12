@@ -12,6 +12,7 @@ import {
   shortcuts
 } from '@renderer/lib/shortcuts'
 import type { Bindings, ShortcutId } from '@renderer/lib/shortcuts'
+import { followUpBehaviorAtom } from '@renderer/state/workspace/settings-atoms'
 import { shortcutsAtom, shortcutDefaultsAtom } from '@renderer/state/workspace/shortcut-atoms'
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
 import { useAtom, useAtomValue } from 'jotai'
@@ -29,7 +30,13 @@ function ShortcutRow({ id }: { id: ShortcutId }) {
   const addButton = useRef<HTMLButtonElement>(null)
   const errorId = useId()
   const keys = bindings[id]
-  const label = shortcuts[id].label
+  const behavior = useAtomValue(followUpBehaviorAtom)
+  const label =
+    id === 'submitMessage'
+      ? 'Send message · ' + (behavior === 'queue' ? 'Queue' : 'Steer') + ' while replying'
+      : id === 'submitAlternate'
+        ? (behavior === 'queue' ? 'Steer' : 'Queue') + ' while replying'
+        : shortcuts[id].label
   const modified = !sameKeys(keys, defaults[id])
 
   function edit(target: number | null) {

@@ -32,6 +32,7 @@ const shortcutSettings = type({
   'renameSession?': keyList,
   'archiveSession?': keyList,
   'submitMessage?': keyList,
+  'submitAlternate?': keyList,
   'insertLineBreak?': keyList,
   'undo?': keyList,
   'redo?': keyList,
@@ -42,11 +43,12 @@ const shortcutSettings = type({
   'renameTerminal?': keyList
 })
 
+const followUpBehavior = type("'queue' | 'steer'")
 const theme = type("'light' | 'dark' | 'system'")
 export const settingsFileSchema = type({
   '$schema?': 'string',
   'appearance?': { 'theme?': theme },
-  'chat?': { 'submitWithModEnter?': 'boolean' },
+  'chat?': { 'submitWithModEnter?': 'boolean', 'followUpBehavior?': followUpBehavior },
   'shortcuts?': shortcutSettings,
   'providers?': {
     'defaultProviderId?': acpProviderIdSchema.or('null'),
@@ -63,6 +65,7 @@ export const settingsJsonSchema = settingsFileSchema.toJsonSchema()
 export const preferencesSchema = type({
   'theme?': theme,
   'submitWithModEnter?': 'boolean',
+  'followUpBehavior?': followUpBehavior,
   'shortcuts?': shortcutSettings
 })
 
@@ -71,6 +74,7 @@ export const settingsSnapshotSchema = type({
   providerVersion: 'number',
   theme,
   submitWithModEnter: 'boolean',
+  followUpBehavior,
   shortcuts: shortcutSettings,
   source: "'file' | 'last-good' | 'defaults'",
   error: 'string | null',
@@ -78,6 +82,7 @@ export const settingsSnapshotSchema = type({
   review: 'string | null'
 })
 
+export type FollowUpBehavior = typeof followUpBehavior.infer
 export type SettingsFile = typeof settingsFileSchema.infer
 export type PreferencesPatch = typeof preferencesSchema.infer
 export type SettingsSnapshot = typeof settingsSnapshotSchema.infer

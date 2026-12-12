@@ -124,6 +124,7 @@ export class SettingsStore implements ProviderSettingsRepository {
       revision: this.revision,
       providerVersion: this.providerVersion,
       theme: file.appearance?.theme ?? 'system',
+      followUpBehavior: file.chat?.followUpBehavior ?? 'queue',
       submitWithModEnter: file.chat?.submitWithModEnter ?? false,
       shortcuts: Object.fromEntries(
         Object.entries(shortcuts).map(([key, value]) => [key, [...value]])

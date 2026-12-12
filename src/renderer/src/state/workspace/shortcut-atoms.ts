@@ -1,4 +1,4 @@
-import { bindingOverrides, defaultBindings, readBindings } from '@renderer/lib/shortcuts'
+import { bindingOverrides, defaultBindings, readBindings, sameKeys } from '@renderer/lib/shortcuts'
 import type { Bindings } from '@renderer/lib/shortcuts'
 import { atom } from 'jotai'
 import {
@@ -17,3 +17,15 @@ export const shortcutsAtom = atom(
     return set(updateSettingsAtom, { shortcuts: shortcutPreferences(keys) })
   }
 )
+
+export const idleComposerShortcutsAtom = atom((get): Bindings => {
+  const keys = get(shortcutsAtom)
+  // Mod+Enter used to insert a line break. Keep that behavior outside replies with default keys.
+  const keepLineBreak =
+    sameKeys(keys.submitAlternate, ['Mod+Enter']) && sameKeys(keys.insertLineBreak, ['Shift+Enter'])
+  return {
+    ...keys,
+    submitAlternate: [],
+    insertLineBreak: keepLineBreak ? ['Shift+Enter', 'Mod+Enter'] : keys.insertLineBreak
+  }
+})
