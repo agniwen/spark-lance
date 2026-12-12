@@ -22,15 +22,11 @@ Project（本地工作区，支持多根目录有序列表）
 
 ### 2.1 多根目录 Project 与 Worktree 策略
 
-- **多根目录 Project（[ADR-0002](./adr/0002-multi-root-projects.md)）**：
-  - 一个 `Project` 持有有序的本地根目录列表 `roots[]`。
-  - 启动 Agent 或新建 `Terminal` Tab 时，默认以**第 1 个根目录**作为主 `cwd`，其余根目录作为附加工作区目录传给外部 Agent。
-  - 多根目录 Project 下**不显示 Worktree / Branch 选择 UI**，所有 Session 直接在本地目录运行。
-- **单仓库 Project 的 Worktree 隔离（[ADR-0003](./adr/0003-session-scoped-worktree-lock.md)）**：
-  - 仅当 Project 只有 1 个根目录且为 Git 仓库时，在 `Draft Session` 阶段提供 `Local` / `Worktree` 模式及基准分支选择器。
-  - 发出第 1 条消息后立即创建托管 Worktree 并置 `envLocked = true`，后续禁止在同一 Session 内切换目录。
-  - 新建的托管 worktree 位于 `<spark-lance-home>/worktrees/<sessionId>/<repoName>`。macOS 写入 `.metadata_never_index` 禁止 Spotlight 索引。worktree 检出命名分支 `spark/<slug>`。
-  - 归档或删除 Session 时执行安全检查：若存在未提交改动或未合并提交，弹窗提示用户选择“保留 Worktree”或“强制清理”。
+一个 [Project](./adr/0002-multi-root-projects.md) 按顺序记录用户添加的根目录。选择项目时，应用识别根目录本身及普通文件夹下两层以内的 Git 仓库，跳过隐藏目录、常见依赖和构建目录、符号链接及其他仓库的关联 Worktree。
+
+- **Local** 使用项目第一个目录作为 `cwd`。Agent 在初始化时声明支持 `sessionCapabilities.additionalDirectories` 时，新建、加载和续接都会按顺序传入其余根目录，去重并排除 `cwd`。未声明该能力时只传主目录。
+- **Worktree** 在首发前选择有提交的仓库。发现八个及以内仓库时默认勾选可用仓库，更多时由用户选择。单仓库可选基准分支，多仓库各自使用当前分支，共用新分支名。工作区位于 `<spark-lance-home>/worktrees/<sessionId>/`。只有一个检出目录时直接进入该目录，多个时进入共同父目录。Agent 不会收到原仓库作为额外目录。
+- [会话隔离](./adr/0003-session-scoped-worktree-lock.md) 在首次发送时确定。Chat 与 Side Chat 各自持有 ACP 会话，共用项目工作区。Diff 可以显示全部或单个仓库。归档时逐个检查托管目录，发现本地变更或未合并提交时由用户决定保留或清理。
 
 Spark Lance home 默认为 `~/.sparklance`，可在启动应用前通过 `SPARK_LANCE_HOME` 指定其他目录。`tools/` 是应用管理的工具目录，`worktrees/` 存放新建的托管 worktree。用户偏好保存在 `settings.json`，详见[配置文件与恢复](./settings.md)。项目和会话数据库、窗口状态、Provider 加密密钥和已确认的启动配置指纹保留在 Electron 的 `userData` 目录。已有 worktree 仍按会话记录中的原路径访问。
 
@@ -89,6 +85,7 @@ CREATE TABLE sessions (
   env_locked     INTEGER NOT NULL DEFAULT 0,
   cwd            TEXT,                            -- Scratch Session 为 NULL
   worktree_path  TEXT,
+  worktrees      TEXT,                            -- 原仓库到各检出目录的 JSON 映射
   branch         TEXT,
   layout_json    TEXT NOT NULL,                   -- 序列化 TilingNode 与面板注册表实例
   active_panel_id TEXT NOT NULL,

@@ -14,4 +14,5 @@ A Project may attach one or more local root directories (a multi-repo workspace)
 ## Consequences
 
 - Session working directories and Git diff views must support multiple roots per Project instead of assuming a single `rootPath`.
-- Multi-root Projects always run directly against their local directories and intentionally hide Worktree/Branch selection UI; Worktree isolation is offered only for single-Git-repository Projects.
+- Local sessions use the first root as the working directory. Additional roots are supplied in order when the agent advertises support.
+- Worktree sessions use a shared directory with an isolated checkout for each selected repository. Each checkout starts from its own base and uses the same new branch name. The session retains the source and checkout paths for review and cleanup.

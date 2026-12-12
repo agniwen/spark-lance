@@ -22,7 +22,6 @@ function DraftSessionRoute(): React.JSX.Element | null {
 
   const project = draftSession.projectId ? projectsById.get(draftSession.projectId) : undefined
   const roots = project?.roots ?? []
-  const repoInfo = roots.length === 1 ? (repoInfoByRoot.get(roots[0]) ?? null) : null
 
   return (
     <SessionGrid
@@ -31,7 +30,7 @@ function DraftSessionRoute(): React.JSX.Element | null {
       onBeforeFirstSend={onBeforeFirstSend}
       onChangeDraftEnv={onChangeDraftEnv}
       onUpdateLayout={onUpdateLayout}
-      repoInfo={repoInfo}
+      repoInfoByRoot={repoInfoByRoot}
       roots={roots}
       session={draftSession}
     />

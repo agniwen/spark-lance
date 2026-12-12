@@ -1,6 +1,6 @@
 import { desc } from 'drizzle-orm'
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import type { AcpProviderId, EnvMode } from '../../shared/contract'
+import type { AcpProviderId, EnvMode, SessionDto } from '../../shared/contract'
 
 export const projects = sqliteTable(
   'projects',
@@ -42,6 +42,7 @@ export const sessions = sqliteTable(
     envLocked: integer('env_locked', { mode: 'boolean' }).notNull().default(false),
     cwd: text('cwd'),
     worktreePath: text('worktree_path'),
+    worktrees: text('worktrees', { mode: 'json' }).$type<NonNullable<SessionDto['worktrees']>>(),
     branch: text('branch'),
     layoutJson: text('layout_json').notNull(),
     activePanelId: text('active_panel_id').notNull(),

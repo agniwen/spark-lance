@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { existsSync, mkdirSync, rmdirSync, writeFileSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import type {
   GitDiffFileDto,
@@ -84,6 +85,38 @@ export async function getGitRepoInfo(rootPath: string): Promise<GitRepoInfoDto> 
     .filter((line) => line.length > 0)
 
   return { rootPath, isGitRepo: true, currentBranch, branches }
+}
+
+// Discover repositories without following symlinks, opening unrelated linked
+// worktrees or recursively walking dependency trees.
+export async function discoverRepositories(root: string): Promise<Array<GitRepoInfoDto>> {
+  const repos: Array<GitRepoInfoDto> = []
+  const ignored = new Set(['node_modules', 'vendor', 'target', 'dist', 'build'])
+  async function visit(path: string, depth: number) {
+    const entries = await readdir(path, { withFileTypes: true }).catch(() => [])
+    const git = entries.find((entry) => entry.name === '.git')
+    if (git) {
+      if (!depth || git.isDirectory()) {
+        const info = await getGitRepoInfo(path)
+        if (info.isGitRepo) {
+          repos.push(info)
+        }
+      }
+      return
+    }
+    if (depth >= 2) {
+      return
+    }
+    const dirs = entries.filter(
+      (entry) => entry.isDirectory() && !entry.name.startsWith('.') && !ignored.has(entry.name)
+    )
+    dirs.sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of dirs) {
+      await visit(join(path, entry.name), depth + 1)
+    }
+  }
+  await visit(root, 0)
+  return repos
 }
 
 function mapPorcelainStatus(xy: string): GitDiffStatus {
@@ -213,13 +246,17 @@ export interface CreateManagedWorktreeInput {
   readonly baseDir?: string
 }
 
-async function resolveUniqueBranchName(repoRoot: string, slug: string): Promise<string> {
+async function resolveUniqueBranchName(repoRoots: Array<string>, slug: string): Promise<string> {
   const baseName = `spark/${sanitizeBranchSlug(slug)}`
-  const existingRaw = await runGit(repoRoot, [
-    'for-each-ref',
-    '--format=%(refname:short)',
-    'refs/heads/spark'
-  ]).catch(() => '')
+  const existingRaw = (
+    await Promise.all(
+      repoRoots.map((repoRoot) =>
+        runGit(repoRoot, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/spark']).catch(
+          () => ''
+        )
+      )
+    )
+  ).join('\n')
   const existing = new Set(existingRaw.split('\n').map((line) => line.trim()))
   if (!existing.has(baseName)) {
     return baseName
@@ -234,22 +271,87 @@ async function resolveUniqueBranchName(repoRoot: string, slug: string): Promise<
 export async function createManagedWorktree(
   input: CreateManagedWorktreeInput
 ): Promise<{ readonly worktreePath: string; readonly branch: string }> {
+  return createManagedWorkspace({ ...input, repositories: [input] })
+}
+
+export async function createManagedWorkspace(input: {
+  readonly sessionId: string
+  readonly projectRoot?: string | null
+  readonly repositories: ReadonlyArray<{ repoRoot: string; baseBranch: string }>
+  readonly slug: string
+  readonly baseDir?: string
+}) {
+  if (!/^[a-z0-9_-]+$/i.test(input.sessionId)) {
+    throw new Error('Invalid workspace id')
+  }
+  const roots = input.repositories.map((repo) => repo.repoRoot)
+  if (!roots.length || new Set(roots).size !== roots.length) {
+    throw new Error('Choose distinct repositories.')
+  }
   const baseDir = input.baseDir ?? defaultManagedWorktreeBaseDir()
   const sessionBucket = join(baseDir, input.sessionId)
+  const branch = await resolveUniqueBranchName(roots, input.slug)
+  const worktrees: Array<{ repoRoot: string; worktreePath: string }> = []
+  const names = new Set<string>()
+  // Resolve every base before creating anything. Repositories can have
+  // different default branches even when they share a workspace branch.
+  const commits = await Promise.all(
+    input.repositories.map(async ({ repoRoot, baseBranch }) =>
+      (
+        await runGit(repoRoot, [
+          'rev-parse',
+          '--verify',
+          '--end-of-options',
+          baseBranch + '^{commit}'
+        ])
+      ).trim()
+    )
+  )
   mkdirSync(sessionBucket, { recursive: true })
-
   // Prevent macOS Spotlight from indexing managed worktrees. / 在 macOS 上阻止 Spotlight 索引托管 worktree。
   if (process.platform === 'darwin') {
-    mkdirSync(baseDir, { recursive: true })
     writeFileSync(join(baseDir, '.metadata_never_index'), '')
   }
-
-  const repoName = basename(input.repoRoot)
-  const worktreePath = join(sessionBucket, repoName)
-  const branch = await resolveUniqueBranchName(input.repoRoot, input.slug)
-
-  await runGit(input.repoRoot, ['worktree', 'add', '-b', branch, worktreePath, input.baseBranch])
-  return { worktreePath, branch }
+  try {
+    for (const [index, repoRoot] of roots.entries()) {
+      const nested = input.projectRoot ? relative(input.projectRoot, repoRoot) : ''
+      const name =
+        roots.length > 1 &&
+        nested !== '..' &&
+        nested &&
+        !nested.startsWith('..' + sep) &&
+        !isAbsolute(nested)
+          ? nested
+          : basename(repoRoot)
+      if (!name || name === '.' || name === '..') {
+        throw new Error('Invalid repository name.')
+      }
+      let folder = name
+      for (let suffix = 2; names.has(folder.toLowerCase()); suffix++) {
+        folder = name + '-' + suffix
+      }
+      names.add(folder.toLowerCase())
+      const worktreePath = join(sessionBucket, folder)
+      await runGit(repoRoot, ['worktree', 'add', '-b', branch, worktreePath, commits[index]])
+      worktrees.push({ repoRoot, worktreePath })
+    }
+  } catch (error) {
+    // Never force remove files a user or a checkout hook may have changed.
+    for (const [index, entry] of worktrees.entries()) {
+      try {
+        await removeManagedWorktree(entry.repoRoot, entry.worktreePath, false)
+        await runGit(entry.repoRoot, ['update-ref', '-d', 'refs/heads/' + branch, commits[index]])
+      } catch {
+        // Preserve a modified checkout or branch.
+      }
+    }
+    throw error
+  }
+  return {
+    worktreePath: worktrees.length === 1 ? worktrees[0].worktreePath : sessionBucket,
+    branch,
+    worktrees
+  }
 }
 
 async function countUnmergedCommits(worktreePath: string): Promise<number> {
@@ -300,7 +402,7 @@ export async function removeManagedWorktree(
   // 若会话目录下的 worktree 已全部移除，顺手清理空目录。
   const bucket = dirname(worktreePath)
   try {
-    rmSync(bucket, { recursive: false })
+    rmdirSync(bucket)
   } catch {
     // Ignore when bucket is non-empty or already removed. / 非空或已删除时忽略。
   }

@@ -308,8 +308,7 @@ const TerminalTabViewport = memo(function TerminalTabViewport({
 })
 
 export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JSX.Element {
-  const { sessionId, cwd, roots, worktreePath, isMultiRoot } = useSessionContext()
-  const availableRoots = worktreePath ? [worktreePath] : [...roots]
+  const { sessionId, cwd, terminalRoots: availableRoots } = useSessionContext()
   const listRef = useRef<HTMLDivElement>(null)
   const keys = useAtomValue(shortcutsAtom)
   const [paneStates, setPaneStates] = useAtom(terminalPaneStatesAtom)
@@ -460,7 +459,7 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {isMultiRoot && availableRoots.length > 1 ? (
+          {availableRoots.length > 1 ? (
             <Menu>
               <MenuTrigger
                 render={

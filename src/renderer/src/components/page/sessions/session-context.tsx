@@ -12,6 +12,7 @@ export type SessionAttentionStatus =
 export interface SessionContextValue {
   readonly sessionId: string
   readonly projectId: string | null
+  readonly terminalRoots: ReadonlyArray<string>
   readonly roots: ReadonlyArray<string>
   readonly cwd: string | null
   readonly worktreePath: string | null

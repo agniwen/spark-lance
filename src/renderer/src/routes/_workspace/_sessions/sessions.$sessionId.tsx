@@ -39,7 +39,6 @@ function SessionDetailRoute(): React.JSX.Element | null {
 
   const project = session.projectId ? projectsById.get(session.projectId) : undefined
   const roots = project?.roots ?? []
-  const repoInfo = roots.length === 1 ? (repoInfoByRoot.get(roots[0]) ?? null) : null
 
   return (
     <SessionGrid
@@ -49,7 +48,7 @@ function SessionDetailRoute(): React.JSX.Element | null {
       onRenameSession={onRenameSession}
       onChangeDraftEnv={onChangeDraftEnv}
       onUpdateLayout={onUpdateLayout}
-      repoInfo={repoInfo}
+      repoInfoByRoot={repoInfoByRoot}
       roots={roots}
       session={session}
     />

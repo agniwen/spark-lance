@@ -10,6 +10,13 @@ import { PatchDiff, WorkerPoolContext } from '@pierre/diffs/react'
 import { themeToTreeStyles } from '@pierre/trees'
 import type { GitStatusEntry, TreeThemeStyles } from '@pierre/trees'
 import { FileTree, useFileTree } from '@pierre/trees/react'
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
 import { Button } from '@renderer/components/ui/button'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { DIFF_HIGHLIGHT_OPTIONS } from '@renderer/lib/highlight-options'
@@ -23,7 +30,7 @@ import type { DiffPaneState } from '@renderer/state/workspace/session-ui-store'
 import { useResolvedThemeType } from '@renderer/hooks/use-theme-sync'
 import { useQuery } from '@tanstack/react-query'
 import { useAtom } from 'jotai'
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GitDiffFileDto, GitDiffStatus, GitRepoDiffDto } from '../../../../../shared/contract'
 import { useSessionContext } from './session-context'
 
@@ -169,12 +176,27 @@ function useSyncDiffFileTree(
 }
 
 export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Element {
-  const { sessionId, isScratch, isMultiRoot, roots, worktreePath, citeReference } =
-    useSessionContext()
+  const { sessionId, isScratch, isMultiRoot, roots, citeReference } = useSessionContext()
+  const [filter, setFilter] = useState('')
+  const selectedRoot = roots.includes(filter) ? filter : ''
   const activeRoots = useMemo(
-    () => (worktreePath ? [worktreePath] : [...roots]),
-    [roots, worktreePath]
+    () => (selectedRoot ? [selectedRoot] : [...roots]),
+    [roots, selectedRoot]
   )
+  const labels = useMemo(() => {
+    const taken = new Set<string>()
+    return new Map(
+      roots.map((root) => {
+        const name = root.split(/[\\/]/).at(-1) || root
+        let label = name
+        for (let suffix = 2; taken.has(label); suffix++) {
+          label = name + '-' + suffix
+        }
+        taken.add(label)
+        return [root, label]
+      })
+    )
+  }, [roots])
   const themeType = useResolvedThemeType()
   const treeThemeStyles = useVitesseTreeStyles(themeType)
   const [diffStates, setDiffStates] = useAtom(diffPaneStatesAtom)
@@ -201,7 +223,14 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
     refetchInterval: 5000
   })
 
-  const repos: ReadonlyArray<GitRepoDiffDto> = useMemo(() => diffQuery.data ?? [], [diffQuery.data])
+  const repos: ReadonlyArray<GitRepoDiffDto> = useMemo(
+    () =>
+      (diffQuery.data ?? []).map((repo) => ({
+        ...repo,
+        repoName: labels.get(repo.rootPath) ?? repo.repoName
+      })),
+    [diffQuery.data, labels]
+  )
   const entries = useMemo<ReadonlyArray<FlattenedDiffEntry>>(() => {
     return repos.flatMap((repo) =>
       repo.files.map((file) => ({
@@ -295,7 +324,7 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
   }
 
   const anyGitRepo = repos.some((repo) => repo.isGitRepo)
-  if (!diffQuery.isPending && repos.length > 0 && !anyGitRepo) {
+  if (!isMultiRoot && !diffQuery.isPending && repos.length > 0 && !anyGitRepo) {
     return (
       <div className="session-tool-empty">
         <p className="text-muted-foreground text-sm">This directory is not a Git repository.</p>
@@ -307,20 +336,46 @@ export const SessionDiffPane = memo(function SessionDiffPane(): React.JSX.Elemen
     <div className="session-diff-shell">
       <div className="session-tool-toolbar">
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-          {repos.flatMap((repo) =>
-            repo.isGitRepo && repo.branch
-              ? [
-                  <span className="session-branch-pill" key={repo.rootPath}>
-                    <GitBranchIcon className="size-3.5 shrink-0" />
-                    <span className="truncate">
-                      {isMultiRoot ? `${repo.repoName}: ${repo.branch}` : repo.branch}
-                    </span>
-                  </span>
-                ]
-              : []
-          )}
+          {isMultiRoot ? (
+            <Select
+              value={selectedRoot}
+              items={[
+                { value: '', label: 'All repos' },
+                ...Array.from(labels, ([value, label]) => ({ value, label }))
+              ]}
+              onValueChange={(value) => setFilter(value ?? '')}
+            >
+              <SelectTrigger
+                variant="ghost"
+                size="sm"
+                aria-label="Diff repository"
+                className="h-6 min-h-6 w-auto max-w-40 min-w-0 px-1.5 text-xs"
+              >
+                <GitBranchIcon className="size-3.5 shrink-0" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectPopup>
+                <SelectItem value="">All repos</SelectItem>
+                {Array.from(labels, ([root, name]) => (
+                  <SelectItem key={root} value={root} title={root}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          ) : null}
+          {repos.length === 1 && repos[0].branch ? (
+            <span className="session-branch-pill">
+              {!isMultiRoot ? <GitBranchIcon className="size-3.5 shrink-0" /> : null}
+              <span className="truncate">{repos[0].branch}</span>
+            </span>
+          ) : null}
           <span className="shrink-0 whitespace-nowrap text-muted-foreground text-xs tabular-nums">
-            {entries.length === 0 ? 'Clean working tree' : `${entries.length} files`}
+            {entries.length === 0
+              ? 'Clean working tree'
+              : entries.length === 1
+                ? '1 file'
+                : `${entries.length} files`}
           </span>
           {entries.length > 0 ? (
             <span className="session-diff-stats">

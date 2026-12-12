@@ -82,8 +82,7 @@ export function createProjectRepo(db: DrizzleDb): ProjectRepo {
     createProject(input: CreateProjectInput): ProjectDto {
       const id = randomUUID()
       const now = Date.now()
-      const defaultEnvMode: EnvMode =
-        input.roots.length > 1 ? 'local' : (input.defaultEnvMode ?? 'local')
+      const defaultEnvMode: EnvMode = input.defaultEnvMode ?? 'local'
 
       return db.transaction((tx) => {
         const maxPosRow = tx
@@ -122,10 +121,7 @@ export function createProjectRepo(db: DrizzleDb): ProjectRepo {
     updateProject(input: UpdateProjectInput): ProjectDto {
       const existing = getProjectOrThrow(input.id, db)
       const now = Date.now()
-      const nextRoots = input.roots ?? existing.roots
-      // Multi-root projects always run in local mode. / 多根目录 Project 始终以 local 模式运行。
-      const nextDefaultEnvMode: EnvMode =
-        nextRoots.length > 1 ? 'local' : (input.defaultEnvMode ?? existing.defaultEnvMode)
+      const nextDefaultEnvMode: EnvMode = input.defaultEnvMode ?? existing.defaultEnvMode
 
       return db.transaction((tx) => {
         tx.update(projects)

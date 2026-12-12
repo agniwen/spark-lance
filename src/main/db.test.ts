@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'bun:test'
 import { createWorkspaceDb } from './db'
 
-test('multi-root project forces local defaultEnvMode and preserves ordered roots', () => {
+test('multi-root project preserves worktree defaults and ordered roots', () => {
   const db = createWorkspaceDb(':memory:')
   try {
     const project = db.createProject({
@@ -15,7 +15,7 @@ test('multi-root project forces local defaultEnvMode and preserves ordered roots
     })
 
     expect(project.roots).toEqual(['/tmp/web', '/tmp/api'])
-    expect(project.defaultEnvMode).toEqual('local')
+    expect(project.defaultEnvMode).toEqual('worktree')
 
     const updated = db.updateProject({
       id: project.id,

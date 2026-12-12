@@ -11,6 +11,7 @@ export interface SaveSessionInput {
   readonly envMode: EnvMode
   readonly envLocked: boolean
   readonly cwd: string | null
+  readonly worktrees?: SessionDto['worktrees']
   readonly worktreePath: string | null
   readonly branch: string | null
   readonly layoutJson: string
@@ -175,6 +176,7 @@ export function createSessionRepo(db: DrizzleDb): SessionRepo {
           envLocked: input.envLocked,
           cwd: input.cwd,
           worktreePath: input.worktreePath,
+          worktrees: input.worktrees,
           branch: input.branch,
           layoutJson: input.layoutJson,
           activePanelId: input.activePanelId,
@@ -190,6 +192,7 @@ export function createSessionRepo(db: DrizzleDb): SessionRepo {
             envLocked: input.envLocked,
             cwd: input.cwd,
             worktreePath: input.worktreePath,
+            worktrees: input.worktrees,
             branch: input.branch,
             layoutJson: input.layoutJson,
             activePanelId: input.activePanelId,

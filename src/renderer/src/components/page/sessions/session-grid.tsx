@@ -8,6 +8,7 @@ import {
 import { computeDropPreview } from '@renderer/components/layout/panes/pane-drop-zone'
 import { usePaneDrag } from '@renderer/components/layout/panes/use-pane-drag'
 import type { UsePaneDragResult } from '@renderer/components/layout/panes/use-pane-drag'
+import { Menu, MenuCheckboxItem, MenuTrigger, MenuPopup } from '@renderer/components/ui/menu'
 import { Button } from '@renderer/components/ui/button'
 import { Toolbar, ToolbarButton } from '@ui-sdk/react/toolbar'
 import {
@@ -215,18 +216,22 @@ const envModeItems: Array<{ value: EnvMode; label: string }> = [
 export interface SessionGridProps {
   readonly session: SessionDto
   readonly roots: ReadonlyArray<string>
-  readonly repoInfo: GitRepoInfoDto | null
+  readonly repoInfoByRoot: ReadonlyMap<string, Array<GitRepoInfoDto>>
   readonly hotkeysEnabled: boolean
   readonly onRenameSession?: (sessionId: string, title: string) => void
   readonly onUpdateLayout: (sessionId: string, layout: SessionTilingState) => void
   readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
-  readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<SessionDto | null>
+  readonly onBeforeFirstSend: (
+    sessionId: string,
+    prompt: string,
+    repositories: Array<GitRepoInfoDto>
+  ) => Promise<SessionDto | null>
 }
 
 export function SessionGrid({
   session,
-  roots,
-  repoInfo,
+  roots: projectRoots,
+  repoInfoByRoot,
   hotkeysEnabled,
   onUpdateLayout,
   onRenameSession,
@@ -371,8 +376,46 @@ export function SessionGrid({
     [tiling.activeId]
   )
 
+  const repositories = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          projectRoots
+            .flatMap((root) => repoInfoByRoot.get(root) ?? [])
+            .map((repo) => [repo.rootPath, repo])
+        ).values()
+      ),
+    [projectRoots, repoInfoByRoot]
+  )
+  const roots = useMemo(
+    () =>
+      session.worktrees?.map((entry) => entry.worktreePath) ??
+      (session.worktreePath
+        ? [session.worktreePath]
+        : repositories.length
+          ? repositories.map((repo) => repo.rootPath)
+          : projectRoots),
+    [projectRoots, repositories, session.worktreePath, session.worktrees]
+  )
   const isMultiRoot = roots.length > 1
-  const isSingleGitProject = !isScratch && !isMultiRoot && Boolean(repoInfo?.isGitRepo)
+  const [selection, setSelection] = useState<{
+    project: string | null
+    roots: Array<string>
+  } | null>(null)
+  const eligible = useMemo(
+    () => repositories.filter((repo) => !!repo.currentBranch),
+    [repositories]
+  )
+  const selected = useMemo(
+    () =>
+      selection?.project === session.projectId
+        ? eligible.filter((repo) => selection.roots.includes(repo.rootPath))
+        : repositories.length <= 8
+          ? eligible
+          : [],
+    [eligible, repositories.length, selection, session.projectId]
+  )
+  const repoInfo = eligible[0]
 
   const openWorkspaceDiff = useCallback(() => {
     const existing = Array.from(tiling.panels).find(([, panel]) => panel.kind === 'diff')
@@ -388,6 +431,7 @@ export function SessionGrid({
       sessionId: session.id,
       projectId: session.projectId,
       roots,
+      terminalRoots: session.worktreePath ? roots : projectRoots,
       cwd: session.cwd,
       worktreePath: session.worktreePath,
       branch: session.branch,
@@ -395,7 +439,7 @@ export function SessionGrid({
       envLocked: session.envLocked,
       isMultiRoot,
       isScratch,
-      onBeforeFirstSend: (prompt) => onBeforeFirstSend(session.id, prompt),
+      onBeforeFirstSend: (prompt) => onBeforeFirstSend(session.id, prompt, selected),
       openWorkspaceDiff,
       registerComposerInsert,
       citeReference
@@ -406,8 +450,10 @@ export function SessionGrid({
       isMultiRoot,
       isScratch,
       onBeforeFirstSend,
+      selected,
       registerComposerInsert,
       roots,
+      projectRoots,
       session.branch,
       session.cwd,
       session.envLocked,
@@ -445,10 +491,8 @@ export function SessionGrid({
     ? getPanelMeta(tiling.panels.get(draggingPanel.id)?.kind ?? 'side-chat').icon
     : null
 
-  // Show Worktree / Branch controls below the composer as borderless ghost triggers on single-Git-repository Draft Sessions.
-  // 仅在单 Git 仓库的 Draft Session 中于输入框下方以无边框 Ghost 样式显示 Worktree / 分支选择器。
   const draftEnvFooter =
-    !session.envLocked && isSingleGitProject && repoInfo ? (
+    !session.envLocked && !isScratch && repoInfo ? (
       <div className="session-draft-env-bar">
         <Select
           items={envModeItems}
@@ -457,7 +501,9 @@ export function SessionGrid({
               onChangeDraftEnv(
                 session.id,
                 value,
-                session.branch ?? repoInfo.currentBranch ?? repoInfo.branches[0] ?? null
+                isMultiRoot
+                  ? null
+                  : (session.branch ?? repoInfo.currentBranch ?? repoInfo.branches[0] ?? null)
               )
             }
           }}
@@ -482,7 +528,48 @@ export function SessionGrid({
           </SelectPopup>
         </Select>
 
-        {session.envMode === 'worktree' && repoInfo.branches.length > 0 ? (
+        {session.envMode === 'worktree' && isMultiRoot ? (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  aria-label="Choose repositories"
+                  variant="ghost"
+                  size="xs"
+                  className="gap-1.5 text-xs"
+                />
+              }
+            >
+              <GitBranchIcon className="size-3.5" />
+              {selected.length} / {repositories.length} repos
+            </MenuTrigger>
+            <MenuPopup side="top" align="start">
+              {repositories.map((repo) => (
+                <MenuCheckboxItem
+                  key={repo.rootPath}
+                  value={repo.rootPath}
+                  checked={selected.includes(repo)}
+                  disabled={!repo.currentBranch}
+                  onCheckedChange={(checked) =>
+                    setSelection({
+                      project: session.projectId,
+                      roots: eligible
+                        .filter((item) => (item === repo ? checked : selected.includes(item)))
+                        .map((item) => item.rootPath)
+                    })
+                  }
+                >
+                  <span className="grid max-w-72 text-xs" title={repo.rootPath}>
+                    <span className="truncate">
+                      {repo.rootPath.split(/[\\/]/).at(-1)} · {repo.currentBranch ?? 'No commits'}
+                    </span>
+                    <span className="truncate text-muted-foreground">{repo.rootPath}</span>
+                  </span>
+                </MenuCheckboxItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+        ) : session.envMode === 'worktree' && repoInfo.branches.length > 0 ? (
           <Select
             onValueChange={(value) => {
               if (value !== null) {

@@ -209,6 +209,7 @@ export const projectSchema = type({
   archivedAtMs: 'number | null'
 })
 
+const worktreeEntry = type({ repoRoot: 'string', worktreePath: 'string' })
 export const sessionSchema = type({
   id: 'string',
   projectId: 'string | null',
@@ -217,6 +218,7 @@ export const sessionSchema = type({
   envLocked: 'boolean',
   cwd: 'string | null',
   worktreePath: 'string | null',
+  'worktrees?': worktreeEntry.array().or('null'),
   branch: 'string | null',
   layoutJson: 'string',
   activePanelId: 'string',
@@ -366,6 +368,7 @@ export const contract = {
           envLocked: 'boolean',
           cwd: 'string | null',
           worktreePath: 'string | null',
+          'worktrees?': worktreeEntry.array().or('null'),
           branch: 'string | null',
           layoutJson: 'string',
           activePanelId: nonEmpty
@@ -381,7 +384,7 @@ export const contract = {
     delete: oc.input(type({ id: nonEmpty })).output(type({ deleted: 'boolean' }))
   },
   git: {
-    repoInfo: oc.input(type({ roots: 'string[]' })).output(gitRepoInfoSchema.array()),
+    repoInfo: oc.input(type({ roots: 'string[]' })).output(gitRepoInfoSchema.array().array()),
     diff: oc.input(type({ roots: 'string[]' })).output(gitRepoDiffSchema.array())
   },
   worktree: {
@@ -389,12 +392,12 @@ export const contract = {
       .input(
         type({
           sessionId: nonEmpty,
-          repoRoot: nonEmpty,
-          baseBranch: nonEmpty,
+          projectRoot: 'string | null',
+          repositories: type({ repoRoot: nonEmpty, baseBranch: nonEmpty }).array().atLeastLength(1),
           slug: nonEmpty
         })
       )
-      .output(type({ worktreePath: 'string', branch: 'string' })),
+      .output(type({ worktreePath: 'string', branch: 'string', worktrees: worktreeEntry.array() })),
     inspect: oc.input(type({ worktreePath: nonEmpty })).output(worktreeInspectSchema),
     remove: oc
       .input(type({ repoRoot: nonEmpty, worktreePath: nonEmpty, force: 'boolean' }))

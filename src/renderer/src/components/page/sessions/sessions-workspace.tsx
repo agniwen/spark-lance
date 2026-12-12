@@ -68,7 +68,7 @@ type DraftEnvironment = Pick<
 function draftProjectDefaults(project: ProjectDto | null): DraftEnvironment {
   return {
     projectId: project?.id ?? null,
-    envMode: project && project.roots.length === 1 ? project.defaultEnvMode : 'local',
+    envMode: project?.defaultEnvMode ?? 'local',
     cwd: project?.roots[0] ?? null,
     worktreePath: null,
     branch: null
@@ -94,7 +94,7 @@ export function createDraftSession(project: ProjectDto | null): SessionDto {
 export interface SessionsWorkspaceContextValue {
   readonly projectsById: ReadonlyMap<string, ProjectDto>
   readonly activePersisted: ReadonlyArray<SessionDto>
-  readonly repoInfoByRoot: ReadonlyMap<string, GitRepoInfoDto>
+  readonly repoInfoByRoot: ReadonlyMap<string, Array<GitRepoInfoDto>>
   readonly isSessionsPending: boolean
   readonly draftSession: SessionDto | null
   readonly hotkeysEnabled: boolean
@@ -103,7 +103,11 @@ export interface SessionsWorkspaceContextValue {
   readonly onUpdateLayout: (sessionId: string, layout: SessionTilingState) => void
   readonly onChangeDraftProject: (sessionId: string, project: ProjectDto | null) => void
   readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
-  readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<SessionDto | null>
+  readonly onBeforeFirstSend: (
+    sessionId: string,
+    prompt: string,
+    repositories: Array<GitRepoInfoDto>
+  ) => Promise<SessionDto | null>
 }
 
 const SessionsWorkspaceContext = createContext<SessionsWorkspaceContextValue | null>(null)
@@ -165,24 +169,28 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
 
   useSessionTitleChanges()
 
+  const [draftSession, setDraftSession] = useAtom(draftSessionAtom)
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
   const activePersisted = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data])
 
-  const singleRoots = useMemo(
-    () =>
-      projects.filter((project) => project.roots.length === 1).map((project) => project.roots[0]),
-    [projects]
+  const visibleSession = activeRouteSessionId
+    ? activePersisted.find((item) => item.id === activeRouteSessionId)
+    : draftSession
+  const projectRoots = useMemo(
+    () => projects.find((item) => item.id === visibleSession?.projectId)?.roots ?? [],
+    [projects, visibleSession?.projectId]
   )
   const repoInfoQuery = useQuery({
-    ...orpc.git.repoInfo.queryOptions({ input: { roots: singleRoots } }),
-    enabled: singleRoots.length > 0
+    ...orpc.git.repoInfo.queryOptions({ input: { roots: projectRoots } }),
+    enabled: projectRoots.length > 0 && !visibleSession?.worktreePath,
+    staleTime: 10_000,
+    refetchInterval: visibleSession?.envLocked ? false : 30_000
   })
   const repoInfoByRoot = useMemo(
-    () => new Map((repoInfoQuery.data ?? []).map((info) => [info.rootPath, info])),
-    [repoInfoQuery.data]
+    () => new Map(projectRoots.map((root, i) => [root, repoInfoQuery.data?.[i] ?? []])),
+    [projectRoots, repoInfoQuery.data]
   )
 
-  const [draftSession, setDraftSession] = useAtom(draftSessionAtom)
   const {
     open,
     target: dialogState,
@@ -333,8 +341,12 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
     [activePersisted, draftSession, invalidateWorkspace, setDraftSession]
   )
 
-  const handleBeforeFirstSend = useCallback(
-    async (sessionId: string, prompt: string): Promise<SessionDto | null> => {
+  const prepareSession = useCallback(
+    async (
+      sessionId: string,
+      prompt: string,
+      repositories: Array<GitRepoInfoDto>
+    ): Promise<SessionDto | null> => {
       const target =
         draftSession?.id === sessionId
           ? draftSession
@@ -346,24 +358,28 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
         return target
       }
 
-      const project = target.projectId ? (projectsById.get(target.projectId) ?? null) : null
-      const singleRepo = project && project.roots.length === 1 ? project.roots[0] : null
-      const repoInfo: GitRepoInfoDto | null = singleRepo
-        ? (repoInfoByRoot.get(singleRepo) ?? null)
-        : null
-
       let nextCwd = target.cwd
       let nextWorktreePath = target.worktreePath
       let nextBranch = target.branch
-
-      if (target.envMode === 'worktree' && singleRepo && repoInfo?.isGitRepo) {
-        const baseBranch = target.branch ?? repoInfo.currentBranch ?? repoInfo.branches[0] ?? 'HEAD'
+      let worktrees = target.worktrees
+      if (target.envMode === 'worktree') {
+        if (!repositories.length) {
+          toastManager.error('Select at least one repository with a commit.')
+          return null
+        }
         const created = await orpc.worktree.create.call({
           sessionId: target.id,
-          repoRoot: singleRepo,
-          baseBranch,
+          projectRoot: target.cwd,
+          repositories: repositories.map((repo) => ({
+            repoRoot: repo.rootPath,
+            baseBranch:
+              target.branch && repo.branches.includes(target.branch)
+                ? target.branch
+                : (repo.currentBranch ?? 'HEAD')
+          })),
           slug: prompt
         })
+        worktrees = created.worktrees
         nextWorktreePath = created.worktreePath
         nextCwd = created.worktreePath
         nextBranch = created.branch
@@ -374,6 +390,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
         envLocked: true,
         cwd: nextCwd,
         worktreePath: nextWorktreePath,
+        worktrees,
         branch: nextBranch
       })
       if (draftSession?.id === sessionId) {
@@ -387,15 +404,25 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
       })
       return saved
     },
-    [
-      activePersisted,
-      draftSession,
-      invalidateWorkspace,
-      navigate,
-      projectsById,
-      repoInfoByRoot,
-      setDraftSession
-    ]
+    [activePersisted, draftSession, invalidateWorkspace, navigate, setDraftSession]
+  )
+
+  // Chat and Side Chat can submit together. Create and persist one shared
+  // workspace even when both race to send the first message.
+  const openingSessions = useRef(new Map<string, Promise<SessionDto | null>>())
+  const handleBeforeFirstSend = useCallback(
+    (sessionId: string, prompt: string, repositories: Array<GitRepoInfoDto>) => {
+      const opening = openingSessions.current.get(sessionId)
+      if (opening) {
+        return opening
+      }
+      const pending = prepareSession(sessionId, prompt, repositories).finally(() => {
+        openingSessions.current.delete(sessionId)
+      })
+      openingSessions.current.set(sessionId, pending)
+      return pending
+    },
+    [prepareSession]
   )
 
   const handleRenameSession = useCallback(async (id: string, title: string) => {
@@ -420,14 +447,24 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
   }, [])
 
   const finalizeArchive = useCallback(
-    async (session: SessionDto, removeWorktree: boolean, repoRoot: string | null) => {
+    async (
+      session: SessionDto,
+      removeWorktree: boolean,
+      repoRoot: string | null,
+      force = false
+    ) => {
       disposeSession(session.id)
       if (removeWorktree && session.worktreePath && repoRoot) {
-        await orpc.worktree.remove.call({
-          repoRoot,
-          worktreePath: session.worktreePath,
-          force: true
-        })
+        for (const entry of session.worktrees ?? [
+          { repoRoot, worktreePath: session.worktreePath }
+        ]) {
+          try {
+            await orpc.worktree.remove.call({ ...entry, force })
+          } catch {
+            toastManager.error('Could not remove worktree', { description: entry.worktreePath })
+            return
+          }
+        }
       }
       await orpc.session.archive.call({ id: session.id })
       await invalidateWorkspace()
@@ -455,11 +492,20 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
       }
       void (async () => {
         const project = session.projectId ? projectsById.get(session.projectId) : undefined
-        const repoRoot = project?.roots[0] ?? null
+        const repoRoot = session.worktrees?.[0]?.repoRoot ?? project?.roots[0] ?? null
         if (session.worktreePath && repoRoot) {
-          const inspection = await orpc.worktree.inspect.call({
-            worktreePath: session.worktreePath
-          })
+          const entries: ReadonlyArray<{ worktreePath: string }> = session.worktrees ?? [
+            { worktreePath: session.worktreePath }
+          ]
+          const checks = await Promise.all(
+            entries.map(({ worktreePath }) => orpc.worktree.inspect.call({ worktreePath }))
+          )
+          const inspection = {
+            path: session.worktreePath,
+            exists: checks.some((item) => item.exists),
+            dirty: checks.some((item) => item.dirty),
+            unmergedCommits: checks.reduce((sum, item) => sum + item.unmergedCommits, 0)
+          }
           if (inspection.exists && (inspection.dirty || inspection.unmergedCommits > 0)) {
             closeOrigin.current = origin
             show({ kind: 'archive-worktree', session, inspection, repoRoot })
@@ -542,7 +588,8 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
             void finalizeArchive(
               dialogState.session,
               returnValue === 'remove',
-              dialogState.repoRoot
+              dialogState.repoRoot,
+              returnValue === 'remove'
             )
           } else if (dialogState?.kind === 'remove-project' && returnValue === 'remove-project') {
             const projectId = dialogState.project.id
@@ -567,7 +614,10 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
                   Archive {dialogState.session.title}?
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  Its worktree has {dialogState.inspection.dirty ? 'uncommitted changes' : ''}
+                  {(dialogState.session.worktrees?.length ?? 0) > 1
+                    ? 'These worktrees have '
+                    : 'This worktree has '}
+                  {dialogState.inspection.dirty ? 'uncommitted changes' : ''}
                   {dialogState.inspection.dirty && dialogState.inspection.unmergedCommits > 0
                     ? ' and '
                     : ''}
@@ -582,14 +632,18 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
                   Cancel
                 </AlertDialogClose>
                 <AlertDialogClose value="keep" render={<Button size="sm" variant="secondary" />}>
-                  Keep Worktree
+                  {(dialogState.session.worktrees?.length ?? 0) > 1
+                    ? 'Keep All Worktrees'
+                    : 'Keep Worktree'}
                 </AlertDialogClose>
                 <AlertDialogClose
                   value="remove"
                   data-agent-confirm="Force deletes the worktree and its local changes."
                   render={<Button size="sm" variant="destructive" />}
                 >
-                  Force Delete Worktree
+                  {(dialogState.session.worktrees?.length ?? 0) > 1
+                    ? 'Force Delete All Worktrees'
+                    : 'Force Delete Worktree'}
                 </AlertDialogClose>
               </AlertDialogFooter>
             </>

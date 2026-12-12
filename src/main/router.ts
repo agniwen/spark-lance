@@ -5,9 +5,9 @@ import type { AcpManager } from './acp/manager'
 import type { AcpProviderStore } from './acp/providers'
 import type { WorkspaceDb } from './db'
 import {
-  createManagedWorktree,
+  createManagedWorkspace,
   getGitDiff,
-  getGitRepoInfo,
+  discoverRepositories,
   inspectManagedWorktree,
   removeManagedWorktree
 } from './git'
@@ -108,14 +108,14 @@ export function createRouter(deps: RouterDeps) {
     },
     git: {
       repoInfo: procedures.git.repoInfo.handler(({ input }) =>
-        Promise.all(input.roots.map((root) => getGitRepoInfo(root)))
+        Promise.all(input.roots.map((root) => discoverRepositories(root)))
       ),
       diff: procedures.git.diff.handler(({ input }) =>
         Promise.all(input.roots.map((root) => getGitDiff(root)))
       )
     },
     worktree: {
-      create: procedures.worktree.create.handler(({ input }) => createManagedWorktree(input)),
+      create: procedures.worktree.create.handler(({ input }) => createManagedWorkspace(input)),
       inspect: procedures.worktree.inspect.handler(({ input }) =>
         inspectManagedWorktree(input.worktreePath)
       ),
