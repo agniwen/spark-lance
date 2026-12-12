@@ -47,7 +47,7 @@ function ShortcutRow({ id }: { id: ShortcutId }) {
       })
       return
     }
-    setBindings({ ...bindings, [id]: next })
+    void setBindings({ ...bindings, [id]: next })
     edit(null)
     if (index !== null) {
       addButton.current?.focus()
@@ -191,7 +191,7 @@ export function ShortcutsSettings() {
           size="sm"
           variant="outline"
           disabled={!modified}
-          onClick={() => setBindings(defaults)}
+          onClick={() => void setBindings(defaults)}
         >
           <ResetIcon aria-hidden="true" />
           Reset all

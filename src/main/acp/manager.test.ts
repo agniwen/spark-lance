@@ -1,3 +1,4 @@
+import { SettingsStore } from '../settings/store'
 import { expect, test } from 'bun:test'
 import { rejects, throws } from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -190,9 +191,8 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
   try {
     const scriptPath = createMockAgentScript(dir)
     const nodeBin = process.execPath
-    const settingsPath = join(dir, 'acp-settings.json')
 
-    const store = new AcpProviderStore(settingsPath, {
+    const store = new AcpProviderStore(openSettings(dir), {
       resolveBinary: (cmd) => (cmd === nodeBin ? nodeBin : null),
       readVersion: () => Promise.resolve('mock 0.9.0')
     })
@@ -311,7 +311,7 @@ test('reconnects the saved ACP session by capability without duplicating replaye
   for (const mode of ['resume', 'load', 'fallback', 'missing'] as const) {
     const dir = mkdtempSync(join(tmpdir(), 'spark-lance-reconnect-'))
     try {
-      const store = new AcpProviderStore(join(dir, 'settings.json'), {
+      const store = new AcpProviderStore(openSettings(dir), {
         resolveBinary: (cmd) => (cmd === process.execPath ? cmd : null),
         readVersion: () => Promise.resolve('mock 0.9.0')
       })
@@ -362,3 +362,9 @@ test('reconnects the saved ACP session by capability without duplicating replaye
     }
   }
 })
+
+function openSettings(root: string) {
+  const settings = new SettingsStore(root, root)
+  settings.initialize()
+  return settings
+}

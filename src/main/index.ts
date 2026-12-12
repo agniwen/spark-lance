@@ -11,6 +11,7 @@ import { AcpProviderStore } from './acp/providers'
 import { createWorkspaceDb } from './db'
 import { createTerminalManager } from './pty'
 import { createRouter } from './router'
+import { SettingsStore } from './settings/store'
 import { resolveSparkLanceHome } from './spark-lance-home'
 import { loadWindowState, resolveWindowState, saveWindowState } from './window-state'
 import type { WindowBoundsDefaults, WindowState } from './window-state'
@@ -159,7 +160,9 @@ async function start(): Promise<void> {
 
   const db = createWorkspaceDb(join(app.getPath('userData'), 'spark-lance.sqlite'))
   const terminals = createTerminalManager()
-  const acpProviders = new AcpProviderStore(join(app.getPath('userData'), 'acp-settings.json'), {
+  const settings = new SettingsStore(resolveSparkLanceHome(), app.getPath('userData'))
+  const stopWatching = settings.watch()
+  const acpProviders = new AcpProviderStore(settings, {
     development: is.dev && import.meta.env.DEV,
     secretStorage: {
       encrypt: (value) => {
@@ -175,8 +178,13 @@ async function start(): Promise<void> {
     }
   })
   const acp = new AcpManager(acpProviders, db)
+  settings.onProviderChange = (id) => {
+    acpProviders.clearVersionCache()
+    acp.invalidateProviderConfig(id)
+  }
   const conversations = new AgentConversations(db, acp)
   app.on('before-quit', () => {
+    stopWatching()
     conversations.disposeAll()
     acp.disposeAll()
     terminals.disposeAll()
@@ -184,6 +192,13 @@ async function start(): Promise<void> {
   })
 
   const router = createRouter({
+    settings,
+    openSettings: async (folder) => {
+      const error = await shell.openPath(folder ? settings.home : settings.path)
+      if (error) {
+        throw new Error(error)
+      }
+    },
     db,
     terminals,
     acpProviders,

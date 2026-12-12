@@ -1,3 +1,4 @@
+import { SettingsStore } from '../settings/store'
 import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { throws } from 'node:assert/strict'
@@ -16,7 +17,6 @@ async function withTempSettings(run: (root: string) => Promise<void>): Promise<v
 
 test('only lists explicitly added providers even if their CLI or bridge is on PATH', async () => {
   await withTempSettings(async (root) => {
-    const settingsPath = join(root, 'acp-settings.json')
     const installed = new Map<string, string>([
       ['grok', '/usr/local/bin/grok'],
       ['codex', '/usr/local/bin/codex'],
@@ -29,7 +29,7 @@ test('only lists explicitly added providers even if their CLI or bridge is on PA
       resolveBinary: (cmd: string) => installed.get(cmd) ?? null,
       readVersion: () => Promise.resolve(null)
     }
-    const store = new AcpProviderStore(settingsPath, deps)
+    const store = new AcpProviderStore(openSettings(root), deps)
     const initial = await store.listCatalog()
     expect(initial.providers).toEqual([])
     expect(initial.defaultProviderId).toEqual(null)
@@ -55,7 +55,7 @@ test('only lists explicitly added providers even if their CLI or bridge is on PA
       installed.get('claude-agent-acp')
     )
     store.removeProvider('claude')
-    const reopened = new AcpProviderStore(settingsPath, deps)
+    const reopened = new AcpProviderStore(openSettings(root), deps)
     expect((await reopened.listCatalog()).providers.map(({ id }) => id)).toEqual(['grok'])
     expect(await reopened.resolveLaunchSpec('claude')).toEqual(null)
   })
@@ -63,7 +63,7 @@ test('only lists explicitly added providers even if their CLI or bridge is on PA
 
 test('persists provider settings and only exposes saved secrets to that provider at launch', async () => {
   await withTempSettings(async (root) => {
-    const settingsPath = join(root, 'acp-settings.json')
+    const settingsPath = join(root, 'settings.json')
     const deps = {
       toolsDirectory: join(root, 'tools'),
       resolveBinary: (command: string, path: string) =>
@@ -76,7 +76,7 @@ test('persists provider settings and only exposes saved secrets to that provider
         decrypt: (value: string) => Buffer.from(value, 'base64').toString()
       }
     }
-    const store = new AcpProviderStore(settingsPath, deps)
+    const store = new AcpProviderStore(openSettings(root), deps)
     await store.addProvider('grok')
     await store.addProvider('pi')
     const models = [{ id: 'example/model', favorite: true, hidden: false }]
@@ -100,7 +100,7 @@ test('persists provider settings and only exposes saved secrets to that provider
     })
     expect(readFileSync(settingsPath, 'utf8').includes('mock-private-value')).toEqual(false)
 
-    const reopened = new AcpProviderStore(settingsPath, deps)
+    const reopened = new AcpProviderStore(openSettings(root), deps)
     const saved = await reopened.updateProviderConfig({
       id: 'grok',
       environment: status.environment
@@ -145,7 +145,7 @@ test('keeps explicit legacy settings and starts a managed bridge directly', asyn
       ['codex', '/usr/local/bin/codex'],
       ['node', '/usr/local/bin/node']
     ])
-    const store = new AcpProviderStore(settingsPath, {
+    const store = new AcpProviderStore(openSettings(root), {
       toolsDirectory,
       resolveBinary: (cmd) => installed.get(cmd) ?? null,
       readVersion: () => Promise.resolve(null),
@@ -210,7 +210,7 @@ test('adds a bridged provider only after installation succeeds and can retry a f
     ])
     let attempts = 0
     const { promise: failingInstall, resolve: finishFailedInstall } = Promise.withResolvers<void>()
-    const store = new AcpProviderStore(join(root, 'acp-settings.json'), {
+    const store = new AcpProviderStore(openSettings(root), {
       toolsDirectory: join(root, 'tools'),
       resolveBinary: (cmd) => installed.get(cmd) ?? null,
       readVersion: () => Promise.resolve(null),
@@ -257,7 +257,7 @@ test('development can clear only the selected bridge and use an empty cache when
     const otherProvider = join(toolsDirectory, 'pi')
     mkdirSync(otherProvider, { recursive: true })
     const coldInstalls: Array<boolean> = []
-    const store = new AcpProviderStore(join(root, 'acp-settings.json'), {
+    const store = new AcpProviderStore(openSettings(root), {
       development: true,
       toolsDirectory,
       resolveBinary: (cmd) => installed.get(cmd) ?? null,
@@ -287,7 +287,7 @@ test('development can clear only the selected bridge and use an empty cache when
     await store.addProvider('codex')
     expect(coldInstalls).toEqual([true, true])
 
-    const productionStore = new AcpProviderStore(join(root, 'acp-settings.json'), {
+    const productionStore = new AcpProviderStore(openSettings(root), {
       toolsDirectory
     })
     expect(productionStore.canClearBridge('codex')).toEqual(false)
@@ -295,3 +295,9 @@ test('development can clear only the selected bridge and use an empty cache when
     expect(existsSync(cacheDirectory)).toEqual(true)
   })
 })
+
+function openSettings(root: string) {
+  const settings = new SettingsStore(root, root)
+  settings.initialize()
+  return settings
+}

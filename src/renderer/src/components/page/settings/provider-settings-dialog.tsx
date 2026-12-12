@@ -36,7 +36,7 @@ import type {
 } from '../../../../../shared/contract'
 import { ProviderSignIn } from './provider-sign-in'
 
-type ProviderUpdate = Parameters<typeof orpc.provider.updateConfig.call>[0]
+type ProviderUpdate = Omit<Parameters<typeof orpc.provider.updateConfig.call>[0], 'providerVersion'>
 type SettingsTab = 'general' | 'environment' | 'models' | 'sign-in'
 type VariableDraft = AcpProviderEnvironment & {
   readonly key: string

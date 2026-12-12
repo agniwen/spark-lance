@@ -213,7 +213,7 @@ export function ProvidersSettings(): React.JSX.Element {
   const [probingId, setProbingId] = useState<AcpProviderId | null>(null)
   const providersQuery = useQuery(orpc.provider.list.queryOptions())
   const options = providersQuery.data?.availableProviders ?? []
-  const configDialog = useDialogState<AcpProviderStatusDto>()
+  const configDialog = useDialogState<{ provider: AcpProviderStatusDto; version: number }>()
   const setupDialog = useDialogState<{
     provider: AcpProviderStatusDto | null
     options: typeof options
@@ -470,10 +470,16 @@ export function ProvidersSettings(): React.JSX.Element {
               onRemove={(id, clearBridge) => void removeMutation.mutate({ id, clearBridge })}
               onConfigure={(provider) => {
                 updateConfigMutation.reset()
-                configDialog.show(provider)
+                configDialog.show({ provider, version: providersQuery.data?.providerVersion ?? -1 })
               }}
               onSetDefault={(id) => void setDefaultMutation.mutate(id)}
-              onToggleEnabled={(id, enabled) => void updateConfigMutation.mutate({ id, enabled })}
+              onToggleEnabled={(id, enabled) =>
+                void updateConfigMutation.mutate({
+                  id,
+                  enabled,
+                  providerVersion: providersQuery.data?.providerVersion ?? -1
+                })
+              }
               probeResult={probeResults[provider.id]}
               provider={provider}
             />
@@ -482,12 +488,19 @@ export function ProvidersSettings(): React.JSX.Element {
       </SettingsGroup>
       {configDialog.target ? (
         <ProviderSettingsDialog
-          key={configDialog.target.id}
+          key={configDialog.target.provider.id}
           open={configDialog.open}
           onOpenChangeComplete={configDialog.onOpenChangeComplete}
           onClose={configDialog.close}
-          onSave={updateConfigMutation.mutate}
-          provider={configDialog.target}
+          onSave={(input) => {
+            if (configDialog.target) {
+              updateConfigMutation.mutate({
+                ...input,
+                providerVersion: configDialog.target.version
+              })
+            }
+          }}
+          provider={configDialog.target.provider}
           saving={updateConfigMutation.isPending || updateConfigMutation.isSuccess}
         />
       ) : null}

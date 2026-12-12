@@ -7,6 +7,7 @@ import {
   Bin,
   Bot,
   Box,
+  Braces,
   Check,
   ChevronDown,
   ChevronRight,
@@ -56,6 +57,7 @@ export const ArchiveIcon = withIconDefaults(Archive)
 export const ArrowDownIcon = withIconDefaults(ArrowDown)
 export const ArrowLeftIcon = withIconDefaults(ArrowLeft)
 export const ArrowUpIcon = withIconDefaults(ArrowUp)
+export const BracesIcon = withIconDefaults(Braces)
 export const ChatIcon = withIconDefaults(MessageMore)
 export const CheckIcon = withIconDefaults(Check)
 export const ChevronDownIcon = withIconDefaults(ChevronDown)

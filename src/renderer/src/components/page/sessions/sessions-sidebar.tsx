@@ -7,6 +7,7 @@ import {
   NewChatIcon,
   PlusIcon,
   SettingsIcon,
+  WarningIcon,
   TrashIcon
 } from '@renderer/components/icons'
 import type { IconComponent } from '@renderer/components/icons'
@@ -15,6 +16,7 @@ import { Button } from '@renderer/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { matchesShortcut } from '@renderer/lib/shortcuts'
+import { settingsBlockedAtom } from '@renderer/state/workspace/settings-atoms'
 import { shortcutsAtom } from '@renderer/state/workspace/shortcut-atoms'
 import { sidebarCollapsedProjectsAtom } from '@renderer/state/workspace/session-ui-store'
 import {
@@ -226,6 +228,7 @@ export function SessionsSidebar({
 }: SessionsSidebarProps): React.JSX.Element {
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null)
+  const settingsBlocked = useAtomValue(settingsBlockedAtom)
   const [collapsedProjects, setCollapsedProjects] = useAtom(sidebarCollapsedProjectsAtom)
 
   // Hide unpersisted draft sessions in the sidebar until they are saved to SQLite.
@@ -428,8 +431,8 @@ export function SessionsSidebar({
         </div>
       </ScrollArea>
       <div className="workspace-navigation-footer">
-        <WorkspaceSidebarLink to="/settings" icon={SettingsIcon}>
-          Settings
+        <WorkspaceSidebarLink to="/settings" icon={settingsBlocked ? WarningIcon : SettingsIcon}>
+          {settingsBlocked ? 'Settings need attention' : 'Settings'}
         </WorkspaceSidebarLink>
       </div>
     </nav>

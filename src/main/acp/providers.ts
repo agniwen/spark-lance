@@ -1,17 +1,7 @@
 import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import {
-  accessSync,
-  constants,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { accessSync, constants, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
 import type {
   AcpProviderAccent,
@@ -27,7 +17,7 @@ import type { BridgePackage } from './managed-bridge'
 
 const execFileAsync = promisify(execFile)
 
-const PROVIDER_ORDER: ReadonlyArray<AcpProviderId> = ['grok', 'codex', 'pi', 'claude']
+export const PROVIDER_ORDER: ReadonlyArray<AcpProviderId> = ['grok', 'codex', 'pi', 'claude']
 
 interface ProviderPreset {
   readonly id: AcpProviderId
@@ -114,7 +104,7 @@ interface ProviderSecretStorage {
   readonly decrypt: (value: string) => string
 }
 
-const DEFAULT_OVERRIDE: AcpProviderOverride = {
+export const DEFAULT_OVERRIDE: AcpProviderOverride = {
   enabled: true,
   customCommand: '',
   customArgs: [],
@@ -124,7 +114,7 @@ const DEFAULT_OVERRIDE: AcpProviderOverride = {
   models: []
 }
 
-interface PersistedAcpSettings {
+export interface PersistedAcpSettings {
   defaultProviderId: AcpProviderId | null
   overrides: Partial<Record<AcpProviderId, AcpProviderOverride>>
 }
@@ -314,7 +304,7 @@ function readAccent(raw: unknown): AcpProviderAccent {
   }
 }
 
-function loadSettings(filePath: string): PersistedAcpSettings {
+export function loadLegacySettings(filePath: string): PersistedAcpSettings {
   try {
     const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
@@ -366,19 +356,13 @@ function loadSettings(filePath: string): PersistedAcpSettings {
   }
 }
 
-function saveSettings(filePath: string, settings: PersistedAcpSettings): void {
-  mkdirSync(dirname(filePath), { recursive: true })
-  const staging = `${filePath}.${randomUUID()}.tmp`
-  try {
-    writeFileSync(staging, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 })
-    renameSync(staging, filePath)
-  } finally {
-    rmSync(staging, { force: true })
-  }
+export interface ProviderSettingsRepository {
+  readonly providers: PersistedAcpSettings
+  writeProviders(settings: PersistedAcpSettings): void
 }
 
 export class AcpProviderStore {
-  private readonly settingsPath: string
+  private readonly repository: ProviderSettingsRepository
   private readonly toolsDirectory: string
   private readonly development: boolean
   private readonly secretStorage?: ProviderSecretStorage
@@ -390,22 +374,22 @@ export class AcpProviderStore {
   ) => Promise<string | null>
   private readonly versionCache = new Map<string, string | null>()
   private readonly installations = new Map<AcpProviderId, Promise<void>>()
-  private settings: PersistedAcpSettings
+  private get settings(): PersistedAcpSettings {
+    return this.repository.providers
+  }
 
-  constructor(settingsPath: string, deps?: AcpProviderDetectionDeps) {
-    this.settingsPath = settingsPath
+  constructor(repository: ProviderSettingsRepository, deps?: AcpProviderDetectionDeps) {
+    this.repository = repository
     this.toolsDirectory = deps?.toolsDirectory ?? join(resolveSparkLanceHome(), 'tools')
     this.development = deps?.development ?? false
     this.secretStorage = deps?.secretStorage
     this.installManagedBridge = deps?.installBridge ?? installManagedBridge
     this.resolveBinary = deps?.resolveBinary ?? defaultResolveBinary
     this.readVersion = deps?.readVersion ?? defaultReadVersion
-    this.settings = loadSettings(settingsPath)
   }
 
   private persist(settings: PersistedAcpSettings): void {
-    saveSettings(this.settingsPath, settings)
-    this.settings = settings
+    this.repository.writeProviders(settings)
   }
 
   async addProvider(id: AcpProviderId): Promise<void> {
@@ -442,7 +426,6 @@ export class AcpProviderStore {
       if (this.installations.has(id)) {
         throw new Error('Wait for bridge installation to finish before removing it.')
       }
-      rmSync(join(this.toolsDirectory, id), { recursive: true, force: true })
     }
     const overrides = { ...this.settings.overrides }
     delete overrides[id]
@@ -451,6 +434,9 @@ export class AcpProviderStore {
         this.settings.defaultProviderId === id ? null : this.settings.defaultProviderId,
       overrides
     })
+    if (clearBridge) {
+      rmSync(join(this.toolsDirectory, id), { recursive: true, force: true })
+    }
   }
 
   private bridgeInstaller(envPath: string, nodePath: string | null) {

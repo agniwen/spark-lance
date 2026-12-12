@@ -1,8 +1,4 @@
-import {
-  isThemePreference,
-  THEME_STORAGE_KEY,
-  themeAtom
-} from '@renderer/state/workspace/settings-atoms'
+import { themeAtom } from '@renderer/state/workspace/settings-atoms'
 import type { ThemePreference } from '@renderer/state/workspace/settings-atoms'
 import { useAtomValue } from 'jotai'
 import { useEffect } from 'react'
@@ -14,22 +10,6 @@ export function applyTheme(theme: ThemePreference): void {
     theme === 'dark' || (theme === 'system' && window.matchMedia(DARK_MEDIA_QUERY).matches)
   document.documentElement.classList.toggle('dark', isDark)
   document.documentElement.style.colorScheme = isDark ? 'dark' : 'light'
-}
-
-export function initTheme(): void {
-  let theme: ThemePreference = 'system'
-  try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
-    if (raw !== null) {
-      const parsed: unknown = JSON.parse(raw)
-      if (isThemePreference(parsed)) {
-        theme = parsed
-      }
-    }
-  } catch {
-    theme = 'system'
-  }
-  applyTheme(theme)
 }
 
 export function useThemeSync(): void {

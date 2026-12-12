@@ -1,5 +1,5 @@
 import { Card } from '@renderer/components/ui/card'
-import { Field, FieldDescription, FieldLabel } from '@renderer/components/ui/field'
+import { Field, FieldLabel } from '@renderer/components/ui/field'
 import { cn } from '@renderer/lib/utils'
 import type { ReactNode } from 'react'
 
@@ -26,7 +26,6 @@ export function SettingsGroup({
 
 interface SettingsItemProps {
   label: string
-  description?: string
   children: ReactNode
   clickable?: boolean
   className?: string
@@ -34,7 +33,6 @@ interface SettingsItemProps {
 
 export function SettingsItem({
   label,
-  description,
   children,
   clickable = false,
   className
@@ -42,11 +40,8 @@ export function SettingsItem({
   if (clickable) {
     return (
       <Field className={cn('gap-0', className)}>
-        <FieldLabel className="flex w-full cursor-default items-center justify-between gap-6 px-4 py-3.5 font-normal transition-colors hover:bg-accent/50">
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="font-medium text-foreground text-sm">{label}</span>
-            {description ? <FieldDescription>{description}</FieldDescription> : null}
-          </span>
+        <FieldLabel className="flex min-h-14 w-full cursor-default items-center justify-between gap-6 px-4 py-3.5 transition-colors hover:bg-accent/50">
+          {label}
           <span className="shrink-0">{children}</span>
         </FieldLabel>
       </Field>
@@ -55,10 +50,7 @@ export function SettingsItem({
 
   return (
     <Field className={cn('flex-row items-center justify-between gap-6 px-4 py-3.5', className)}>
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <FieldLabel>{label}</FieldLabel>
-        {description ? <FieldDescription>{description}</FieldDescription> : null}
-      </div>
+      <FieldLabel>{label}</FieldLabel>
       <div className="shrink-0">{children}</div>
     </Field>
   )

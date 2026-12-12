@@ -8,6 +8,7 @@ import {
 } from '@renderer/components/icons'
 import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/workspace-sidebar-link'
 import { WorkspaceSidebarContent } from '@renderer/components/layout/workspace/workspace-sidebar-portal'
+import { SettingsContent } from '@renderer/components/page/settings/settings-content'
 import { ArchivedSettings } from '@renderer/components/page/settings/archived-settings'
 import { ShortcutsSettings } from '@renderer/components/page/settings/shortcuts-settings'
 import { ProvidersSettings } from '@renderer/components/page/settings/providers-settings'
@@ -51,7 +52,6 @@ export function SettingsPage(): React.JSX.Element {
   const submitShortcutLabel = formatForDisplay('Mod+Enter', {
     parts: true
   }).join(' + ')
-  const submitShortcutInline = formatForDisplay('Mod+Enter')
 
   return (
     <>
@@ -117,85 +117,71 @@ export function SettingsPage(): React.JSX.Element {
 
       <div className="settings-shell">
         <div className="settings-surface">
-          <div className="settings-drag-region" aria-hidden="true" />
-          <ScrollArea aria-label="Settings content" className="min-h-0" role="group" scrollFade>
-            <section
-              aria-labelledby="settings-title"
-              className="mx-auto grid w-full max-w-2xl content-start gap-6 px-6 pt-2 pb-10"
-            >
-              {activeTab === 'shortcuts' ? (
-                <ShortcutsSettings />
-              ) : activeTab === 'providers' ? (
-                <ProvidersSettings />
-              ) : activeTab === 'archived' ? (
-                <ArchivedSettings />
-              ) : (
-                <>
-                  <h1 className="text-lg font-semibold" id="settings-title">
-                    General
-                  </h1>
+          <SettingsContent archived={activeTab === 'archived'}>
+            {activeTab === 'shortcuts' ? (
+              <ShortcutsSettings />
+            ) : activeTab === 'providers' ? (
+              <ProvidersSettings />
+            ) : activeTab === 'archived' ? (
+              <ArchivedSettings />
+            ) : (
+              <>
+                <h1 className="text-lg font-semibold" id="settings-title">
+                  General
+                </h1>
 
-                  <SettingsGroup title="Appearance">
-                    <SettingsItem
-                      label="Theme"
-                      description="Choose light, dark, or match your system appearance."
+                <SettingsGroup title="Appearance">
+                  <SettingsItem label="Theme">
+                    <Select
+                      items={themeItems}
+                      value={theme}
+                      onValueChange={(value) => {
+                        if (value !== null) {
+                          void setTheme(value)
+                        }
+                      }}
                     >
-                      <Select
-                        items={themeItems}
-                        value={theme}
-                        onValueChange={(value) => {
-                          if (value !== null) {
-                            setTheme(value)
-                          }
-                        }}
-                      >
-                        <SelectTrigger aria-label="Theme" className="w-36" size="sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectPopup>
-                          <SelectItem value="system">System</SelectItem>
-                          <SelectItem value="light">Light</SelectItem>
-                          <SelectItem value="dark">Dark</SelectItem>
-                        </SelectPopup>
-                      </Select>
-                    </SettingsItem>
-                  </SettingsGroup>
+                      <SelectTrigger aria-label="Theme" className="w-36" size="sm">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectPopup>
+                        <SelectItem value="system">System</SelectItem>
+                        <SelectItem value="light">Light</SelectItem>
+                        <SelectItem value="dark">Dark</SelectItem>
+                      </SelectPopup>
+                    </Select>
+                  </SettingsItem>
+                </SettingsGroup>
 
-                  <SettingsGroup title="Chat">
-                    {customSubmit ? (
-                      <Link
-                        to="/settings"
-                        search={{ tab: 'shortcuts' }}
-                        className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm hover:bg-accent/50"
-                      >
-                        <span className="shrink-0 font-medium">Send message</span>
-                        <span className="ms-auto truncate text-muted-foreground">
-                          {bindings.submitMessage.map((key) => formatForDisplay(key)).join(', ') ||
-                            'Unassigned'}
-                        </span>
-                        <ChevronRightIcon
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 text-muted-foreground"
-                        />
-                      </Link>
-                    ) : (
-                      <SettingsItem
-                        clickable
-                        label={`Submit with ${submitShortcutLabel}`}
-                        description={`When on, ${submitShortcutInline} sends and Enter inserts a new line. When off, Enter sends and ${submitShortcutInline} inserts a new line.`}
-                      >
-                        <Switch
-                          checked={submitWithModEnter}
-                          onCheckedChange={setSubmitWithModEnter}
-                        />
-                      </SettingsItem>
-                    )}
-                  </SettingsGroup>
-                  <p className="text-muted-foreground text-xs">Interface font: MiSans by Xiaomi.</p>
-                </>
-              )}
-            </section>
-          </ScrollArea>
+                <SettingsGroup title="Chat">
+                  {customSubmit ? (
+                    <Link
+                      to="/settings"
+                      search={{ tab: 'shortcuts' }}
+                      className="flex min-h-14 items-center justify-between gap-4 px-4 py-3.5 text-sm hover:bg-accent/50"
+                    >
+                      <span className="shrink-0 font-medium">Send message</span>
+                      <span className="ms-auto truncate text-muted-foreground">
+                        {bindings.submitMessage.map((key) => formatForDisplay(key)).join(', ') ||
+                          'Unassigned'}
+                      </span>
+                      <ChevronRightIcon
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                      />
+                    </Link>
+                  ) : (
+                    <SettingsItem clickable label={`Submit with ${submitShortcutLabel}`}>
+                      <Switch
+                        checked={submitWithModEnter}
+                        onCheckedChange={(value) => void setSubmitWithModEnter(value)}
+                      />
+                    </SettingsItem>
+                  )}
+                </SettingsGroup>
+              </>
+            )}
+          </SettingsContent>
         </div>
       </div>
     </>

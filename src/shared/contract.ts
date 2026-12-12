@@ -1,21 +1,22 @@
 import { asyncIteratorObject, oc } from '@orpc/contract'
 import { type } from 'arktype'
+import {
+  acpProviderIdSchema,
+  providerAccent,
+  providerEnvName,
+  providerModelPreference,
+  preferencesSchema,
+  settingsSnapshotSchema
+} from './settings'
+export { acpProviderIdSchema } from './settings'
 
 const agentState = type("'connected' | 'disconnected'")
 
-export const acpProviderIdSchema = type("'grok' | 'codex' | 'pi' | 'claude'")
 export const acpProviderAvailabilitySchema = type("'ready' | 'needs_bridge' | 'missing'")
-const providerAccent = type("'neutral' | 'blue' | 'violet' | 'green' | 'amber' | 'rose'")
-const providerEnvName = type('/^[A-Za-z_][A-Za-z0-9_]*$/')
 const providerEnvironment = type({
   name: providerEnvName,
   secret: 'boolean',
   value: 'string | null'
-})
-const providerModelPreference = type({
-  id: 'string > 0',
-  favorite: 'boolean',
-  hidden: 'boolean'
 })
 const providerAuthMethod = type({
   id: 'string',
@@ -268,6 +269,21 @@ export type TerminalSessionInfoDto = typeof terminalSessionInfoSchema.infer
 export type TerminalEventDto = typeof terminalEventSchema.infer
 
 export const contract = {
+  settings: {
+    initialize: oc.input(preferencesSchema).output(settingsSnapshotSchema),
+    changes: oc.output(asyncIteratorObject(settingsSnapshotSchema)),
+    update: oc
+      .input(type({ revision: 'number', patch: preferencesSchema }))
+      .output(settingsSnapshotSchema),
+    action: oc
+      .input(
+        type({
+          revision: 'number',
+          action: "'open' | 'folder' | 'restore' | 'reset' | 'approve' | 'reload'"
+        })
+      )
+      .output(settingsSnapshotSchema)
+  },
   project: {
     list: oc.output(projectSchema.array()),
     pickDirectories: oc.output(type({ paths: 'string[]' })),
@@ -359,6 +375,7 @@ export const contract = {
   provider: {
     list: oc.output(
       type({
+        providerVersion: 'number',
         defaultProviderId: acpProviderIdSchema.or('null'),
         providers: acpProviderStatusSchema.array(),
         availableProviders: acpProviderOptionSchema.array()
@@ -378,6 +395,7 @@ export const contract = {
       .input(
         type({
           id: acpProviderIdSchema,
+          providerVersion: 'number',
           'enabled?': 'boolean',
           'customCommand?': 'string',
           'customArgs?': 'string[]',

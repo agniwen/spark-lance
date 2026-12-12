@@ -11,11 +11,14 @@ import {
   inspectManagedWorktree,
   removeManagedWorktree
 } from './git'
+import type { SettingsStore } from './settings/store'
 import type { TerminalManager } from './pty'
 
 const procedures = implement(contract)
 
 export interface RouterDeps {
+  readonly settings: SettingsStore
+  readonly openSettings: (folder: boolean) => Promise<void>
   readonly db: WorkspaceDb
   readonly terminals: TerminalManager
   readonly acpProviders: AcpProviderStore
@@ -26,6 +29,34 @@ export interface RouterDeps {
 
 export function createRouter(deps: RouterDeps) {
   return procedures.router({
+    settings: {
+      initialize: procedures.settings.initialize.handler(({ input }) =>
+        deps.settings.initialize(input)
+      ),
+      changes: procedures.settings.changes.handler(({ signal }) => deps.settings.changes(signal)),
+      update: procedures.settings.update.handler(({ input }) => {
+        try {
+          return deps.settings.update(input.revision, input.patch)
+        } catch (error) {
+          throw new ORPCError('BAD_REQUEST', {
+            message: error instanceof Error ? error.message : 'Could not save settings.'
+          })
+        }
+      }),
+      action: procedures.settings.action.handler(async ({ input }) => {
+        try {
+          if (input.action === 'open' || input.action === 'folder') {
+            await deps.openSettings(input.action === 'folder')
+            return deps.settings.snapshot()
+          }
+          return deps.settings.action(input.revision, input.action)
+        } catch (error) {
+          throw new ORPCError('BAD_REQUEST', {
+            message: error instanceof Error ? error.message : 'Could not update settings.'
+          })
+        }
+      })
+    },
     project: {
       list: procedures.project.list.handler(() => deps.db.listProjects()),
       pickDirectories: procedures.project.pickDirectories.handler(async () => ({
@@ -99,15 +130,18 @@ export function createRouter(deps: RouterDeps) {
     },
     provider: {
       list: procedures.provider.list.handler(async () => {
+        const { providerVersion } = deps.settings.snapshot()
         const catalog = await deps.acpProviders.listCatalog()
         return {
           defaultProviderId: catalog.defaultProviderId,
+          providerVersion,
           providers: [...catalog.providers],
           availableProviders: [...catalog.availableProviders]
         }
       }),
       add: procedures.provider.add.handler(async ({ input }) => {
         try {
+          deps.settings.assertWritable()
           await deps.acpProviders.addProvider(input.id)
           return { error: null }
         } catch (error) {
@@ -116,11 +150,11 @@ export function createRouter(deps: RouterDeps) {
       }),
       remove: procedures.provider.remove.handler(({ input }) => {
         try {
+          deps.settings.assertWritable()
           if (input.clearBridge && deps.acpProviders.canClearBridge(input.id)) {
             deps.acp.prepareBridgeRemoval(input.id)
           }
           deps.acpProviders.removeProvider(input.id, input.clearBridge)
-          deps.acp.invalidateProviderConfig(input.id)
           return { ok: true }
         } catch (error) {
           return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -140,16 +174,8 @@ export function createRouter(deps: RouterDeps) {
       })),
       updateConfig: procedures.provider.updateConfig.handler(async ({ input }) => {
         try {
-          const updated = await deps.acpProviders.updateProviderConfig(input)
-          if (
-            input.enabled !== undefined ||
-            input.customCommand !== undefined ||
-            input.customArgs !== undefined ||
-            input.environment !== undefined
-          ) {
-            deps.acp.invalidateProviderConfig(input.id)
-          }
-          return updated
+          deps.settings.assertProviderVersion(input.providerVersion)
+          return await deps.acpProviders.updateProviderConfig(input)
         } catch (error) {
           throw new ORPCError('BAD_REQUEST', {
             message: error instanceof Error ? error.message : 'Could not update provider.'

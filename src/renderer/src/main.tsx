@@ -2,7 +2,8 @@ import './assets/main.css'
 
 import { ToastProvider } from '@renderer/components/ui/toast'
 import { TooltipProvider } from '@renderer/components/ui/tooltip'
-import { initTheme } from '@renderer/hooks/use-theme-sync'
+import { initializeSettings, workspaceStore } from '@renderer/state/workspace/settings-atoms'
+import { applyTheme } from '@renderer/hooks/use-theme-sync'
 import { HotkeysProvider } from '@tanstack/react-hotkeys'
 import { createHashHistory, createRouter, RouterProvider } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -27,7 +28,7 @@ declare module '@tanstack/react-router' {
   }
 }
 
-initTheme()
+applyTheme(await initializeSettings(queryClient))
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {
@@ -36,7 +37,7 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <Provider>
+    <Provider store={workspaceStore}>
       <QueryClientProvider client={queryClient}>
         <HotkeysProvider>
           <TooltipProvider delay={300}>
