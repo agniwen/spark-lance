@@ -87,6 +87,18 @@ export const acpPermissionOptionSchema = type({
 })
 
 const toolDiffSchema = type({ path: 'string', oldText: 'string | null', newText: 'string' })
+const questionSchema = type({
+  title: 'string',
+  'description?': 'string',
+  kind: "'choice' | 'multi' | 'text' | 'number' | 'integer'",
+  options: type({ label: 'string', 'description?': 'string' }).array(),
+  required: 'boolean',
+  'allowNote?': 'boolean',
+  'secret?': 'boolean',
+  'min?': 'number',
+  'max?': 'number'
+})
+const answerSchema = type({ choices: 'number[]', text: 'string' })
 const agentPartSchema = type({ type: "'text'", text: 'string', 'messageId?': 'string' })
   .or({ type: "'thought'", text: 'string', 'messageId?': 'string' })
   .or({
@@ -113,6 +125,20 @@ const agentPartSchema = type({ type: "'text'", text: 'string', 'messageId?': 'st
     options: acpPermissionOptionSchema.array()
   })
   .or({ type: "'permission_result'", requestId: 'string', outcome: 'string' })
+  .or({
+    type: "'question_request'",
+    requestId: 'string',
+    message: 'string',
+    async: 'boolean',
+    questions: questionSchema.array()
+  })
+  .or({
+    type: "'question_result'",
+    requestId: 'string',
+    outcome: "'answered' | 'skipped' | 'declined' | 'cancelled'",
+    'message?': 'string',
+    answers: type({ title: 'string', answer: 'string' }).array()
+  })
   .or({ type: "'resource'", label: 'string' })
   .or({ type: "'plan'", entries: type({ content: 'string', status: 'string' }).array() })
 
@@ -253,6 +279,8 @@ export type AcpConfigOptionKind = typeof acpConfigOptionKindSchema.infer
 export type AcpConfigSelectValueDto = typeof acpConfigSelectValueSchema.infer
 export type AcpConfigOptionDto = typeof acpConfigOptionSchema.infer
 export type AcpPermissionOptionDto = typeof acpPermissionOptionSchema.infer
+export type AgentQuestionDto = typeof questionSchema.infer
+export type AgentAnswerDto = typeof answerSchema.infer
 export type AgentEventDto = typeof agentEventSchema.infer
 export type AgentPartDto = typeof agentPartSchema.infer
 export type AgentTurnDto = typeof agentTurnSchema.infer
@@ -452,6 +480,11 @@ export const contract = {
     cancel: oc.input(type({ streamId: nonEmpty })).output(type({ cancelled: 'boolean' })),
     respondPermission: oc
       .input(type({ requestId: nonEmpty, optionId: 'string | null' }))
+      .output(type({ resolved: 'boolean' })),
+    respondQuestion: oc
+      .input(
+        type({ streamId: nonEmpty, requestId: nonEmpty, answers: answerSchema.array().or('null') })
+      )
       .output(type({ resolved: 'boolean' })),
     dispose: oc.input(type({ streamId: nonEmpty })).output(type({ disposed: 'boolean' }))
   }

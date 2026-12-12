@@ -100,6 +100,78 @@
   padding-inline: 2px;
 }
 
+.session-composer:has(.session-question, .session-question-resume) {
+  max-block-size: calc(100cqh - var(--grid-panel-header-height) - 20px);
+  --composer-available-height: min(16cqh, 120px);
+}
+
+.session-composer:has(.session-question[data-blocking]) .session-composer-default {
+  display: none;
+}
+
+.session-question {
+  --composer-radius: 22px;
+  max-block-size: min(60cqh, 28rem);
+  padding: calc(var(--composer-padding) - 1px);
+}
+
+.session-question-body {
+  position: relative;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: var(--composer-padding);
+}
+
+.session-question-body > * + * {
+  margin-block-start: 8px;
+}
+
+.session-question-option {
+  display: flex;
+  min-inline-size: 0;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.session-question-option:hover {
+  background: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+
+.session-question-option:has([data-checked]) {
+  background: var(--muted);
+}
+
+@container (max-height: 380px) {
+  .session-composer:has(.session-question, .session-question-resume) .session-composer-footer {
+    display: none;
+  }
+
+  .session-question {
+    max-block-size: none;
+  }
+}
+
+/* Below this height there isn't room for two fixed action rows and a usable body. */
+@container (max-height: 260px) {
+  .session-question {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .session-question::before {
+    display: none;
+  }
+
+  .session-question-body {
+    flex-shrink: 0;
+    overflow: visible;
+  }
+}
+
 .session-thread {
   /* Keep absolutely positioned form inputs inside the message viewport. */
   position: relative;

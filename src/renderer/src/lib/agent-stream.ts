@@ -2,18 +2,27 @@ import {
   applyAgentEvent,
   createAgentTurn,
   finishAgentTurn,
-  panelStreamId
+  panelStreamId,
+  parsePanelStreamId
 } from '../../../shared/agent-turn'
-import type { AcpProviderId, AgentHistoryEventDto, AgentTurnDto } from '../../../shared/contract'
+import type {
+  AcpProviderId,
+  AgentAnswerDto,
+  AgentHistoryEventDto,
+  AgentPartDto,
+  AgentTurnDto
+} from '../../../shared/contract'
 import { client } from './orpc'
 
 export type AgentTurn = AgentTurnDto
+export type AgentQuestionRequest = Extract<AgentPartDto, { type: 'question_request' }>
 
 export interface AgentStreamSnapshot {
   readonly phase: 'idle' | 'loading' | 'streaming' | 'done' | 'error'
   readonly turns: ReadonlyArray<AgentTurn>
   readonly text: string
   readonly message?: string
+  readonly question?: AgentQuestionRequest
 }
 
 export interface StartAgentStreamOptions {
@@ -32,6 +41,31 @@ interface StreamChannel {
 const idleSnapshot: AgentStreamSnapshot = { phase: 'idle', turns: [], text: '' }
 const defaultStreamId = 'main'
 const channels = new Map<string, StreamChannel>()
+
+const questionListeners = new Set<() => void>()
+let questionSessions: ReadonlySet<string> = new Set()
+
+export function subscribeQuestionSessions(listener: () => void) {
+  questionListeners.add(listener)
+  return () => questionListeners.delete(listener)
+}
+
+export function getQuestionSessions() {
+  return questionSessions
+}
+
+function refreshQuestionSessions() {
+  const sessions = new Set<string>()
+  for (const [streamId, channel] of channels) {
+    if (channel.snapshot.question && streamId.startsWith('session-')) {
+      sessions.add(parsePanelStreamId(streamId).sessionId)
+    }
+  }
+  questionSessions = sessions
+  for (const listener of questionListeners) {
+    listener()
+  }
+}
 
 function getOrCreateChannel(streamId: string): StreamChannel {
   const existing = channels.get(streamId)
@@ -56,7 +90,11 @@ function getOrCreateChannel(streamId: string): StreamChannel {
 }
 
 function publish(channel: StreamChannel, next: AgentStreamSnapshot): void {
+  const pendingChanged = !!channel.snapshot.question !== !!next.question
   channel.snapshot = next
+  if (pendingChanged) {
+    refreshQuestionSessions()
+  }
   for (const listener of channel.listeners) {
     listener()
   }
@@ -68,8 +106,20 @@ function publishTurns(channel: StreamChannel, turns: ReadonlyArray<AgentTurn>): 
     publish(channel, idleSnapshot)
     return
   }
+  // A blocking request takes priority while other questions can still be answered later.
+  let question: AgentQuestionRequest | undefined
+  for (const part of last.parts) {
+    if (part.type === 'question_request') {
+      question ??= part
+      if (!part.async) {
+        question = part
+        break
+      }
+    }
+  }
   publish(channel, {
     phase: last.phase,
+    ...(question && { question }),
     get text() {
       return last.parts
         .filter((part) => part.type === 'text')
@@ -195,6 +245,9 @@ export function disposeAgentStream(streamId: string): void {
     closeActiveStream(channel)
     if (streamId !== defaultStreamId) {
       channels.delete(streamId)
+      if (channel.snapshot.question) {
+        refreshQuestionSessions()
+      }
     } else {
       publish(channel, idleSnapshot)
     }
@@ -213,6 +266,15 @@ export function disposeSessionStreams(sessionId: string): void {
 
 export async function cancelAgentStream(streamId: string = defaultStreamId): Promise<void> {
   await client.agent.cancel({ streamId })
+}
+
+export async function respondAgentQuestion(
+  streamId: string,
+  requestId: string,
+  answers: Array<AgentAnswerDto> | null
+): Promise<boolean> {
+  const { resolved } = await client.agent.respondQuestion({ streamId, requestId, answers })
+  return resolved
 }
 
 export async function respondAgentPermission(

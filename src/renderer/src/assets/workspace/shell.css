@@ -480,6 +480,7 @@
   background: var(--info);
 }
 
+.workspace-session-dot[data-status='awaiting_input'],
 .workspace-session-dot[data-status='awaiting_approval'] {
   background: var(--warning);
 }

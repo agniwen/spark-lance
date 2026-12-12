@@ -10,6 +10,7 @@ import {
 } from '@renderer/components/ui/alert-dialog'
 import { Button } from '@renderer/components/ui/button'
 import { useDialogState } from '@renderer/hooks/use-dialog-state'
+import { getQuestionSessions, subscribeQuestionSessions } from '@renderer/lib/agent-stream'
 import { orpc } from '@renderer/lib/orpc'
 import { draftSessionAtom } from '@renderer/state/workspace/session-ui-store'
 import type {
@@ -22,7 +23,15 @@ import type {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
 import { useAtom } from 'jotai'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore
+} from 'react'
 import { useDisposeSession } from './use-dispose-session'
 import {
   createDefaultSessionTiling,
@@ -171,13 +180,14 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
     [projects]
   )
 
+  const questionSessions = useSyncExternalStore(subscribeQuestionSessions, getQuestionSessions)
   const activeSessions = useMemo<ReadonlyArray<SidebarSessionItem>>(() => {
     return activePersisted.map((session) => ({
       session,
       isDraft: false,
-      attentionStatus: 'idle'
+      attentionStatus: questionSessions.has(session.id) ? 'awaiting_input' : 'idle'
     }))
-  }, [activePersisted])
+  }, [activePersisted, questionSessions])
 
   const invalidateWorkspace = useCallback(async () => {
     await Promise.all([

@@ -33,6 +33,7 @@ const stream = ndJsonStream(
 )
 
 const recovery = ${JSON.stringify(recovery)}
+let formSupport = false
 let restored = 'new'
 let currentModel = 'alpha'
 let currentEffort = 'medium'
@@ -88,14 +89,17 @@ function buildConfigOptions() {
 }
 
 const app = agent({ name: 'mock-acp-agent' })
-  .onRequest('initialize', (ctx) => ({
-    protocolVersion: Math.min(ctx.params.protocolVersion, PROTOCOL_VERSION),
-    agentInfo: { name: 'MockAgent', version: '0.9.0' },
-    agentCapabilities: {
-      loadSession: recovery !== 'none',
-      sessionCapabilities: recovery === 'resume' || recovery === 'fallback' ? {resume: {}} : {}
+  .onRequest('initialize', (ctx) => {
+    formSupport = !!ctx.params.clientCapabilities?.elicitation?.form
+    return {
+      protocolVersion: Math.min(ctx.params.protocolVersion, PROTOCOL_VERSION),
+      agentInfo: { name: 'MockAgent', version: '0.9.0' },
+      agentCapabilities: {
+        loadSession: recovery !== 'none',
+        sessionCapabilities: recovery === 'resume' || recovery === 'fallback' ? {resume: {}} : {}
+      }
     }
-  }))
+  })
   .onRequest('session/new', () => ({
     sessionId: 'mock-session-1',
     configOptions: buildConfigOptions()
@@ -133,6 +137,21 @@ const app = agent({ name: 'mock-acp-agent' })
       return {stopReason:'end_turn'}
     }
     const promptText = ctx.params.prompt[0]?.type === 'text' ? ctx.params.prompt[0].text : ''
+    if (promptText === 'ask') {
+      if (!formSupport) throw Error('Form elicitation was not negotiated')
+      const sessionId = ctx.params.sessionId
+      const response = await ctx.client.request('elicitation/create', {
+        mode:'form', sessionId, message:'Pick a branch',
+        requestedSchema:{type:'object', required:['branch'], properties:{
+          branch:{type:'string', enum:['main','develop']}
+        }}
+      })
+      await ctx.client.notify('session/update', {
+        sessionId,
+        update:{sessionUpdate:'agent_message_chunk', content:{type:'text', text:JSON.stringify(response)}}
+      })
+      return {stopReason:'end_turn'}
+    }
     await ctx.client.notify('session/update', {
       sessionId: ctx.params.sessionId,
       update: {
@@ -303,6 +322,57 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
       manager.disposeAll()
     }
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('form answers are scoped to the original panel and sent to the agent once', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spark-lance-questions-'))
+  const store = new AcpProviderStore(openSettings(dir), {
+    resolveBinary: (cmd) => (cmd === process.execPath ? cmd : null),
+    readVersion: () => Promise.resolve('mock 0.9.0')
+  })
+  const manager = new AcpManager(store)
+  try {
+    await store.addProvider('codex')
+    await store.updateProviderConfig({
+      id: 'codex',
+      enabled: true,
+      customCommand: process.execPath,
+      customArgs: [createMockAgentScript(dir)]
+    })
+    const streamId = 'session-s1:side-chat'
+    const result: Array<string> = []
+    for await (const event of manager.stream({
+      streamId,
+      prompt: 'ask',
+      providerId: 'codex',
+      cwd: dir
+    })) {
+      if (event.type === 'question_request') {
+        const answer = [{ choices: [1], text: '' }]
+        expect(manager.respondQuestion('session-s1:primary', event.requestId, answer)).toEqual(
+          false
+        )
+        expect(
+          manager.respondQuestion(streamId, event.requestId, [{ choices: [], text: 'other' }])
+        ).toEqual(false)
+        expect(manager.respondQuestion(streamId, event.requestId, answer)).toEqual(true)
+        expect(manager.respondQuestion(streamId, event.requestId, answer)).toEqual(false)
+      }
+      if (event.type === 'question_result') {
+        result.push(event.outcome)
+      }
+      if (event.type === 'text') {
+        result.push(event.text)
+      }
+    }
+    expect(result).toEqual([
+      'answered',
+      JSON.stringify({ action: 'accept', content: { branch: 'develop' } })
+    ])
+  } finally {
+    manager.disposeAll()
     rmSync(dir, { recursive: true, force: true })
   }
 })

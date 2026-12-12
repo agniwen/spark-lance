@@ -111,6 +111,8 @@ export const SessionComposer = memo(function SessionComposer({
   )
   const getPhase = useCallback(() => getAgentStreamSnapshot(streamId).phase, [streamId])
   const phase = useSyncExternalStore(subscribe, getPhase)
+  const getQuestion = useCallback(() => getAgentStreamSnapshot(streamId).question, [streamId])
+  const question = useSyncExternalStore(subscribe, getQuestion)
   const isStreaming = phase === 'streaming'
 
   const availableProviders = useMemo(
@@ -338,6 +340,7 @@ export const SessionComposer = memo(function SessionComposer({
         footerSlot={combinedFooter}
         inputLabel={inputLabel}
         isStreaming={isStreaming}
+        question={question}
         onCancel={handleCancel}
         onRegisterInsert={handleRegisterInsert}
         onSend={handleSend}

@@ -213,6 +213,9 @@ export function createRouter(deps: RouterDeps) {
       cancel: procedures.agent.cancel.handler(async ({ input }) => ({
         cancelled: await deps.acp.cancel(input.streamId)
       })),
+      respondQuestion: procedures.agent.respondQuestion.handler(({ input }) => ({
+        resolved: deps.acp.respondQuestion(input.streamId, input.requestId, input.answers)
+      })),
       respondPermission: procedures.agent.respondPermission.handler(({ input }) => {
         const resolved = deps.acp.respondPermission(input.requestId, input.optionId)
         return { resolved }

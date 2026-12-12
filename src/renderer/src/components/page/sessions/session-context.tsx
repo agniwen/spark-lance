@@ -1,7 +1,13 @@
 import type { EnvMode, SessionDto } from '../../../../../shared/contract'
 import { createContext, useContext } from 'react'
 
-export type SessionAttentionStatus = 'idle' | 'running' | 'awaiting_approval' | 'error' | 'unread'
+export type SessionAttentionStatus =
+  | 'idle'
+  | 'running'
+  | 'awaiting_approval'
+  | 'awaiting_input'
+  | 'error'
+  | 'unread'
 
 export interface SessionContextValue {
   readonly sessionId: string

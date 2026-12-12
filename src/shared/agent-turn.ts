@@ -30,11 +30,21 @@ export function createAgentTurn(
 }
 
 function closeRequests(parts: Array<AgentPartDto>): Array<AgentPartDto> {
-  return parts.map((part) =>
-    part.type === 'permission_request'
-      ? { type: 'permission_result', requestId: part.requestId, outcome: 'Cancelled' }
-      : part
-  )
+  return parts.map((part) => {
+    if (part.type === 'permission_request') {
+      return { type: 'permission_result', requestId: part.requestId, outcome: 'Cancelled' }
+    }
+    if (part.type === 'question_request') {
+      return {
+        type: 'question_result',
+        requestId: part.requestId,
+        outcome: 'cancelled',
+        ...(!part.questions.length && { message: part.message }),
+        answers: part.questions.map(({ title }) => ({ title, answer: '' }))
+      }
+    }
+    return part
+  })
 }
 
 export function applyAgentEvent(turn: AgentTurnDto, event: AgentEventDto): AgentTurnDto {
@@ -68,12 +78,28 @@ export function applyAgentEvent(turn: AgentTurnDto, event: AgentEventDto): Agent
       }
       break
     }
+    case 'question_request': {
+      // Codex also sends a plain-text copy for clients without form support.
+      const last = parts.at(-1)
+      if (event.async && last?.type === 'text') {
+        const fallback = event.questions
+          .flatMap(({ title, options }) => [title, ...options.map(({ label }) => '- ' + label)])
+          .join('\n')
+        if (last.text.trim().replaceAll(/\n\s*\n/g, '\n') === fallback) {
+          return { ...turn, parts: parts.with(-1, event) }
+        }
+      }
+      break
+    }
     case 'resource':
     case 'permission_request':
       break
+    case 'question_result':
     case 'permission_result': {
+      const requestType =
+        event.type === 'question_result' ? 'question_request' : 'permission_request'
       const index = parts.findIndex(
-        (p) => p.type === 'permission_request' && p.requestId === event.requestId
+        (p) => p.type === requestType && p.requestId === event.requestId
       )
       return index === -1 ? turn : { ...turn, parts: parts.with(index, event) }
     }

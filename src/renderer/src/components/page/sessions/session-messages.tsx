@@ -1,6 +1,7 @@
 import { FolderIcon } from '@renderer/components/icons'
 import { ChatDisclosure, ChatThread } from './chat-thread'
 import { ChatMarkdown, CopyButton } from './chat-markdown'
+import { QuestionResult } from './chat-question'
 import { Activity, PermissionRow, ToolRow } from './chat-activity'
 import { timeline, summarizeTools } from './chat-timeline'
 import {
@@ -141,6 +142,12 @@ const TurnView = memo(function TurnView({ turn }: { turn: AgentTurn }) {
             !part.output
           ) {
             return null
+          }
+          if (part.type === 'question_request') {
+            return null
+          }
+          if (part.type === 'question_result') {
+            return <QuestionResult key={part.requestId} result={part} />
           }
           if (part.type === 'permission_request') {
             const tool = turn.parts.find(

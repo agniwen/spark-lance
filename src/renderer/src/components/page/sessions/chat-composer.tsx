@@ -1,3 +1,5 @@
+import { QuestionComposer } from './chat-question'
+import type { AgentQuestionRequest } from '@renderer/lib/agent-stream'
 import { Button } from '@renderer/components/ui/button'
 import {
   Composer,
@@ -20,6 +22,7 @@ const EMPTY_DRAFT: ComposerValue = []
 export interface ChatComposerProps {
   readonly streamId: string
   readonly placeholder: string
+  readonly question?: AgentQuestionRequest
   readonly inputLabel: string
   readonly describedBy?: string
   readonly submitDisabled?: boolean
@@ -50,6 +53,7 @@ function useRegisterInsert(
 
 export const ChatComposer = memo(function ChatComposer({
   streamId,
+  question,
   placeholder,
   inputLabel,
   describedBy,
@@ -90,60 +94,65 @@ export const ChatComposer = memo(function ChatComposer({
   })
 
   return (
-    <div className="session-composer grid gap-1.5">
-      <Composer
-        className="w-full [--composer-min-rows:1] [--composer-padding:--spacing(2)] [--composer-radius:22px]"
-        layout="adaptive"
-        submitDisabled={submitDisabled}
-        shortcuts={keys}
-        value={draft}
-        onSubmit={(next) => {
-          const text = getComposerText(next).trim()
-          if (text.length === 0) {
-            return
-          }
-          onSend(text)
-          updateDraft(EMPTY_DRAFT)
-        }}
-        onValueChange={updateDraft}
-      >
-        <ComposerInput
-          aria-describedby={describedBy}
-          aria-label={inputLabel}
-          className="px-[calc(--spacing(4)-1px)] in-[[data-layout=adaptive]:not([data-multiline])]:px-0 in-[[data-layout=adaptive]:not([data-multiline])]:ps-2 in-[[data-layout=adaptive]:not([data-multiline])]:pe-0"
-          placeholder={placeholder}
-        />
-        <ComposerActions>
-          <ComposerActionGroup align="end">
-            {isStreaming && onCancel ? (
-              <Button
-                aria-label="Stop"
-                className="rounded-full before:rounded-full"
-                onClick={onCancel}
-                size="icon-sm"
-                type="button"
-                variant="secondary"
-              >
-                <StopCircleFilledIcon />
-              </Button>
-            ) : (
-              <ComposerSubmit
-                aria-label="Send"
-                render={
-                  <Button
-                    aria-label="Send"
-                    className="rounded-full before:rounded-full"
-                    size="icon-sm"
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                }
-              />
-            )}
-          </ComposerActionGroup>
-        </ComposerActions>
-      </Composer>
-      {footerSlot}
+    <div className="session-composer flex min-w-0 flex-col gap-1.5">
+      {question ? (
+        <QuestionComposer key={question.requestId} request={question} streamId={streamId} />
+      ) : null}
+      <div className="session-composer-default grid min-w-0 gap-1.5">
+        <Composer
+          className="w-full [--composer-min-rows:1] [--composer-padding:--spacing(2)] [--composer-radius:22px]"
+          layout="adaptive"
+          submitDisabled={submitDisabled}
+          shortcuts={keys}
+          value={draft}
+          onSubmit={(next) => {
+            const text = getComposerText(next).trim()
+            if (text.length === 0) {
+              return
+            }
+            onSend(text)
+            updateDraft(EMPTY_DRAFT)
+          }}
+          onValueChange={updateDraft}
+        >
+          <ComposerInput
+            aria-describedby={describedBy}
+            aria-label={inputLabel}
+            className="px-[calc(--spacing(4)-1px)] in-[[data-layout=adaptive]:not([data-multiline])]:px-0 in-[[data-layout=adaptive]:not([data-multiline])]:ps-2 in-[[data-layout=adaptive]:not([data-multiline])]:pe-0"
+            placeholder={placeholder}
+          />
+          <ComposerActions>
+            <ComposerActionGroup align="end">
+              {isStreaming && onCancel ? (
+                <Button
+                  aria-label="Stop"
+                  className="rounded-full before:rounded-full"
+                  onClick={onCancel}
+                  size="icon-sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  <StopCircleFilledIcon />
+                </Button>
+              ) : (
+                <ComposerSubmit
+                  aria-label="Send"
+                  render={
+                    <Button
+                      aria-label="Send"
+                      className="rounded-full before:rounded-full"
+                      size="icon-sm"
+                    >
+                      <ArrowUpIcon />
+                    </Button>
+                  }
+                />
+              )}
+            </ComposerActionGroup>
+          </ComposerActions>
+        </Composer>
+        {footerSlot}
+      </div>
     </div>
   )
 })

@@ -34,6 +34,8 @@ const {
   disposeAgentStream,
   getAgentStreamIsStreaming,
   getAgentStreamSnapshot,
+  getQuestionSessions,
+  subscribeQuestionSessions,
   startAgentStream
 } = await import('./agent-stream')
 
@@ -259,3 +261,48 @@ test.serial('a send overlapping history loading appends to the restored messages
   unsubscribe()
   disposeAgentStream(streamId)
 })
+
+test.serial(
+  'the composer prioritizes blocking requests and clears attention after the last answer',
+  async () => {
+    const streamId = 'session-questions:side'
+    const pending = {
+      type: 'question_request' as const,
+      requestId: 'later',
+      message: 'Proceed?',
+      async: true,
+      questions: []
+    }
+    async function* restore(): AsyncGenerator<AgentHistoryEventDto> {
+      yield {
+        type: 'history',
+        turns: [{ ...createAgentTurn('turn', 'ask', 'codex'), parts: [pending] }]
+      }
+      yield { ...pending, async: false, requestId: 'now' }
+      yield { type: 'question_result', requestId: 'now', outcome: 'answered', answers: [] }
+      yield { type: 'question_result', requestId: 'later', outcome: 'skipped', answers: [] }
+    }
+
+    histories.push(restore())
+    const done = Promise.withResolvers<void>()
+    const attention: Array<boolean> = []
+    const requests: Array<string | undefined> = []
+    const unsubscribeAttention = subscribeQuestionSessions(() => {
+      attention.push(getQuestionSessions().has('questions'))
+    })
+    const unsubscribe = subscribeAgentStream(() => {
+      const { phase, question } = getAgentStreamSnapshot(streamId)
+      if (phase === 'done') {
+        done.resolve()
+      } else {
+        requests.push(question?.requestId)
+      }
+    }, streamId)
+    await done.promise
+    unsubscribe()
+    unsubscribeAttention()
+    disposeAgentStream(streamId)
+    expect(requests).toEqual(['later', 'now', 'later', undefined])
+    expect(attention).toEqual([true, false])
+  }
+)

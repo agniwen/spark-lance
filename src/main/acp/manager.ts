@@ -21,10 +21,12 @@ import type {
   AcpProviderAuthMethod,
   AcpProviderAuthStatus,
   AcpProviderId,
+  AgentAnswerDto,
   AgentEventDto
 } from '../../shared/contract'
 import type { AcpLaunchSpec, AcpProviderStore } from './providers'
 import { toolDetails, toolTarget } from './chat-content'
+import { TurnQuestions } from './questions'
 import { AsyncEventQueue } from './async-event-queue'
 import { configOptionRequest, normalizeConfigOptions } from './config-options'
 import { panelStreamId } from '../../shared/agent-turn'
@@ -52,6 +54,7 @@ interface LiveAcpSession {
   readonly redact?: (message: string) => string
   readonly toolCalls: Map<string, { title: string; kind: string; status: string }>
   configOptions: Array<SessionConfigOption>
+  questions: TurnQuestions | null
   activeQueue: AsyncEventQueue<AgentEventDto> | null
   activeTurnAbort: AbortController | null
   disposed: boolean
@@ -429,6 +432,14 @@ export class AcpManager {
         pending.resolve({ outcome: { outcome: 'cancelled' } })
       }
     }
+  }
+
+  respondQuestion(
+    streamId: string,
+    requestId: string,
+    answers: Array<AgentAnswerDto> | null
+  ): boolean {
+    return this.sessions.get(streamId)?.questions?.respond(requestId, answers) ?? false
   }
 
   respondPermission(requestId: string, optionId: string | null): boolean {
@@ -927,6 +938,12 @@ export class AcpManager {
           this.handleSessionNotification(liveSessionRef, ctx.params)
         }
       })
+      .onRequest('elicitation/create', (ctx) => {
+        if (!liveSessionRef?.questions || liveSessionRef.activeTurnAbort?.signal.aborted) {
+          return { action: 'cancel' as const }
+        }
+        return liveSessionRef.questions.ask(ctx.params, ctx.signal)
+      })
       .onRequest('session/request_permission', async (ctx): Promise<RequestPermissionResponse> => {
         const req: RequestPermissionRequest = ctx.params
         const session = liveSessionRef
@@ -994,6 +1011,7 @@ export class AcpManager {
         liveSessionRef.disposed = true
         this.sessions.delete(streamId)
         this.cancelPermissionsForStream(streamId)
+        liveSessionRef.questions?.cancelAll()
         liveSessionRef.activeQueue?.close()
       }
     })
@@ -1007,6 +1025,7 @@ export class AcpManager {
           protocolVersion: PROTOCOL_VERSION,
           clientCapabilities: {
             fs: { readTextFile: true, writeTextFile: true },
+            elicitation: { form: {} },
             terminal: false,
             session: { configOptions: { boolean: {} } }
           },
@@ -1042,6 +1061,7 @@ export class AcpManager {
         redact: spec.redact,
         toolCalls: new Map(),
         configOptions,
+        questions: null,
         activeQueue: null,
         activeTurnAbort: null,
         disposed: false
@@ -1102,6 +1122,13 @@ export class AcpManager {
     const queue = new AsyncEventQueue<AgentEventDto>()
     const turnAbort = new AbortController()
     session.toolCalls.clear()
+    const questions = new TurnQuestions(
+      session.acpSessionId,
+      (event) => queue.push(event),
+      session.redact
+    )
+    turnAbort.signal.addEventListener('abort', () => questions.cancelAll(), { once: true })
+    session.questions = questions
     session.activeQueue = queue
     session.activeTurnAbort = turnAbort
 
@@ -1111,18 +1138,31 @@ export class AcpManager {
     }
     signal?.addEventListener('abort', onCallerAbort, { once: true })
 
+    const prompt = async () => {
+      let text = input.prompt
+      while (true) {
+        const response = await session.agent.request(
+          'session/prompt',
+          { sessionId: session.acpSessionId, prompt: [{ type: 'text', text }] },
+          { cancellationSignal: turnAbort.signal, stopWaitingOnCancel: true }
+        )
+        if (response.stopReason !== 'end_turn' || turnAbort.signal.aborted) {
+          return response
+        }
+        const reply = await questions.waitForReply()
+        if (turnAbort.signal.aborted) {
+          return { stopReason: 'cancelled' }
+        }
+        if (!reply) {
+          return response
+        }
+        text = reply
+      }
+    }
     const promptPromise: Promise<
       | { readonly ok: true; readonly stopReason: string }
       | { readonly ok: false; readonly message: string }
-    > = session.agent
-      .request(
-        'session/prompt',
-        {
-          sessionId: session.acpSessionId,
-          prompt: [{ type: 'text', text: input.prompt }]
-        },
-        { cancellationSignal: turnAbort.signal, stopWaitingOnCancel: true }
-      )
+    > = prompt()
       .then(
         (response) => {
           queue.push({ type: 'status', phase: 'completed', stopReason: response.stopReason })
@@ -1134,6 +1174,7 @@ export class AcpManager {
         }
       )
       .finally(() => {
+        questions.cancelAll()
         queue.close()
       })
 
@@ -1160,7 +1201,9 @@ export class AcpManager {
     } finally {
       signal?.removeEventListener('abort', onCallerAbort)
       this.cancelPermissionsForStream(input.streamId)
+      questions.cancelAll()
       if (session.activeQueue === queue) {
+        session.questions = null
         session.activeQueue = null
       }
       if (session.activeTurnAbort === turnAbort) {
