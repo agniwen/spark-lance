@@ -29,6 +29,7 @@ import {
   PRIMARY_PANEL_ID,
   serializeSessionLayout
 } from './session-layout-codec'
+import type { SessionTilingState } from './session-layout-codec'
 import { SessionsSidebar } from './sessions-sidebar'
 import type { SidebarSessionItem } from './sessions-sidebar'
 
@@ -96,7 +97,7 @@ export interface SessionsWorkspaceContextValue {
   readonly draftSession: SessionDto | null
   readonly hotkeysEnabled: boolean
   readonly ensureDraftSession: () => void
-  readonly onUpdateLayout: (sessionId: string, layoutJson: string, activePanelId: string) => void
+  readonly onUpdateLayout: (sessionId: string, layout: SessionTilingState) => void
   readonly onChangeDraftProject: (sessionId: string, project: ProjectDto | null) => void
   readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
   readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<SessionDto | null>
@@ -244,20 +245,30 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
   )
 
   const handleUpdateLayout = useCallback(
-    (sessionId: string, layoutJson: string, activePanelId: string): void => {
+    (sessionId: string, layout: SessionTilingState): void => {
+      const layoutJson = serializeSessionLayout(layout)
+      const activePanelId = layout.activeId
       if (draftSession?.id === sessionId) {
-        const promoted: SessionDto = {
+        const updatedDraft: SessionDto = {
           ...draftSession,
           layoutJson,
           activePanelId,
           updatedAtMs: Date.now()
         }
+        if (
+          Array.from(layout.panels.values()).every(
+            (panel) => panel.kind === 'primary-chat' || panel.kind === 'new'
+          )
+        ) {
+          setDraftSession(updatedDraft)
+          return
+        }
         setDraftSession(null)
-        void orpc.session.save.call(promoted).then(async () => {
+        void orpc.session.save.call(updatedDraft).then(async () => {
           await invalidateWorkspace()
           await navigate({
             to: '/sessions/$sessionId',
-            params: { sessionId: promoted.id },
+            params: { sessionId: updatedDraft.id },
             replace: true
           })
         })

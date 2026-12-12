@@ -1,7 +1,12 @@
-import { ChatIcon, PlusMinusSquareIcon, TerminalSquareIcon } from '@renderer/components/icons'
+import {
+  ChatIcon,
+  NewPanelIcon,
+  PlusMinusSquareIcon,
+  TerminalSquareIcon
+} from '@renderer/components/icons'
 import type { IconComponent } from '@renderer/components/icons'
 
-export type PanelKind = 'primary-chat' | 'side-chat' | 'diff' | 'terminal'
+export type PanelKind = 'primary-chat' | 'side-chat' | 'diff' | 'terminal' | 'new'
 
 export interface PanelMeta {
   readonly kind: PanelKind
@@ -12,8 +17,6 @@ export interface PanelMeta {
   // 同一 Session 内是否只允许打开一个该类型面板。
   readonly singleton: boolean
   readonly closable: boolean
-  // Whether this panel appears in the "+ Add panel" menu.
-  // 是否显示在“添加面板”菜单中。
   readonly creatable: boolean
 }
 
@@ -25,6 +28,15 @@ export const panelRegistry: ReadonlyArray<PanelMeta> = [
     icon: ChatIcon,
     singleton: true,
     closable: false,
+    creatable: false
+  },
+  {
+    kind: 'new',
+    label: 'New Panel',
+    defaultTitle: 'New Panel',
+    icon: NewPanelIcon,
+    singleton: false,
+    closable: true,
     creatable: false
   },
   {

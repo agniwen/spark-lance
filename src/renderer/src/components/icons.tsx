@@ -30,6 +30,7 @@ import {
   RotateCcw,
   Search,
   Settings,
+  SquareDashed,
   SquareDiff,
   SquarePen,
   SquareTerminal,
@@ -76,6 +77,7 @@ export const MinusIcon = withIconDefaults(Minus)
 export const ModelIcon = withIconDefaults(Box)
 export const MoreIcon = withIconDefaults(MoreHorizontal)
 export const NewChatIcon = withIconDefaults(SquarePen)
+export const NewPanelIcon = withIconDefaults(SquareDashed)
 export const PlusIcon = withIconDefaults(Plus)
 export const PlusMinusSquareIcon = withIconDefaults(SquareDiff)
 export const RefreshIcon = withIconDefaults(RefreshCw)

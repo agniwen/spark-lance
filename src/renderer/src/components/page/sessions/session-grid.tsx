@@ -5,14 +5,11 @@ import {
   PlusIcon,
   WorktreeIcon
 } from '@renderer/components/icons'
-import {
-  chooseAddPanelDirection,
-  computeDropPreview
-} from '@renderer/components/layout/panes/pane-drop-zone'
+import { computeDropPreview } from '@renderer/components/layout/panes/pane-drop-zone'
 import { usePaneDrag } from '@renderer/components/layout/panes/use-pane-drag'
 import type { UsePaneDragResult } from '@renderer/components/layout/panes/use-pane-drag'
 import { Button } from '@renderer/components/ui/button'
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
+import { Toolbar, ToolbarButton } from '@ui-sdk/react/toolbar'
 import {
   Select,
   SelectItem,
@@ -24,7 +21,6 @@ import { useWorkspaceHotkey } from '@renderer/hooks/use-workspace-hotkey'
 import { disposeAgentStream } from '@renderer/lib/agent-stream'
 import { shortcuts } from '@renderer/lib/shortcuts'
 import {
-  addTilingPanel,
   measureTilingLayout,
   moveTilingPanel,
   removeTilingPanel,
@@ -38,16 +34,12 @@ import { SessionChatPane } from './session-chat-pane'
 import { SessionProvider } from './session-context'
 import type { SessionContextValue } from './session-context'
 import { SessionDiffPane } from './session-diff-pane'
-import {
-  deserializeSessionLayout,
-  panelStreamId,
-  PRIMARY_PANEL_ID,
-  serializeSessionLayout
-} from './session-layout-codec'
+import { deserializeSessionLayout, panelStreamId, PRIMARY_PANEL_ID } from './session-layout-codec'
 import type { GridPanelParams, SessionTilingState } from './session-layout-codec'
 import { SessionTerminalPane } from './session-terminal-pane'
-import { getPanelMeta, panelRegistry } from './workbench-panel-registry'
-import type { PanelKind } from './workbench-panel-registry'
+import { addSessionPanel, chooseSessionPanel, panelChoices } from './session-panels'
+import { getPanelMeta } from './workbench-panel-registry'
+import type { PanelKind, PanelMeta } from './workbench-panel-registry'
 
 const minPanelWidth = 220
 const minPanelHeight = 150
@@ -63,6 +55,9 @@ const GridPanelView = memo(function GridPanelView({
   isOnlyPanel,
   isDragging,
   composerFooter,
+  choices,
+  choosePanel,
+  focusPicker,
   startPanelDrag,
   closePanel
 }: {
@@ -75,6 +70,9 @@ const GridPanelView = memo(function GridPanelView({
   readonly isOnlyPanel: boolean
   readonly isDragging: boolean
   readonly composerFooter?: React.ReactNode
+  readonly choices?: ReadonlyArray<PanelMeta>
+  readonly choosePanel: (id: string, kind: PanelKind) => void
+  readonly focusPicker: boolean
   readonly startPanelDrag: UsePaneDragResult['startPanelDrag']
   readonly closePanel: (id: string) => void
 }): React.JSX.Element {
@@ -125,7 +123,38 @@ const GridPanelView = memo(function GridPanelView({
       </div>
 
       <div className="grid-panel-body">
-        {params.kind === 'diff' ? (
+        {params.kind === 'new' ? (
+          <div className="flex min-h-0 overflow-auto">
+            <Toolbar
+              aria-label="Choose panel type"
+              orientation="vertical"
+              className="m-auto flex w-32 flex-col gap-1 p-1"
+              loop
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  closePanel(id)
+                }
+              }}
+            >
+              {choices?.map(({ kind, icon: ChoiceIcon, label }, index) => (
+                <ToolbarButton
+                  key={kind}
+                  autoFocus={focusPicker && index === 0}
+                  render={
+                    <Button
+                      variant="ghost"
+                      className="justify-start gap-3 px-4 text-sm font-normal"
+                    />
+                  }
+                  onClick={() => choosePanel(id, kind)}
+                >
+                  <ChoiceIcon aria-hidden="true" className="size-4" />
+                  {label}
+                </ToolbarButton>
+              ))}
+            </Toolbar>
+          </div>
+        ) : params.kind === 'diff' ? (
           <SessionDiffPane />
         ) : params.kind === 'terminal' ? (
           <SessionTerminalPane />
@@ -155,7 +184,7 @@ export interface SessionGridProps {
   readonly roots: ReadonlyArray<string>
   readonly repoInfo: GitRepoInfoDto | null
   readonly hotkeysEnabled: boolean
-  readonly onUpdateLayout: (sessionId: string, layoutJson: string, activePanelId: string) => void
+  readonly onUpdateLayout: (sessionId: string, layout: SessionTilingState) => void
   readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
   readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<SessionDto | null>
 }
@@ -172,11 +201,13 @@ export function SessionGrid({
   const stageRef = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
+  const addButtonRef = useRef<HTMLButtonElement>(null)
   const composerInsertsRef = useRef(new Map<string, (text: string) => void>())
 
   const [tiling, setTiling] = useState<SessionTilingState>(() =>
     deserializeSessionLayout(session.layoutJson, session.activePanelId)
   )
+  const latestTiling = useRef(tiling)
   const { width, height } = useTilingViewport(surfaceRef)
   const bounds = useMemo(
     () => ({ width, height, minWidth: minPanelWidth, minHeight: minPanelHeight, gap: gridGap }),
@@ -186,14 +217,13 @@ export function SessionGrid({
 
   const commitTiling = useCallback(
     (updater: (current: SessionTilingState) => SessionTilingState): void => {
-      setTiling((current) => {
-        const next = updater(current)
-        if (next === current) {
-          return current
-        }
-        onUpdateLayout(session.id, serializeSessionLayout(next), next.activeId)
-        return next
-      })
+      const next = updater(latestTiling.current)
+      if (next === latestTiling.current) {
+        return
+      }
+      latestTiling.current = next
+      setTiling(next)
+      onUpdateLayout(session.id, next)
     },
     [onUpdateLayout, session.id]
   )
@@ -223,49 +253,20 @@ export function SessionGrid({
     onDrop: handleDrop
   })
 
-  const openPanelKinds = useMemo(
-    () => new Set([...tiling.panels.values()].map((panel) => panel.kind)),
-    [tiling.panels]
-  )
-
+  const isScratch = session.projectId === null
+  const choices = useMemo(() => panelChoices(tiling.panels, isScratch), [tiling.panels, isScratch])
   const addPanel = useCallback(
     (kind: PanelKind): void => {
-      const meta = getPanelMeta(kind)
-      if (!meta.creatable) {
-        return
-      }
-      if (meta.singleton && openPanelKinds.has(kind)) {
-        return
-      }
-      const id = meta.singleton ? kind : `${kind}-${crypto.randomUUID()}`
-      const title = meta.defaultTitle
-      commitTiling((current) => {
-        if (meta.singleton && current.panels.has(id)) {
-          return current
-        }
-        const rect = measureTilingLayout(current.tree, bounds).panels.get(current.activeId)
-        if (!rect) {
-          return current
-        }
-        const direction = chooseAddPanelDirection(
-          rect.width,
-          rect.height,
-          minPanelWidth + gridGap / 2,
-          minPanelHeight + gridGap / 2
-        )
-        const tree = addTilingPanel(
-          current.tree,
-          id,
-          current.activeId,
-          direction === 'below' ? 'bottom' : 'right',
-          bounds
-        )
-        return tree === current.tree
-          ? current
-          : { tree, activeId: id, panels: new Map(current.panels).set(id, { kind, title }) }
-      })
+      const id = `panel-${crypto.randomUUID()}`
+      commitTiling((current) => addSessionPanel(current, id, kind, isScratch, bounds))
     },
-    [bounds, commitTiling, openPanelKinds]
+    [bounds, commitTiling, isScratch]
+  )
+  const choosePanel = useCallback(
+    (id: string, kind: PanelKind): void => {
+      commitTiling((current) => chooseSessionPanel(current, id, kind, isScratch))
+    },
+    [commitTiling, isScratch]
   )
 
   const closePanel = useCallback(
@@ -287,6 +288,8 @@ export function SessionGrid({
       })
       if (target.kind === 'side-chat') {
         disposeAgentStream(panelStreamId(session.id, panelId))
+      } else if (target.kind === 'new') {
+        requestAnimationFrame(() => addButtonRef.current?.focus({ preventScroll: true }))
       }
     },
     [bounds, commitTiling, session.id, tiling.panels]
@@ -327,16 +330,16 @@ export function SessionGrid({
   )
 
   const isMultiRoot = roots.length > 1
-  const isScratch = session.projectId === null
   const isSingleGitProject = !isScratch && !isMultiRoot && Boolean(repoInfo?.isGitRepo)
 
   const openWorkspaceDiff = useCallback(() => {
-    if (openPanelKinds.has('diff')) {
-      commitTiling((current) => ({ ...current, activeId: 'diff' }))
+    const existing = Array.from(tiling.panels).find(([, panel]) => panel.kind === 'diff')
+    if (existing) {
+      activate(existing[0])
     } else {
       addPanel('diff')
     }
-  }, [openPanelKinds, commitTiling, addPanel])
+  }, [tiling.panels, activate, addPanel])
 
   const sessionContextValue = useMemo<SessionContextValue>(
     () => ({
@@ -489,6 +492,9 @@ export function SessionGrid({
                 isOnlyPanel={panelOrder.length === 1}
                 isDragging={draggingPanel?.id === id}
                 composerFooter={params.kind === 'primary-chat' ? draftEnvFooter : undefined}
+                choices={params.kind === 'new' ? choices : undefined}
+                choosePanel={choosePanel}
+                focusPicker={params.kind === 'new' && tiling.activeId === id}
                 startPanelDrag={startPanelDrag}
                 closePanel={closePanel}
               />
@@ -506,42 +512,20 @@ export function SessionGrid({
         </TilingSurface>
 
         <div className="grid-stage-actions">
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  aria-label="Add panel"
-                  className="workspace-sidebar-toggle"
-                  size="icon-xs"
-                  title="Add panel"
-                  variant="ghost"
-                >
-                  <span className="workspace-icon" aria-hidden="true">
-                    <PlusIcon />
-                  </span>
-                </Button>
-              }
-            />
-            <MenuPopup align="end" side="bottom" sideOffset={6}>
-              {panelRegistry
-                .filter((panel) => panel.creatable)
-                .map((panel) => {
-                  const Icon = panel.icon
-                  const singletonTaken = panel.singleton && openPanelKinds.has(panel.kind)
-                  const scratchDisabled = panel.kind === 'diff' && isScratch
-                  return (
-                    <MenuItem
-                      disabled={!canAdd || singletonTaken || scratchDisabled}
-                      key={panel.kind}
-                      onSelect={() => addPanel(panel.kind)}
-                    >
-                      <Icon />
-                      <span>{panel.label}</span>
-                    </MenuItem>
-                  )
-                })}
-            </MenuPopup>
-          </Menu>
+          <Button
+            ref={addButtonRef}
+            aria-label="Add panel"
+            className="workspace-sidebar-toggle"
+            size="icon-xs"
+            title="Add panel"
+            variant="ghost"
+            disabled={!canAdd}
+            onClick={() => addPanel('new')}
+          >
+            <span className="workspace-icon" aria-hidden="true">
+              <PlusIcon />
+            </span>
+          </Button>
         </div>
 
         {draggingPanel && DragIcon ? (
