@@ -1,5 +1,7 @@
 import type { AcpProviderId, AgentEventDto, AgentPartDto, AgentTurnDto } from './contract'
 
+export const PRIMARY_PANEL_ID = 'primary'
+
 export function panelStreamId(sessionId: string, panelId: string): string {
   return `session-${sessionId}:${panelId}`
 }

@@ -149,6 +149,12 @@ test('migrates pre-existing raw sqlite database without losing data', () => {
         NULL, 'main', '{"type":"panel","id":"primary"}', 'primary', 1000, 1000
       );
     `)
+    legacy.exec(`
+      INSERT INTO sessions (id, title, layout_json, active_panel_id, created_at_ms, updated_at_ms)
+      VALUES ('automatic', 'Initial prompt', '{}', 'primary', 500, 500);
+      INSERT INTO session_messages (id, session_id, panel_id, role, content, created_at_ms)
+      VALUES ('msg', 'automatic', 'primary', 'user', 'Initial prompt' || char(10) || 'more', 500);
+    `)
     legacy.close()
 
     const db = createWorkspaceDb(dbPath)
@@ -158,8 +164,11 @@ test('migrates pre-existing raw sqlite database without losing data', () => {
       expect(projects[0].id).toEqual('proj-legacy')
       expect(projects[0].roots).toEqual(['/tmp/legacy'])
 
+      db.suggestTitle('sess-legacy', 'Wrong title', 'agent')
+      db.suggestTitle('automatic', 'Title from agent', 'list')
       const sessions = db.listSessions(true)
-      expect(sessions.length).toEqual(1)
+      expect(sessions.length).toEqual(2)
+      expect(sessions.map(({ title }) => title)).toEqual(['Old session', 'Title from agent'])
       expect(sessions[0].id).toEqual('sess-legacy')
       expect(sessions[0].envLocked).toEqual(true)
     } finally {
@@ -167,5 +176,42 @@ test('migrates pre-existing raw sqlite database without losing data', () => {
     }
   } finally {
     rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('titles are independent of layout saves and a newer rename wins over late replies', () => {
+  const db = createWorkspaceDb(':memory:')
+  try {
+    const original = db.saveSession({
+      id: 's1',
+      projectId: null,
+      title: 'New session',
+      envMode: 'local',
+      envLocked: true,
+      cwd: null,
+      worktreePath: null,
+      branch: null,
+      layoutJson: '{}',
+      activePanelId: 'primary'
+    })
+    const title = () => db.listSessions(false)[0].title
+    db.suggestTitle('s1', 'First line', 'prompt')
+    db.suggestTitle('s1', 'Later prompt', 'prompt')
+    expect(title()).toEqual('First line')
+    db.suggestTitle('s1', 'Generated\n title', 'agent')
+    db.suggestTitle('s1', 'Stale metadata', 'list')
+    db.suggestTitle('s1', '   ', 'agent')
+    db.saveSession({ ...original, activePanelId: 'diff' })
+    expect(title()).toEqual('Generated title')
+    db.renameSession('s1', 'First edit')
+    db.renameSession('s1', 'Second edit')
+    db.finishRename('s1', 'First edit', 'Stale echo')
+    expect(db.pendingTitle('s1')).toEqual('Second edit')
+    db.finishRename('s1', 'Second edit', 'Stored edit')
+    db.suggestTitle('s1', 'Too late', 'agent')
+    expect(title()).toEqual('Stored edit')
+    expect(db.pendingTitle('s1')).toEqual(undefined)
+  } finally {
+    db.close()
   }
 })

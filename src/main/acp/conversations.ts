@@ -3,10 +3,12 @@ import {
   applyAgentEvent,
   createAgentTurn,
   finishAgentTurn,
-  parsePanelStreamId
+  parsePanelStreamId,
+  PRIMARY_PANEL_ID
 } from '../../shared/agent-turn'
 import type { AgentEventDto, AgentHistoryEventDto, AgentTurnDto } from '../../shared/contract'
 import type { MessageRepo } from '../db/messages'
+import type { SessionRepo } from '../db/sessions'
 import { AsyncEventQueue } from './async-event-queue'
 import type { AcpManager } from './manager'
 
@@ -22,7 +24,7 @@ export class AgentConversations {
   private readonly active = new Map<string, ActiveTurn>()
 
   constructor(
-    private readonly db: MessageRepo,
+    private readonly db: MessageRepo & Pick<SessionRepo, 'suggestTitle'>,
     private readonly acp: Pick<AcpManager, 'stream'>
   ) {}
 
@@ -34,6 +36,14 @@ export class AgentConversations {
     }
     const turn = createAgentTurn(input.turnId ?? randomUUID(), prompt, providerId ?? null)
     this.db.startTurn(sessionId, panelId, turn)
+    if (panelId === PRIMARY_PANEL_ID) {
+      const line = Array.from(prompt.split('\n', 1)[0].trim())
+      this.db.suggestTitle(
+        sessionId,
+        line.length > 48 ? line.slice(0, 48).join('') + '…' : line.join(''),
+        'prompt'
+      )
+    }
     const run: ActiveTurn = {
       turn,
       queue: new AsyncEventQueue(),

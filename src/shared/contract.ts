@@ -361,6 +361,10 @@ export const contract = {
         })
       )
       .output(sessionSchema),
+    titleChanges: oc.output(asyncIteratorObject(type('string'))),
+    rename: oc
+      .input(type({ id: nonEmpty, title: nonEmpty }))
+      .output(type("'synced' | 'deferred' | 'unsupported' | 'failed'")),
     archive: oc.input(type({ id: nonEmpty })).output(sessionSchema),
     unarchive: oc.input(type({ id: nonEmpty })).output(sessionSchema),
     delete: oc.input(type({ id: nonEmpty })).output(type({ deleted: 'boolean' }))

@@ -155,7 +155,11 @@
   gap: 6px;
 }
 
-.grid-panel-title[role='button'] {
+.grid-panel-title[hidden] {
+  display: none;
+}
+
+.grid-panel-title[data-draggable] {
   cursor: grab;
   touch-action: none;
   app-region: no-drag;
@@ -165,7 +169,7 @@
   outline: none;
 }
 
-.grid-panel-title[role='button']:active {
+.grid-panel-title[data-draggable]:active {
   cursor: grabbing;
 }
 

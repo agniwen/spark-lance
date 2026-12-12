@@ -29,8 +29,9 @@ import { Link } from '@tanstack/react-router'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { useAtom, useAtomValue } from 'jotai'
 import type { WritableAtom } from 'jotai'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode, Ref } from 'react'
+import { InlineNameInput } from './inline-name-input'
 import type { SessionAttentionStatus } from './session-context'
 
 export interface SidebarSessionItem {
@@ -79,59 +80,6 @@ function SidebarSection({
   )
 }
 
-function InlineNameInput({
-  label,
-  title,
-  onFinish
-}: {
-  readonly label: string
-  readonly title: string
-  readonly onFinish: (title: string) => void
-}): React.JSX.Element {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const cancelled = useRef(false)
-
-  useLayoutEffect(() => {
-    const input = inputRef.current
-    if (!input) {
-      return
-    }
-    input.focus()
-    input.select()
-
-    const doc = input.ownerDocument
-    function handleOutsidePointer(event: PointerEvent): void {
-      if (event.target !== input) {
-        input?.blur()
-      }
-    }
-    doc.addEventListener('pointerdown', handleOutsidePointer, true)
-    return () => doc.removeEventListener('pointerdown', handleOutsidePointer, true)
-  }, [])
-
-  return (
-    <input
-      ref={inputRef}
-      aria-label={label}
-      className="workspace-tab-name-input"
-      defaultValue={title}
-      onBlur={(event) => onFinish(cancelled.current ? '' : event.currentTarget.value.trim())}
-      onKeyDown={(event) => {
-        event.stopPropagation()
-        if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) {
-          return
-        }
-        event.preventDefault()
-        cancelled.current = event.key === 'Escape'
-        const input = event.currentTarget
-        const link = input.parentElement?.querySelector<HTMLElement>('a, button')
-        input.blur()
-        link?.focus()
-      }}
-    />
-  )
-}
-
 function SessionRow({
   item,
   editingId,
@@ -153,6 +101,7 @@ function SessionRow({
     <div className="workspace-tab-row">
       <Button
         aria-label={session.title}
+        title={session.title}
         className="workspace-sidebar-link"
         onDoubleClick={() => onStartEdit(session.id)}
         onKeyDown={(event) => {

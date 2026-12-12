@@ -17,6 +17,9 @@ import {
   SelectTrigger,
   SelectValue
 } from '@renderer/components/ui/select'
+import { useAtomValue } from 'jotai'
+import { matchesShortcut } from '@renderer/lib/shortcuts'
+import { shortcutsAtom } from '@renderer/state/workspace/shortcut-atoms'
 import { useWorkspaceHotkey } from '@renderer/hooks/use-workspace-hotkey'
 import { disposeAgentStream } from '@renderer/lib/agent-stream'
 import {
@@ -29,6 +32,7 @@ import type { TilingSash, TilingSide } from '@renderer/lib/tiling/layout'
 import { TilingSurface, useTilingViewport } from '@renderer/lib/tiling/surface'
 import type { EnvMode, GitRepoInfoDto, SessionDto } from '../../../../../shared/contract'
 import { memo, useCallback, useId, useMemo, useRef, useState } from 'react'
+import { InlineNameInput } from './inline-name-input'
 import { SessionChatPane } from './session-chat-pane'
 import { SessionProvider } from './session-context'
 import type { SessionContextValue } from './session-context'
@@ -48,6 +52,8 @@ const GridPanelView = memo(function GridPanelView({
   id,
   streamId,
   params,
+  sessionTitle,
+  onRename,
   isTop,
   isTopLeft,
   isTopRight,
@@ -63,6 +69,8 @@ const GridPanelView = memo(function GridPanelView({
   readonly id: string
   readonly streamId: string
   readonly params: GridPanelParams
+  readonly sessionTitle?: string
+  readonly onRename?: (title: string) => void
   readonly isTop: boolean
   readonly isTopLeft: boolean
   readonly isTopRight: boolean
@@ -79,6 +87,10 @@ const GridPanelView = memo(function GridPanelView({
   const Icon = meta.icon
   const isPrimary = params.kind === 'primary-chat'
   const headingId = useId()
+  const title = sessionTitle ?? params.title
+  const [editing, setEditing] = useState(false)
+  const keys = useAtomValue(shortcutsAtom)
+  const interactive = !!onRename || !isOnlyPanel
 
   return (
     <div
@@ -89,23 +101,45 @@ const GridPanelView = memo(function GridPanelView({
     >
       <div className="grid-panel-header">
         <div className="grid-panel-pill" data-dragging={isDragging}>
-          {isOnlyPanel ? (
-            <div className="grid-panel-title">
-              {Icon ? <Icon className="shrink-0" /> : null}
-              <span className="truncate">{params.title}</span>
-            </div>
-          ) : (
-            <div
-              aria-label={`Drag ${params.title}`}
-              className="grid-panel-title"
-              onPointerDown={(event) => startPanelDrag(event, { id, title: params.title })}
-              role="button"
-              tabIndex={0}
-            >
-              {Icon ? <Icon className="shrink-0" /> : null}
-              <span className="truncate">{params.title}</span>
-            </div>
-          )}
+          <div
+            aria-label={isOnlyPanel ? (onRename ? 'Rename ' + title : undefined) : 'Drag ' + title}
+            className="grid-panel-title"
+            hidden={editing}
+            data-draggable={!isOnlyPanel || undefined}
+            onDoubleClick={onRename ? () => setEditing(true) : undefined}
+            onKeyDown={(event) => {
+              if (
+                onRename &&
+                !event.repeat &&
+                (event.key === 'Enter' || matchesShortcut(event.nativeEvent, keys.renameSession))
+              ) {
+                event.preventDefault()
+                setEditing(true)
+              }
+            }}
+            onPointerDown={
+              isOnlyPanel ? undefined : (event) => startPanelDrag(event, { id, title })
+            }
+            role={interactive ? 'button' : undefined}
+            tabIndex={interactive ? 0 : undefined}
+            title={title}
+          >
+            {Icon ? <Icon className="shrink-0" /> : null}
+            <span className="truncate">{title}</span>
+          </div>
+          {editing && onRename ? (
+            <InlineNameInput
+              className="w-60 min-w-0 bg-transparent leading-5 text-foreground outline-none"
+              label="Session name"
+              title={title}
+              onFinish={(value) => {
+                setEditing(false)
+                if (value && value !== title) {
+                  onRename(value)
+                }
+              }}
+            />
+          ) : null}
           {meta.closable ? (
             <button
               aria-label={`Close ${params.title}`}
@@ -165,7 +199,7 @@ const GridPanelView = memo(function GridPanelView({
             inputLabel={isPrimary ? 'Task prompt' : `${params.title} prompt`}
             panelId={id}
             streamId={streamId}
-            title={params.title}
+            title={title}
           />
         )}
       </div>
@@ -183,6 +217,7 @@ export interface SessionGridProps {
   readonly roots: ReadonlyArray<string>
   readonly repoInfo: GitRepoInfoDto | null
   readonly hotkeysEnabled: boolean
+  readonly onRenameSession?: (sessionId: string, title: string) => void
   readonly onUpdateLayout: (sessionId: string, layout: SessionTilingState) => void
   readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
   readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<SessionDto | null>
@@ -194,6 +229,7 @@ export function SessionGrid({
   repoInfo,
   hotkeysEnabled,
   onUpdateLayout,
+  onRenameSession,
   onChangeDraftEnv,
   onBeforeFirstSend
 }: SessionGridProps): React.JSX.Element {
@@ -213,6 +249,13 @@ export function SessionGrid({
     [width, height]
   )
   const layout = useMemo(() => measureTilingLayout(tiling.tree, bounds), [tiling.tree, bounds])
+
+  const rename = useCallback(
+    (title: string) => onRenameSession?.(session.id, title),
+    [onRenameSession, session.id]
+  )
+  const sessionTitle =
+    session.envLocked || session.title !== 'New session' ? session.title : undefined
 
   const commitTiling = useCallback(
     (updater: (current: SessionTilingState) => SessionTilingState): void => {
@@ -485,6 +528,8 @@ export function SessionGrid({
                 id={id}
                 streamId={panelStreamId(session.id, id)}
                 params={params}
+                sessionTitle={params.kind === 'primary-chat' ? sessionTitle : undefined}
+                onRename={params.kind === 'primary-chat' && onRenameSession ? rename : undefined}
                 isTop={topPanelIds.has(id)}
                 isTopLeft={topLeftPanelId === id}
                 isTopRight={topRightPanelId === id}
@@ -537,7 +582,7 @@ export function SessionGrid({
             }}
           >
             {DragIcon ? <DragIcon className="shrink-0" /> : null}
-            <span>{draggingPanel.title}</span>
+            <span className="max-w-60 truncate">{draggingPanel.title}</span>
           </div>
         ) : null}
       </div>

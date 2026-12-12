@@ -5,12 +5,30 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentEventDto } from '../../shared/contract'
+import { createWorkspaceDb } from '../db'
 import { AcpManager } from './manager'
 import { AcpProviderStore } from './providers'
 
+function setupTitleDb(cwd: string) {
+  const db = createWorkspaceDb(':memory:')
+  db.saveSession({
+    id: 's1',
+    projectId: null,
+    title: 'New session',
+    envMode: 'local',
+    envLocked: true,
+    cwd,
+    worktreePath: null,
+    branch: null,
+    layoutJson: '{}',
+    activePanelId: 'primary'
+  })
+  return db
+}
+
 function createMockAgentScript(
   dir: string,
-  recovery: 'resume' | 'load' | 'fallback' | 'missing' | 'none' = 'none'
+  recovery: 'resume' | 'load' | 'fallback' | 'missing' | 'titles' | 'none' = 'none'
 ): string {
   const sdkPath = join(
     process.cwd(),
@@ -19,7 +37,7 @@ function createMockAgentScript(
     'sdk',
     'dist',
     'v1',
-    'stable',
+    recovery === 'titles' ? 'unstable' : 'stable',
     'acp.js'
   )
   const scriptPath = join(dir, 'mock-acp-agent.mjs')
@@ -96,7 +114,7 @@ const app = agent({ name: 'mock-acp-agent' })
       agentInfo: { name: 'MockAgent', version: '0.9.0' },
       agentCapabilities: {
         loadSession: recovery !== 'none',
-        sessionCapabilities: recovery === 'resume' || recovery === 'fallback' ? {resume: {}} : {}
+        sessionCapabilities: recovery === 'titles' ? {title:{},list:{}} : recovery === 'resume' || recovery === 'fallback' ? {resume: {}} : {}
       }
     }
   })
@@ -104,6 +122,9 @@ const app = agent({ name: 'mock-acp-agent' })
     sessionId: 'mock-session-1',
     configOptions: buildConfigOptions()
   }))
+  .onRequest('session/list', (ctx) => ctx.params.cursor
+    ? {sessions:[{sessionId:'mock-session-1',cwd:ctx.params.cwd,title:'Saved by the harness'}]}
+    : {sessions:[{sessionId:'other',cwd:ctx.params.cwd,title:'Not ours'}],nextCursor:'next'})
   .onRequest('session/resume', (ctx) => {
     if (recovery === 'fallback') throw new Error('Resume unavailable')
     restored = 'resume-' + ctx.params.sessionId
@@ -112,6 +133,9 @@ const app = agent({ name: 'mock-acp-agent' })
   .onRequest('session/load', async (ctx) => {
     if (recovery === 'missing') throw new Error('Session not found')
     restored = 'load-' + ctx.params.sessionId
+    if (recovery === 'titles') {
+      await ctx.client.notify('session/update', {sessionId:ctx.params.sessionId,update:{sessionUpdate:'session_info_update',title:'Restored'}})
+    }
     await ctx.client.notify('session/update', {
       sessionId: ctx.params.sessionId,
       update: {sessionUpdate: 'agent_message_chunk',content:{ type: 'text',text: 'replayed' }}
@@ -129,6 +153,13 @@ const app = agent({ name: 'mock-acp-agent' })
     return { configOptions: buildConfigOptions() }
   })
   .onRequest('session/prompt', async (ctx) => {
+    if (recovery === 'titles') {
+      const title = ctx.params.prompt[0]?.text
+      await ctx.client.notify('session/update', {sessionId:'wrong',update:{sessionUpdate:'session_info_update',title:'Not ours'}})
+      const sendTitle = () => ctx.client.notify('session/update', {sessionId:ctx.params.sessionId,update:{sessionUpdate:'session_info_update',title}})
+      if (title === 'Side only') await sendTitle()
+      if (title === 'Automatic') setTimeout(sendTitle, 30)
+    }
     if (recovery !== 'none') {
       await ctx.client.notify('session/update', {
         sessionId: ctx.params.sessionId,
@@ -199,6 +230,13 @@ const app = agent({ name: 'mock-acp-agent' })
     return { stopReason: 'end_turn' }
   })
 
+if (recovery === 'titles') {
+  app.onRequest('session/set_title', async (ctx) => {
+    if (ctx.params.sessionId !== 'mock-session-1' || ctx.params.title === 'reject') throw Error('Rename failed')
+    await ctx.client.notify('session/update', {sessionId:ctx.params.sessionId,update:{sessionUpdate:'session_info_update',title:'Stale notification'}})
+    return {title:ctx.params.title.toUpperCase()}
+  })
+}
 app.connect(stream)
 `
   writeFileSync(scriptPath, source, 'utf8')
@@ -380,6 +418,7 @@ test('form answers are scoped to the original panel and sent to the agent once',
 test('reconnects the saved ACP session by capability without duplicating replayed messages', async () => {
   for (const mode of ['resume', 'load', 'fallback', 'missing'] as const) {
     const dir = mkdtempSync(join(tmpdir(), 'spark-lance-reconnect-'))
+    const db = setupTitleDb(dir)
     try {
       const store = new AcpProviderStore(openSettings(dir), {
         resolveBinary: (cmd) => (cmd === process.execPath ? cmd : null),
@@ -392,14 +431,9 @@ test('reconnects the saved ACP session by capability without duplicating replaye
         customCommand: process.execPath,
         customArgs: [createMockAgentScript(dir, mode)]
       })
-      let savedId: string | undefined
+      const savedId = () => db.getPrimaryAgentSession('s1')?.acpSessionId
       const send = async (): Promise<string> => {
-        const manager = new AcpManager(store, {
-          getAgentSessionId: () => savedId,
-          saveAgentSessionId: (_, id) => {
-            savedId = id
-          }
-        })
+        const manager = new AcpManager(store, db)
         try {
           let text = ''
           for await (const event of manager.stream({
@@ -418,18 +452,79 @@ test('reconnects the saved ACP session by capability without duplicating replaye
         }
       }
       expect(await send()).toEqual('new')
-      expect(savedId).toEqual('mock-session-1')
+      expect(savedId()).toEqual('mock-session-1')
       if (mode === 'missing') {
         await rejects(send(), /Could not restore the agent session/)
-        expect(savedId).toEqual('mock-session-1')
+        expect(savedId()).toEqual('mock-session-1')
         continue
       }
       expect(await send()).toEqual(
         mode === 'resume' ? 'resume-mock-session-1' : 'load-mock-session-1'
       )
+      if (mode === 'resume') {
+        const manager = new AcpManager(store, db)
+        db.renameSession('s1', 'Local only')
+        expect(await manager.syncSessionTitle('s1')).toEqual('unsupported')
+        expect(db.listSessions(false)[0].title).toEqual('Local only')
+        manager.disposeAll()
+      }
     } finally {
+      db.close()
       rmSync(dir, { recursive: true, force: true })
     }
+  }
+})
+
+test('primary titles survive the end of a turn, restore and explicit online and offline renames', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spark-lance-titles-'))
+  const db = setupTitleDb(dir)
+  const store = new AcpProviderStore(openSettings(dir), {
+    resolveBinary: (cmd) => (cmd === process.execPath ? cmd : null),
+    readVersion: () => Promise.resolve('mock')
+  })
+  const manager = new AcpManager(store, db)
+  const streamId = 'session-s1:primary'
+  const send = (prompt: string, panel = streamId) =>
+    Array.fromAsync(manager.stream({ streamId: panel, prompt, cwd: dir, providerId: 'codex' }))
+  const title = () => db.listSessions(false)[0].title
+  const signal = AbortSignal.timeout(4000)
+  const changes = db.titleChanges(signal)
+  try {
+    await store.addProvider('codex')
+    await store.updateProviderConfig({
+      id: 'codex',
+      enabled: true,
+      customCommand: process.execPath,
+      customArgs: [createMockAgentScript(dir, 'titles')]
+    })
+    const listed = changes.next()
+    db.saveAgentSessionId({ streamId, providerId: 'codex', cwd: dir }, 'mock-session-1')
+    await manager.getProviderConfig('codex', streamId)
+    expect((await listed).value).toEqual('s1')
+    expect(title()).toEqual('Saved by the harness')
+    await send('no title')
+    expect(title()).toEqual('Restored')
+    expect((await changes.next()).value).toEqual('s1')
+    await send('Side only', 'session-s1:side')
+    expect(title()).toEqual('Restored')
+    await send('Automatic')
+    expect((await changes.next()).value).toEqual('s1')
+    expect(title()).toEqual('Automatic')
+    db.renameSession('s1', 'custom')
+    expect(await manager.syncSessionTitle('s1')).toEqual('synced')
+    expect(title()).toEqual('CUSTOM')
+    manager.dispose(streamId)
+    db.renameSession('s1', 'offline')
+    expect(await manager.syncSessionTitle('s1')).toEqual('synced')
+    expect(title()).toEqual('OFFLINE')
+    db.renameSession('s1', 'reject')
+    expect(await manager.syncSessionTitle('s1')).toEqual('failed')
+    expect(title()).toEqual('reject')
+  } finally {
+    manager.disposeAll()
+    await changes.return(undefined)
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
   }
 })
 

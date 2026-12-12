@@ -1,3 +1,4 @@
+import { PRIMARY_PANEL_ID } from '../../../../../shared/agent-turn'
 import { createTilingPanel } from '@renderer/lib/tiling/layout'
 import type { TilingNode } from '@renderer/lib/tiling/layout'
 import { getPanelMeta } from './workbench-panel-registry'
@@ -19,7 +20,7 @@ interface SerializedSessionLayout {
   readonly panels: ReadonlyArray<readonly [string, GridPanelParams]>
 }
 
-export const PRIMARY_PANEL_ID = 'primary'
+export { PRIMARY_PANEL_ID }
 
 export { panelStreamId } from '../../../../../shared/agent-turn'
 

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname } from 'node:path'
-import { client, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
+import { client, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk/unstable'
 import type {
   ClientConnection,
   InitializeResponse,
@@ -14,7 +14,7 @@ import type {
   SessionConfigOption,
   SessionId,
   SessionNotification
-} from '@agentclientprotocol/sdk'
+} from '@agentclientprotocol/sdk/unstable'
 import type {
   AcpConfigOptionDto,
   AcpProbeResultDto,
@@ -29,8 +29,9 @@ import { toolDetails, toolTarget } from './chat-content'
 import { TurnQuestions } from './questions'
 import { AsyncEventQueue } from './async-event-queue'
 import { configOptionRequest, normalizeConfigOptions } from './config-options'
-import { panelStreamId } from '../../shared/agent-turn'
+import { panelStreamId, parsePanelStreamId, PRIMARY_PANEL_ID } from '../../shared/agent-turn'
 import type { AgentSessionRepo } from '../db/messages'
+import type { SessionRepo } from '../db/sessions'
 import type { TerminalManager } from '../pty'
 
 const PROBE_TIMEOUT_MS = 45_000
@@ -42,7 +43,10 @@ interface PendingPermission {
   readonly resolve: (response: RequestPermissionResponse) => void
 }
 
+type TitleSync = 'synced' | 'deferred' | 'unsupported' | 'failed'
+
 interface LiveAcpSession {
+  readonly canSetTitle: boolean
   readonly streamId: string
   readonly providerId: AcpProviderId
   readonly cwd: string
@@ -61,6 +65,8 @@ interface LiveAcpSession {
 }
 
 interface ConfigSession {
+  readonly canListSessions: boolean
+  readonly redact?: (message: string) => string
   readonly providerId: AcpProviderId
   readonly child: ChildProcessWithoutNullStreams
   readonly connection: ClientConnection
@@ -71,6 +77,14 @@ interface ConfigSession {
 }
 
 type SavedConfigValue = Pick<AcpConfigOptionDto, 'kind' | 'currentValue'>
+
+function primarySessionId(streamId: string) {
+  if (!streamId.startsWith('session-') || !streamId.endsWith(':' + PRIMARY_PANEL_ID)) {
+    return
+  }
+  const { sessionId, panelId } = parsePanelStreamId(streamId)
+  return panelId === PRIMARY_PANEL_ID ? sessionId : undefined
+}
 
 function readErrorMessage(error: unknown, stderrTail?: string): string {
   const base =
@@ -239,7 +253,8 @@ export class AcpManager {
 
   constructor(
     store: AcpProviderStore,
-    private readonly bindings?: AgentSessionRepo
+    private readonly bindings?: AgentSessionRepo &
+      Pick<SessionRepo, 'suggestTitle' | 'needsAgentTitle' | 'pendingTitle' | 'finishRename'>
   ) {
     this.store = store
   }
@@ -251,7 +266,8 @@ export class AcpManager {
       response: InitializeResponse,
       spec: AcpLaunchSpec
     ) => T | Promise<T>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    cwd = tmpdir()
   ): Promise<T> {
     const spec = await this.store.resolveLaunchSpec(id)
     if (!spec) {
@@ -259,7 +275,7 @@ export class AcpManager {
     }
     signal?.throwIfAborted()
 
-    const { child, stream, stderrLines } = createSubprocessTransport(spec, tmpdir())
+    const { child, stream, stderrLines } = createSubprocessTransport(spec, cwd)
     const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS)
     const startupSignal = signal ? AbortSignal.any([timeout, signal]) : timeout
     let initialized = false
@@ -422,6 +438,72 @@ export class AcpManager {
       )
     } catch (error) {
       return { error: readErrorMessage(error) }
+    }
+  }
+
+  // Serialize edits per workspace session, including renames made while its agent is closed.
+  private readonly titleWrites = new Map<string, Promise<TitleSync>>()
+
+  async syncSessionTitle(id: string): Promise<TitleSync> {
+    const previous = this.titleWrites.get(id)
+    const next = Promise.resolve(previous).then(() => this.writeSessionTitle(id))
+    this.titleWrites.set(id, next)
+    try {
+      return await next
+    } finally {
+      if (this.titleWrites.get(id) === next) {
+        this.titleWrites.delete(id)
+      }
+    }
+  }
+
+  private async writeSessionTitle(id: string): Promise<TitleSync> {
+    const db = this.bindings
+    const title = db?.pendingTitle(id)
+    if (!db || !title) {
+      return 'synced'
+    }
+    const live = this.sessions.get(panelStreamId(id, PRIMARY_PANEL_ID))
+    const target = live ?? db.getPrimaryAgentSession(id)
+    if (!target) {
+      return 'deferred'
+    }
+
+    const write = async (
+      agent: ClientContext,
+      supported: boolean,
+      redact?: (text: string) => string
+    ) => {
+      if (!supported) {
+        return null
+      }
+      const result = await agent.request(
+        'session/set_title',
+        { sessionId: target.acpSessionId, title },
+        { cancellationSignal: AbortSignal.timeout(10_000), stopWaitingOnCancel: true }
+      )
+      const stored = result.title.trim()
+      if (!stored) {
+        throw new Error('Missing stored title')
+      }
+      return redact?.(stored) ?? stored
+    }
+    try {
+      const stored = live
+        ? await write(live.agent, live.canSetTitle, live.redact)
+        : await this.withProviderHandshake(
+            target.providerId,
+            (agent, response, spec) =>
+              write(agent, !!response.agentCapabilities?.sessionCapabilities?.title, spec.redact),
+            undefined,
+            target.cwd
+          )
+      db.finishRename(id, title, stored ?? title)
+      return stored ? 'synced' : 'unsupported'
+    } catch {
+      // Preserve the local edit without replaying it into an unrelated provider later.
+      db.finishRename(id, title, title)
+      return 'failed'
     }
   }
 
@@ -590,7 +672,7 @@ export class AcpManager {
 
       try {
         const agent = await agentPromise
-        await agent.request(
+        const initialized = await agent.request(
           'initialize',
           {
             protocolVersion: PROTOCOL_VERSION,
@@ -623,6 +705,8 @@ export class AcpManager {
         }
 
         const created: ConfigSession = {
+          canListSessions: !!initialized.agentCapabilities?.sessionCapabilities?.list,
+          redact: spec.redact,
           providerId,
           child,
           connection,
@@ -736,7 +820,46 @@ export class AcpManager {
     if (generation !== this.configGenerations.get(providerId) || configSession?.disposed) {
       configSession = await this.ensureConfigSession(providerId)
     }
+    if (configSession?.canListSessions && streamId && !this.sessions.has(streamId)) {
+      // Recover missed titles for saved chats using the existing connection, without replaying turns.
+      void this.restoreSessionTitle(configSession, streamId).catch(() => {
+        // An unavailable metadata index must not block the composer.
+      })
+    }
     return normalizeConfigOptions(providerId, configSession?.configOptions ?? [])
+  }
+
+  private async restoreSessionTitle(config: ConfigSession, streamId: string) {
+    const id = primarySessionId(streamId)
+    if (!id || !this.bindings?.needsAgentTitle(id)) {
+      return
+    }
+    const binding = this.bindings.getPrimaryAgentSession(id)
+    if (!binding || binding.providerId !== config.providerId) {
+      return
+    }
+    const signal = AbortSignal.timeout(5000)
+    const seen = new Set<string>()
+    let cursor: string | undefined
+    while (!signal.aborted && !config.disposed && !this.sessions.has(streamId)) {
+      const page = await config.agent.request(
+        'session/list',
+        { cwd: binding.cwd, cursor },
+        { cancellationSignal: signal, stopWaitingOnCancel: true }
+      )
+      const found = page.sessions.find((item) => item.sessionId === binding.acpSessionId)
+      if (found) {
+        if (found.title && !config.disposed && !this.sessions.has(streamId)) {
+          this.bindings.suggestTitle(id, config.redact?.(found.title) ?? found.title, 'list')
+        }
+        return
+      }
+      if (!page.nextCursor || seen.has(page.nextCursor)) {
+        return
+      }
+      cursor = page.nextCursor
+      seen.add(cursor)
+    }
   }
 
   async setProviderConfigOption(input: {
@@ -795,10 +918,17 @@ export class AcpManager {
     session: LiveAcpSession,
     notification: SessionNotification
   ): void {
-    if (notification.sessionId !== session.acpSessionId) {
+    if (session.disposed || notification.sessionId !== session.acpSessionId) {
       return
     }
     const { update } = notification
+    if (update.sessionUpdate === 'session_info_update') {
+      const id = primarySessionId(session.streamId)
+      if (id && update.title) {
+        this.bindings?.suggestTitle(id, session.redact?.(update.title) ?? update.title, 'agent')
+      }
+      return
+    }
     if (update.sessionUpdate === 'config_option_update') {
       session.configOptions = update.configOptions
       return
@@ -909,11 +1039,7 @@ export class AcpManager {
         })
       }
     }
-    const created = await agent.request('session/new', { cwd, mcpServers: [] }, options)
-    if (capabilities?.loadSession || capabilities?.sessionCapabilities?.resume) {
-      this.bindings?.saveAgentSessionId(key, created.sessionId)
-    }
-    return created
+    return agent.request('session/new', { cwd, mcpServers: [] }, options)
   }
 
   private async createLiveSession(
@@ -924,6 +1050,7 @@ export class AcpManager {
     const { child, stream, stderrLines } = createSubprocessTransport(spec, cwd)
 
     let liveSessionRef: LiveAcpSession | null = null
+    const openingTitles = new Map<string, SessionNotification>()
     let resolveAgent: ((agent: ClientContext) => void) | null = null
     const agentPromise = new Promise<ClientContext>((resolve) => {
       resolveAgent = resolve
@@ -936,6 +1063,12 @@ export class AcpManager {
       .onNotification('session/update', (ctx) => {
         if (liveSessionRef) {
           this.handleSessionNotification(liveSessionRef, ctx.params)
+        } else if (
+          ctx.params.update.sessionUpdate === 'session_info_update' &&
+          ctx.params.update.title
+        ) {
+          // A load can publish the title before its response. Ignore replayed messages.
+          openingTitles.set(ctx.params.sessionId, ctx.params)
         }
       })
       .onRequest('elicitation/create', (ctx) => {
@@ -1049,7 +1182,15 @@ export class AcpManager {
         opened.configOptions ?? []
       )
 
+      const capabilities = initialized.agentCapabilities
+      if (capabilities?.loadSession || capabilities?.sessionCapabilities?.resume) {
+        this.bindings?.saveAgentSessionId(
+          { streamId, providerId: spec.providerId, cwd },
+          opened.sessionId
+        )
+      }
       const session: LiveAcpSession = {
+        canSetTitle: !!capabilities?.sessionCapabilities?.title,
         streamId,
         providerId: spec.providerId,
         cwd,
@@ -1068,6 +1209,15 @@ export class AcpManager {
       }
       liveSessionRef = session
       this.sessions.set(streamId, session)
+      const openingTitle = openingTitles.get(opened.sessionId)
+      openingTitles.clear()
+      if (openingTitle) {
+        this.handleSessionNotification(session, openingTitle)
+      }
+      const id = primarySessionId(streamId)
+      if (id && this.bindings?.pendingTitle(id)) {
+        void this.syncSessionTitle(id)
+      }
       return session
     } catch (error) {
       connection.close()

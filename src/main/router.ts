@@ -84,6 +84,14 @@ export function createRouter(deps: RouterDeps) {
         deps.db.listSessions(input.includeArchived ?? false)
       ),
       save: procedures.session.save.handler(({ input }) => deps.db.saveSession(input)),
+      titleChanges: procedures.session.titleChanges.handler(({ signal }) =>
+        deps.db.titleChanges(signal)
+      ),
+      rename: procedures.session.rename.handler(({ input }) => {
+        const title = input.title.replaceAll(/\s+/g, ' ').trim()
+        deps.db.renameSession(input.id, title)
+        return deps.acp.syncSessionTitle(input.id)
+      }),
       archive: procedures.session.archive.handler(({ input }) => {
         deps.conversations.disposeAll(input.id)
         deps.acp.disposeSession(input.id)

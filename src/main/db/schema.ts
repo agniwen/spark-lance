@@ -34,6 +34,10 @@ export const sessions = sqliteTable(
     id: text('id').primaryKey(),
     projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
+    titleMode: text('title_mode')
+      .$type<'auto' | 'agent' | 'manual' | 'pending'>()
+      .notNull()
+      .default('auto'),
     envMode: text('env_mode').$type<EnvMode>().notNull().default('local'),
     envLocked: integer('env_locked', { mode: 'boolean' }).notNull().default(false),
     cwd: text('cwd'),
@@ -76,7 +80,8 @@ export const agentSessions = sqliteTable(
     panelId: text('panel_id').notNull(),
     providerId: text('provider_id').$type<AcpProviderId>().notNull(),
     cwd: text('cwd').notNull(),
-    acpSessionId: text('acp_session_id').notNull()
+    acpSessionId: text('acp_session_id').notNull(),
+    lastUsedAtMs: integer('last_used_at_ms').notNull().default(0)
   },
   (table) => [
     primaryKey({ columns: [table.sessionId, table.panelId, table.providerId, table.cwd] })

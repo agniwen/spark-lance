@@ -11,7 +11,8 @@ import {
 import { Button } from '@renderer/components/ui/button'
 import { useDialogState } from '@renderer/hooks/use-dialog-state'
 import { getQuestionSessions, subscribeQuestionSessions } from '@renderer/lib/agent-stream'
-import { orpc } from '@renderer/lib/orpc'
+import { client, orpc } from '@renderer/lib/orpc'
+import { toastManager } from '@renderer/components/ui/toast'
 import { draftSessionAtom } from '@renderer/state/workspace/session-ui-store'
 import type {
   EnvMode,
@@ -90,14 +91,6 @@ export function createDraftSession(project: ProjectDto | null): SessionDto {
   }
 }
 
-function deriveTitleFromPrompt(prompt: string): string {
-  const firstLine = prompt.split('\n')[0]?.trim() ?? ''
-  if (firstLine.length === 0) {
-    return 'New session'
-  }
-  return firstLine.length > 48 ? `${firstLine.slice(0, 48)}…` : firstLine
-}
-
 export interface SessionsWorkspaceContextValue {
   readonly projectsById: ReadonlyMap<string, ProjectDto>
   readonly activePersisted: ReadonlyArray<SessionDto>
@@ -106,6 +99,7 @@ export interface SessionsWorkspaceContextValue {
   readonly draftSession: SessionDto | null
   readonly hotkeysEnabled: boolean
   readonly ensureDraftSession: () => void
+  readonly onRenameSession: (sessionId: string, title: string) => void
   readonly onUpdateLayout: (sessionId: string, layout: SessionTilingState) => void
   readonly onChangeDraftProject: (sessionId: string, project: ProjectDto | null) => void
   readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
@@ -132,6 +126,26 @@ export function useEnsureDraftSession(): SessionDto | null {
   return draftSession
 }
 
+function useSessionTitleChanges() {
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    async function watchTitles() {
+      const changes = await client.session.titleChanges(undefined, { signal })
+      for await (const _id of changes) {
+        void queryClient.invalidateQueries({ queryKey: orpc.session.list.key() })
+      }
+    }
+    void watchTitles().catch(() => {
+      if (!signal.aborted) {
+        toastManager.warning('Could not follow session title changes')
+      }
+    })
+    return () => controller.abort()
+  }, [queryClient])
+}
+
 export function SessionsWorkspaceLayout(): React.JSX.Element {
   const queryClient = useQueryClient()
   const disposeSession = useDisposeSession()
@@ -148,6 +162,8 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
   const sessionsQuery = useQuery(
     orpc.session.list.queryOptions({ input: { includeArchived: false } })
   )
+
+  useSessionTitleChanges()
 
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
   const activePersisted = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data])
@@ -353,11 +369,8 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
         nextBranch = created.branch
       }
 
-      const nextTitle =
-        target.title === 'New session' ? deriveTitleFromPrompt(prompt) : target.title
       const saved = await orpc.session.save.call({
         ...target,
-        title: nextTitle,
         envLocked: true,
         cwd: nextCwd,
         worktreePath: nextWorktreePath,
@@ -385,29 +398,26 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
     ]
   )
 
-  const handleRenameSession = useCallback(
-    async (sessionId: string, title: string): Promise<void> => {
-      if (draftSession?.id === sessionId) {
-        const promoted: SessionDto = { ...draftSession, title }
-        setDraftSession(null)
-        await orpc.session.save.call(promoted)
-        await invalidateWorkspace()
-        await navigate({
-          to: '/sessions/$sessionId',
-          params: { sessionId: promoted.id },
-          replace: true
+  const handleRenameSession = useCallback(async (id: string, title: string) => {
+    try {
+      const status = await orpc.session.rename.call({ id, title })
+      if (status === 'unsupported' || status === 'failed') {
+        toastManager.info('Session renamed locally', {
+          description:
+            status === 'unsupported'
+              ? 'This agent does not support renaming through ACP.'
+              : 'Could not sync the new name with the agent.'
         })
-        return
       }
-      const existing = activePersisted.find((session) => session.id === sessionId)
-      if (!existing) {
-        return
+      if (status === 'deferred') {
+        toastManager.info('Session renamed locally', {
+          description: 'The name will sync when the main chat connects to a compatible agent.'
+        })
       }
-      await orpc.session.save.call({ ...existing, title })
-      await invalidateWorkspace()
-    },
-    [activePersisted, draftSession, invalidateWorkspace, navigate, setDraftSession]
-  )
+    } catch {
+      toastManager.error('Could not rename session')
+    }
+  }, [])
 
   const finalizeArchive = useCallback(
     async (session: SessionDto, removeWorktree: boolean, repoRoot: string | null) => {
@@ -474,6 +484,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
       hotkeysEnabled: dialogState === null,
       ensureDraftSession,
       onUpdateLayout: handleUpdateLayout,
+      onRenameSession: (id, title) => void handleRenameSession(id, title),
       onChangeDraftProject: (id, project) =>
         updateDraftEnvironment(id, draftProjectDefaults(project)),
       onChangeDraftEnv: (id, envMode, branch) => updateDraftEnvironment(id, { envMode, branch }),
@@ -485,6 +496,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
       draftSession,
       ensureDraftSession,
       handleBeforeFirstSend,
+      handleRenameSession,
       handleUpdateLayout,
       projectsById,
       repoInfoByRoot,

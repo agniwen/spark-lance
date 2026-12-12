@@ -22,6 +22,7 @@ function SessionDetailRoute(): React.JSX.Element | null {
     repoInfoByRoot,
     hotkeysEnabled,
     onBeforeFirstSend,
+    onRenameSession,
     onChangeDraftEnv,
     onUpdateLayout
   } = useSessionsWorkspace()
@@ -45,6 +46,7 @@ function SessionDetailRoute(): React.JSX.Element | null {
       hotkeysEnabled={hotkeysEnabled}
       key={session.id}
       onBeforeFirstSend={onBeforeFirstSend}
+      onRenameSession={onRenameSession}
       onChangeDraftEnv={onChangeDraftEnv}
       onUpdateLayout={onUpdateLayout}
       repoInfo={repoInfo}

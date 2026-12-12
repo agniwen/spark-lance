@@ -1,5 +1,5 @@
-import { and, asc, eq, sql } from 'drizzle-orm'
-import { finishAgentTurn, parsePanelStreamId } from '../../shared/agent-turn'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { finishAgentTurn, parsePanelStreamId, PRIMARY_PANEL_ID } from '../../shared/agent-turn'
 import { agentTurnSchema, legacyReplySchema } from '../../shared/contract'
 import type { AcpProviderId, AgentTurnDto } from '../../shared/contract'
 import type { DrizzleDb } from './client'
@@ -12,6 +12,9 @@ interface AgentSessionKey {
 }
 
 export interface AgentSessionRepo {
+  readonly getPrimaryAgentSession: (
+    sessionId: string
+  ) => { providerId: AcpProviderId; acpSessionId: string; cwd: string } | undefined
   readonly getAgentSessionId: (key: AgentSessionKey) => string | undefined
   readonly saveAgentSessionId: (key: AgentSessionKey, acpSessionId: string) => void
 }
@@ -34,6 +37,20 @@ function replyContent(turn: AgentTurnDto): string {
 
 export function createMessageRepo(db: DrizzleDb): MessageRepo & AgentSessionRepo {
   return {
+    getPrimaryAgentSession(sessionId) {
+      const [latest, previous] = db
+        .select()
+        .from(agentSessions)
+        .where(
+          and(eq(agentSessions.sessionId, sessionId), eq(agentSessions.panelId, PRIMARY_PANEL_ID))
+        )
+        .orderBy(desc(agentSessions.lastUsedAtMs))
+        .limit(2)
+        .all()
+      // Never guess which harness to rename for an ambiguous pre-migration binding.
+      return latest && latest.lastUsedAtMs !== previous?.lastUsedAtMs ? latest : undefined
+    },
+
     getAgentSessionId({ streamId, providerId, cwd }) {
       const { sessionId, panelId } = parsePanelStreamId(streamId)
       return db
@@ -51,8 +68,9 @@ export function createMessageRepo(db: DrizzleDb): MessageRepo & AgentSessionRepo
     },
 
     saveAgentSessionId({ streamId, providerId, cwd }, acpSessionId) {
+      const lastUsedAtMs = Date.now()
       db.insert(agentSessions)
-        .values({ ...parsePanelStreamId(streamId), providerId, cwd, acpSessionId })
+        .values({ ...parsePanelStreamId(streamId), providerId, cwd, acpSessionId, lastUsedAtMs })
         .onConflictDoUpdate({
           target: [
             agentSessions.sessionId,
@@ -60,7 +78,7 @@ export function createMessageRepo(db: DrizzleDb): MessageRepo & AgentSessionRepo
             agentSessions.providerId,
             agentSessions.cwd
           ],
-          set: { acpSessionId }
+          set: { acpSessionId, lastUsedAtMs }
         })
         .run()
     },
