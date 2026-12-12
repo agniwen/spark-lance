@@ -8,6 +8,7 @@ import { client, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk
 import type {
   ClientConnection,
   InitializeResponse,
+  PromptResponse,
   ClientContext,
   RequestPermissionRequest,
   RequestPermissionResponse,
@@ -45,7 +46,11 @@ interface PendingPermission {
 
 type TitleSync = 'synced' | 'deferred' | 'unsupported' | 'failed'
 
+type SteeringResult = 'injected' | 'unsupported' | 'idle' | 'failed'
+
 interface LiveAcpSession {
+  readonly canSteer: boolean
+  steer?: (turnId: string, prompt: string) => Promise<SteeringResult>
   readonly canSetTitle: boolean
   readonly streamId: string
   readonly providerId: AcpProviderId
@@ -84,6 +89,64 @@ function primarySessionId(streamId: string) {
   }
   const { sessionId, panelId } = parsePanelStreamId(streamId)
   return panelId === PRIMARY_PANEL_ID ? sessionId : undefined
+}
+
+async function promptWithSteering(
+  session: LiveAcpSession,
+  activeId: string | undefined,
+  text: string,
+  signal: AbortSignal,
+  queue: AsyncEventQueue<AgentEventDto>
+): Promise<PromptResponse> {
+  // Stop accepting steers when the prompt settles, but publish any in-flight acknowledgement before closing.
+  let pending = Promise.resolve()
+  const steer = (turnId: string, message: string): Promise<SteeringResult> => {
+    const injected = pending.then(async (): Promise<SteeringResult> => {
+      if (turnId !== activeId || session.steer !== steer || signal.aborted) {
+        return 'idle'
+      }
+      try {
+        const result = await session.agent.request<{ outcome: string }>(
+          '_session/steering',
+          {
+            sessionId: session.acpSessionId,
+            prompt: [{ type: 'text', text: message }],
+            _meta: { steering: { idleBehavior: 'promptRequired' } }
+          },
+          {
+            cancellationSignal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+            stopWaitingOnCancel: true
+          }
+        )
+        if (result.outcome === 'promptRequired') {
+          return 'idle'
+        }
+        if (result.outcome !== 'injected' && result.outcome !== 'startedNewTurn') {
+          return 'failed'
+        }
+        queue.push({ type: 'steer', text: message })
+        return 'injected'
+      } catch {
+        // A lost acknowledgement doesn't mean the agent rejected the input.
+        return 'failed'
+      }
+    })
+    pending = injected.then(() => {})
+    return injected
+  }
+  session.steer = steer
+  try {
+    return await session.agent.request(
+      'session/prompt',
+      { sessionId: session.acpSessionId, prompt: [{ type: 'text', text }] },
+      { cancellationSignal: signal, stopWaitingOnCancel: true }
+    )
+  } finally {
+    if (session.steer === steer) {
+      session.steer = undefined
+    }
+    await pending
+  }
 }
 
 function readErrorMessage(error: unknown, stderrTail?: string): string {
@@ -536,6 +599,21 @@ export class AcpManager {
       pending.resolve({ outcome: { outcome: 'selected', optionId } })
     }
     return true
+  }
+
+  async steer(input: {
+    streamId: string
+    turnId: string
+    prompt: string
+  }): Promise<SteeringResult> {
+    const session = this.sessions.get(input.streamId)
+    if (!session?.steer || session.disposed) {
+      return 'idle'
+    }
+    if (!session.canSteer) {
+      return 'unsupported'
+    }
+    return session.steer(input.turnId, input.prompt)
   }
 
   async cancel(streamId: string): Promise<boolean> {
@@ -1189,7 +1267,13 @@ export class AcpManager {
           opened.sessionId
         )
       }
+      const steering = initialized._meta?.steering
       const session: LiveAcpSession = {
+        canSteer:
+          !!steering &&
+          typeof steering === 'object' &&
+          'supported' in steering &&
+          steering.supported === true,
         canSetTitle: !!capabilities?.sessionCapabilities?.title,
         streamId,
         providerId: spec.providerId,
@@ -1231,6 +1315,7 @@ export class AcpManager {
     input: {
       readonly streamId: string
       readonly prompt: string
+      readonly turnId?: string
       readonly cwd?: string | null
       readonly providerId?: AcpProviderId
     },
@@ -1291,10 +1376,12 @@ export class AcpManager {
     const prompt = async () => {
       let text = input.prompt
       while (true) {
-        const response = await session.agent.request(
-          'session/prompt',
-          { sessionId: session.acpSessionId, prompt: [{ type: 'text', text }] },
-          { cancellationSignal: turnAbort.signal, stopWaitingOnCancel: true }
+        const response = await promptWithSteering(
+          session,
+          input.turnId,
+          text,
+          turnAbort.signal,
+          queue
         )
         if (response.stopReason !== 'end_turn' || turnAbort.signal.aborted) {
           return response

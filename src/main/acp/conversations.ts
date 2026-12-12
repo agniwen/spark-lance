@@ -12,7 +12,7 @@ import type { SessionRepo } from '../db/sessions'
 import { AsyncEventQueue } from './async-event-queue'
 import type { AcpManager } from './manager'
 
-type PromptInput = Parameters<AcpManager['stream']>[0] & { turnId?: string }
+type PromptInput = Parameters<AcpManager['stream']>[0]
 
 interface ActiveTurn {
   turn: AgentTurnDto
@@ -51,7 +51,7 @@ export class AgentConversations {
     }
     this.active.set(streamId, run)
     // A renderer reload disconnects the reader, but the main process still owns the reply.
-    void this.generate(input, run)
+    void this.generate({ ...input, turnId: turn.id }, run)
     yield* this.read(run.queue, signal)
   }
 

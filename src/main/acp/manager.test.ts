@@ -112,6 +112,7 @@ const app = agent({ name: 'mock-acp-agent' })
     return {
       protocolVersion: Math.min(ctx.params.protocolVersion, PROTOCOL_VERSION),
       agentInfo: { name: 'MockAgent', version: '0.9.0' },
+      _meta: recovery === 'none' ? { steering: { supported: true } } : {},
       agentCapabilities: {
         loadSession: recovery !== 'none',
         sessionCapabilities: recovery === 'titles' ? {title:{},list:{}} : recovery === 'resume' || recovery === 'fallback' ? {resume: {}} : {}
@@ -151,6 +152,13 @@ const app = agent({ name: 'mock-acp-agent' })
       currentSpeed = ctx.params.value
     }
     return { configOptions: buildConfigOptions() }
+  })
+  .onRequest('_session/steering', {parse: params => params}, ({ params }) => {
+    if (params.sessionId !== 'mock-session-1' || params._meta.steering.idleBehavior !== 'promptRequired') throw Error('Bad steer')
+    const text = params.prompt[0].text
+    if (text === 'late') return {outcome:'promptRequired',reason:'noRunningTurn'}
+    if (text === 'fail') throw Error('Agent rejected steering')
+    return {outcome:'injected'}
   })
   .onRequest('session/prompt', async (ctx) => {
     if (recovery === 'titles') {
@@ -360,6 +368,55 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
       manager.disposeAll()
     }
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('steering stays inside one live prompt and idle or failed steers are never echoed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spark-steer-'))
+  const store = new AcpProviderStore(openSettings(dir), {
+    resolveBinary: (cmd) => (cmd === process.execPath ? cmd : null),
+    readVersion: () => Promise.resolve('mock 0.9.0')
+  })
+  const manager = new AcpManager(store)
+  try {
+    await store.addProvider('codex')
+    await store.updateProviderConfig({
+      id: 'codex',
+      enabled: true,
+      customCommand: process.execPath,
+      customArgs: [createMockAgentScript(dir)]
+    })
+    const active = { streamId: 'session-s1:primary', turnId: 'current' }
+    const events: Array<AgentEventDto> = []
+    for await (const event of manager.stream({
+      ...active,
+      prompt: 'first',
+      cwd: dir,
+      providerId: 'codex'
+    })) {
+      events.push(event)
+      if (event.type === 'permission_request') {
+        expect(await manager.steer({ ...active, prompt: 'x', turnId: 'old' })).toEqual('idle')
+        expect(
+          await manager.steer({ ...active, prompt: 'x', streamId: 'session-s1:side' })
+        ).toEqual('idle')
+        expect(
+          await Promise.all(
+            ['note', 'update', 'fail', 'late'].map((prompt) => manager.steer({ ...active, prompt }))
+          )
+        ).toEqual(['injected', 'injected', 'failed', 'idle'])
+        manager.respondPermission(event.requestId, 'allow')
+      }
+    }
+    expect(events.filter((event) => event.type === 'steer')).toEqual([
+      { type: 'steer', text: 'note' },
+      { type: 'steer', text: 'update' }
+    ])
+    expect(events.at(-1)).toEqual({ type: 'status', phase: 'completed', stopReason: 'end_turn' })
+    expect(await manager.steer({ ...active, prompt: 'late' })).toEqual('idle')
+  } finally {
+    manager.disposeAll()
     rmSync(dir, { recursive: true, force: true })
   }
 })

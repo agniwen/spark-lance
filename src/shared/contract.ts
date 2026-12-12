@@ -100,6 +100,7 @@ const questionSchema = type({
 })
 const answerSchema = type({ choices: 'number[]', text: 'string' })
 const agentPartSchema = type({ type: "'text'", text: 'string', 'messageId?': 'string' })
+  .or({ type: "'steer'", text: 'string' })
   .or({ type: "'thought'", text: 'string', 'messageId?': 'string' })
   .or({
     type: "'tool_call'",
@@ -481,6 +482,9 @@ export const contract = {
       .errors({
         AGENT_NOT_CONNECTED: { message: 'No agent connected' }
       }),
+    steer: oc
+      .input(type({ streamId: nonEmpty, turnId: 'string.uuid', prompt }))
+      .output(type("'injected' | 'unsupported' | 'idle' | 'failed'")),
     cancel: oc.input(type({ streamId: nonEmpty })).output(type({ cancelled: 'boolean' })),
     respondPermission: oc
       .input(type({ requestId: nonEmpty, optionId: 'string | null' }))

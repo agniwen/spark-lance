@@ -218,6 +218,7 @@ export function createRouter(deps: RouterDeps) {
       stream: procedures.agent.stream.handler(({ input, signal }) =>
         deps.conversations.send(input, signal)
       ),
+      steer: procedures.agent.steer.handler(({ input }) => deps.acp.steer(input)),
       cancel: procedures.agent.cancel.handler(async ({ input }) => ({
         cancelled: await deps.acp.cancel(input.streamId)
       })),

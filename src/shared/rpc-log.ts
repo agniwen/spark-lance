@@ -32,6 +32,7 @@ export async function traceRpc<T>(
     name === 'terminal.write' ||
     name === 'terminal.resize' ||
     name === 'provider.updateConfig' ||
+    name === 'agent.steer' ||
     name === 'agent.respondQuestion'
   ) {
     return next()

@@ -93,6 +93,7 @@ export function applyAgentEvent(turn: AgentTurnDto, event: AgentEventDto): Agent
       }
       break
     }
+    case 'steer':
     case 'resource':
     case 'permission_request':
       break

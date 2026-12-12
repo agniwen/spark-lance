@@ -127,6 +127,15 @@ const TurnView = memo(function TurnView({ turn }: { turn: AgentTurn }) {
               </div>
             )
           }
+          if (part.type === 'steer') {
+            return (
+              <div key={id} className="session-turn-prompt" data-chat-row={id}>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                  {part.text}
+                </p>
+              </div>
+            )
+          }
           if (part.type === 'text') {
             return (
               <div key={id} data-chat-row={id}>
