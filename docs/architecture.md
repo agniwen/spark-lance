@@ -57,6 +57,10 @@ Spark Lance home 默认为 `~/.sparklance`，可在启动应用前通过 `SPARK_
 
 ## 3. SQLite 数据模型草案（[ADR-0004](./adr/0004-sqlite-local-persistence.md)）
 
+聊天界面和原生 Agent 会话分别恢复。主进程将每轮提问与回复写入 `session_messages`，按 Session 和 Panel 读取。刷新窗口时，渲染进程先接收历史记录，再继续接收当前回复的增量事件。审批请求只在活跃请求期间有效。
+
+Harness 管理原生上下文。主进程通过 `agent_sessions` 记录可恢复的 ACP 会话 ID。重新连接时，按适配器声明的能力优先使用 `session/resume`，其次使用 `session/load`。加载阶段的历史回放不重复写入聊天界面。两项能力都缺失时，重启后仍可查看本地记录，后续提问会创建新上下文。
+
 ```sql
 CREATE TABLE projects (
   id               TEXT PRIMARY KEY,
@@ -98,6 +102,15 @@ CREATE TABLE session_messages (
   role        TEXT NOT NULL,                      -- 'user' | 'assistant' | 'system'
   content     TEXT NOT NULL,
   created_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE agent_sessions (
+  session_id     TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  panel_id       TEXT NOT NULL,
+  provider_id    TEXT NOT NULL,
+  cwd            TEXT NOT NULL,
+  acp_session_id TEXT NOT NULL,
+  PRIMARY KEY (session_id, panel_id, provider_id, cwd)
 );
 ```
 

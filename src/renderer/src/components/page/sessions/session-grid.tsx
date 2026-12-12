@@ -157,7 +157,7 @@ export interface SessionGridProps {
   readonly hotkeysEnabled: boolean
   readonly onUpdateLayout: (sessionId: string, layoutJson: string, activePanelId: string) => void
   readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
-  readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<boolean>
+  readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<SessionDto | null>
 }
 
 export function SessionGrid({
@@ -172,7 +172,6 @@ export function SessionGrid({
   const stageRef = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
-  const nextSequence = useRef(0)
   const composerInsertsRef = useRef(new Map<string, (text: string) => void>())
 
   const [tiling, setTiling] = useState<SessionTilingState>(() =>
@@ -238,8 +237,7 @@ export function SessionGrid({
       if (meta.singleton && openPanelKinds.has(kind)) {
         return
       }
-      nextSequence.current += 1
-      const id = meta.singleton ? kind : `${kind}-${nextSequence.current}`
+      const id = meta.singleton ? kind : `${kind}-${crypto.randomUUID()}`
       const title = meta.defaultTitle
       commitTiling((current) => {
         if (meta.singleton && current.panels.has(id)) {

@@ -21,9 +21,7 @@ interface SerializedSessionLayout {
 
 export const PRIMARY_PANEL_ID = 'primary'
 
-export function panelStreamId(sessionId: string, panelId: string): string {
-  return `session-${sessionId}:${panelId}`
-}
+export { panelStreamId } from '../../../../../shared/agent-turn'
 
 export function createDefaultSessionTiling(): SessionTilingState {
   const kind: PanelKind = 'primary-chat'

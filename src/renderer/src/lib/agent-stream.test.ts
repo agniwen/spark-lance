@@ -1,11 +1,20 @@
 import { expect, mock, test } from 'bun:test'
-import type { AgentEventDto } from '../../../shared/contract'
+import { createAgentTurn, finishAgentTurn } from '../../../shared/agent-turn'
+import type { AgentEventDto, AgentHistoryEventDto } from '../../../shared/contract'
 
+const histories: Array<AsyncGenerator<AgentHistoryEventDto>> = []
 const queued: Array<() => AsyncIterableIterator<AgentEventDto>> = []
 
 mock.module('./orpc', () => ({
   client: {
     agent: {
+      history: () => {
+        const history = histories.shift()
+        if (!history) {
+          throw new Error('Unexpected history request')
+        }
+        return Promise.resolve(history)
+      },
       stream: () => {
         const open = queued.shift()
         if (!open) {
@@ -20,8 +29,13 @@ mock.module('./orpc', () => ({
   }
 }))
 
-const { disposeAgentStream, getAgentStreamIsStreaming, getAgentStreamSnapshot, startAgentStream } =
-  await import('./agent-stream')
+const {
+  subscribeAgentStream,
+  disposeAgentStream,
+  getAgentStreamIsStreaming,
+  getAgentStreamSnapshot,
+  startAgentStream
+} = await import('./agent-stream')
 
 function tokens(text: string, delayMs: number): AsyncGenerator<AgentEventDto> {
   return (async function* () {
@@ -189,4 +203,50 @@ test.serial('starting a new run immediately closes the previous pending iterator
   expect(getAgentStreamSnapshot('panel-2').phase).toEqual('done')
   expect(getAgentStreamSnapshot('panel-2').text).toEqual('fresh')
   disposeAgentStream('panel-2')
+})
+
+test.serial(
+  'a fresh panel subscription restores history once and continues the in-flight turn',
+  async () => {
+    const streamId = 'session-reload:side-chat-1'
+    const existing = finishAgentTurn(createAgentTurn('first', 'old prompt', 'codex'))
+    const inProgress = createAgentTurn('second', 'next prompt', 'codex')
+    async function* restore(): AsyncGenerator<AgentHistoryEventDto> {
+      yield { type: 'history', turns: [existing, { ...inProgress, text: 'partial' }] }
+      yield { type: 'text', text: ' reply' }
+    }
+    histories.push(restore())
+    const done = Promise.withResolvers<void>()
+    const unsubscribe = subscribeAgentStream(() => {
+      if (getAgentStreamSnapshot(streamId).phase === 'done') {
+        done.resolve()
+      }
+    }, streamId)
+    const unsubscribeComposer = subscribeAgentStream(() => {}, streamId)
+    await done.promise
+    const snapshot = getAgentStreamSnapshot(streamId)
+    expect(snapshot.turns.map((turn) => turn.prompt)).toEqual(['old prompt', 'next prompt'])
+    expect(snapshot.text).toEqual('partial reply')
+    unsubscribe()
+    unsubscribeComposer()
+    disposeAgentStream(streamId)
+  }
+)
+
+test.serial('a send overlapping history loading appends to the restored messages', async () => {
+  const streamId = 'session-reload:primary'
+  const gate = Promise.withResolvers<void>()
+  async function* restore(): AsyncGenerator<AgentHistoryEventDto> {
+    await gate.promise
+    yield { type: 'history', turns: [finishAgentTurn(createAgentTurn('old', 'old', 'codex'))] }
+  }
+  histories.push(restore())
+  queued.push(() => tokens('response', 0))
+  const unsubscribe = subscribeAgentStream(() => {}, streamId)
+  const send = startAgentStream('next', streamId)
+  gate.resolve()
+  await send
+  expect(getAgentStreamSnapshot(streamId).turns.map((turn) => turn.prompt)).toEqual(['old', 'next'])
+  unsubscribe()
+  disposeAgentStream(streamId)
 })

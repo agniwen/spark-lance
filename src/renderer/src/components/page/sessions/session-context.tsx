@@ -1,4 +1,4 @@
-import type { EnvMode } from '../../../../../shared/contract'
+import type { EnvMode, SessionDto } from '../../../../../shared/contract'
 import { createContext, useContext } from 'react'
 
 export type SessionAttentionStatus = 'idle' | 'running' | 'awaiting_approval' | 'error' | 'unread'
@@ -14,7 +14,7 @@ export interface SessionContextValue {
   readonly envLocked: boolean
   readonly isMultiRoot: boolean
   readonly isScratch: boolean
-  readonly onBeforeFirstSend: (prompt: string) => Promise<boolean>
+  readonly onBeforeFirstSend: (prompt: string) => Promise<SessionDto | null>
   readonly registerComposerInsert: (panelId: string, insert: (text: string) => void) => () => void
   readonly citeReference: (text: string) => void
 }

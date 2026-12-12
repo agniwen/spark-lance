@@ -88,7 +88,7 @@ export interface SessionsWorkspaceContextValue {
   readonly ensureDraftSession: () => void
   readonly onUpdateLayout: (sessionId: string, layoutJson: string, activePanelId: string) => void
   readonly onChangeDraftEnv: (sessionId: string, envMode: EnvMode, branch: string | null) => void
-  readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<boolean>
+  readonly onBeforeFirstSend: (sessionId: string, prompt: string) => Promise<SessionDto | null>
 }
 
 const SessionsWorkspaceContext = createContext<SessionsWorkspaceContextValue | null>(null)
@@ -285,16 +285,16 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
   )
 
   const handleBeforeFirstSend = useCallback(
-    async (sessionId: string, prompt: string): Promise<boolean> => {
+    async (sessionId: string, prompt: string): Promise<SessionDto | null> => {
       const target =
         draftSession?.id === sessionId
           ? draftSession
           : activePersisted.find((session) => session.id === sessionId)
       if (!target) {
-        return true
+        return null
       }
       if (target.envLocked) {
-        return true
+        return target
       }
 
       const project = target.projectId ? (projectsById.get(target.projectId) ?? null) : null
@@ -339,7 +339,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
         params: { sessionId: saved.id },
         replace: true
       })
-      return true
+      return saved
     },
     [
       activePersisted,

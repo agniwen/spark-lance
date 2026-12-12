@@ -11,7 +11,7 @@ import {
 import { toastManager } from '@renderer/components/ui/toast'
 import {
   cancelAgentStream,
-  getAgentStreamIsStreaming,
+  getAgentStreamSnapshot,
   startAgentStream,
   subscribeAgentStream
 } from '@renderer/lib/agent-stream'
@@ -104,13 +104,14 @@ export const SessionComposer = memo(function SessionComposer({
   const queryClient = useQueryClient()
   const providerQuery = useQuery(orpc.provider.list.queryOptions())
   const [selectedProvider, setSelectedProvider] = useAtom(selectedProviderAtom)
-  const { cwd, worktreePath, onBeforeFirstSend, registerComposerInsert } = useSessionContext()
+  const { onBeforeFirstSend, registerComposerInsert } = useSessionContext()
   const subscribe = useCallback(
     (listener: () => void) => subscribeAgentStream(listener, streamId),
     [streamId]
   )
-  const getIsStreaming = useCallback(() => getAgentStreamIsStreaming(streamId), [streamId])
-  const isStreaming = useSyncExternalStore(subscribe, getIsStreaming)
+  const getPhase = useCallback(() => getAgentStreamSnapshot(streamId).phase, [streamId])
+  const phase = useSyncExternalStore(subscribe, getPhase)
+  const isStreaming = phase === 'streaming'
 
   const availableProviders = useMemo(
     () =>
@@ -208,22 +209,20 @@ export const SessionComposer = memo(function SessionComposer({
     [panelId, registerComposerInsert]
   )
 
-  const effectiveCwd = worktreePath ?? cwd
-
   const handleSend = useCallback(
     (text: string) => {
       void (async () => {
-        const proceed = await onBeforeFirstSend(text)
-        if (!proceed) {
+        const session = await onBeforeFirstSend(text)
+        if (!session) {
           return
         }
         await startAgentStream(text, streamId, {
-          cwd: effectiveCwd,
+          cwd: session.worktreePath ?? session.cwd,
           providerId: activeProvider?.id
         })
       })()
     },
-    [activeProvider?.id, effectiveCwd, onBeforeFirstSend, streamId]
+    [activeProvider?.id, onBeforeFirstSend, streamId]
   )
 
   const handleCancel = useCallback(() => {
@@ -344,7 +343,7 @@ export const SessionComposer = memo(function SessionComposer({
         onSend={handleSend}
         placeholder={activeProvider ? `Ask ${activeProvider.name}…` : 'Describe a task…'}
         streamId={streamId}
-        submitDisabled={!agentConnected || configDisabled}
+        submitDisabled={!agentConnected || configDisabled || phase === 'loading'}
       />
     </>
   )

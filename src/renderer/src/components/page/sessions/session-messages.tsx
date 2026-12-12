@@ -154,6 +154,16 @@ export const SessionMessages = memo(function SessionMessages({
   const Heading = headingLevel
 
   if (stream.turns.length === 0) {
+    if (stream.phase === 'loading') {
+      return <div aria-busy="true" className="session-empty" />
+    }
+    if (stream.phase === 'error') {
+      return (
+        <p className="session-body text-sm text-destructive" role="alert">
+          {stream.message}
+        </p>
+      )
+    }
     return (
       <div className="session-empty">
         <Heading id={headingId}>Spark Lance</Heading>
