@@ -310,6 +310,9 @@ export type TerminalSessionInfoDto = typeof terminalSessionInfoSchema.infer
 export type TerminalEventDto = typeof terminalEventSchema.infer
 
 export const contract = {
+  feedback: {
+    alignment: oc.output(type('undefined'))
+  },
   settings: {
     initialize: oc.input(preferencesSchema).output(settingsSnapshotSchema),
     changes: oc.output(asyncIteratorObject(settingsSnapshotSchema)),

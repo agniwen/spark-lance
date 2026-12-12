@@ -82,5 +82,8 @@
     "tailwindcss": "^4.3.5",
     "tsrs": "7.1.0-beta.tsrs6",
     "vite": "^8.4.1"
+  },
+  "optionalDependencies": {
+    "macos-haptics": "1.0.4"
   }
 }

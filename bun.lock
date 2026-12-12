@@ -63,6 +63,9 @@
         "tsrs": "7.1.0-beta.tsrs6",
         "vite": "^8.4.1",
       },
+      "optionalDependencies": {
+        "macos-haptics": "1.0.4",
+      },
     },
   },
   "packages": {
@@ -1105,6 +1108,8 @@
     "lru-cache": ["lru-cache@5.1.1", "", { "dependencies": { "yallist": "^3.0.2" } }, "sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w=="],
 
     "lru_map": ["lru_map@0.4.1", "", {}, "sha512-I+lBvqMMFfqaV8CJCISjI3wbjmwVu/VyOoU7+qtu9d7ioW5klMgsTTiUOUp+DJvfTTzKXoPbyC6YfgkNcyPSOg=="],
+
+    "macos-haptics": ["macos-haptics@1.0.4", "", { "os": "darwin", "cpu": [ "x64", "arm64", ] }, "sha512-nX0I490xslGlBBn3fEm4f2XrwdZN9GHVW4TKdVrF5A5otMMEmGiObpoHQm+S87YbB381BA8QH5rkfclF6y+LLw=="],
 
     "magic-string": ["magic-string@0.30.19", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.5" } }, "sha512-2N21sPY9Ws53PZvsEpVtNuSW+ScYbQdp4b9qUaL+9QkHUrGFKo56Lg9Emg5s9V/qrtNBmiR01sYhUOwu3H+VOw=="],
 

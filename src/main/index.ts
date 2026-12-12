@@ -1,6 +1,7 @@
 import { RPCHandler } from '@orpc/server/message-port'
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { traceRpc } from '../shared/rpc-log'
@@ -24,6 +25,28 @@ const WINDOW_DEFAULTS: WindowBoundsDefaults = {
 }
 
 const WINDOW_STATE_SAVE_DEBOUNCE_MS = 250
+
+function isHapticsModule(value: unknown): value is { performAlignment: () => void } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'performAlignment' in value &&
+    typeof value.performAlignment === 'function'
+  )
+}
+
+function loadAlignmentFeedback(): (() => void) | undefined {
+  if (process.platform !== 'darwin') {
+    return undefined
+  }
+  try {
+    const haptics: unknown = createRequire(import.meta.url)('macos-haptics')
+    return isHapticsModule(haptics) ? haptics.performAlignment : undefined
+  } catch {
+    // Allow startup without the optional native module.
+    return undefined
+  }
+}
 
 function windowOptions(initialState: WindowState): Electron.BrowserWindowConstructorOptions {
   const options: Electron.BrowserWindowConstructorOptions = {
@@ -191,7 +214,16 @@ async function start(): Promise<void> {
     db.close()
   })
 
+  const performAlignment = loadAlignmentFeedback()
+  let lastAlignment = -Infinity
   const router = createRouter({
+    playAlignment: () => {
+      const now = performance.now()
+      if (performAlignment && now - lastAlignment >= 45 && BrowserWindow.getFocusedWindow()) {
+        lastAlignment = now
+        performAlignment()
+      }
+    },
     settings,
     openSettings: async (folder) => {
       const error = await shell.openPath(folder ? settings.home : settings.path)

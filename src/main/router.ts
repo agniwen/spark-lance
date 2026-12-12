@@ -17,6 +17,7 @@ import type { TerminalManager } from './pty'
 const procedures = implement(contract)
 
 export interface RouterDeps {
+  readonly playAlignment: () => void
   readonly settings: SettingsStore
   readonly openSettings: (folder: boolean) => Promise<void>
   readonly db: WorkspaceDb
@@ -29,6 +30,12 @@ export interface RouterDeps {
 
 export function createRouter(deps: RouterDeps) {
   return procedures.router({
+    feedback: {
+      alignment: procedures.feedback.alignment.handler(() => {
+        deps.playAlignment()
+        return undefined
+      })
+    },
     settings: {
       initialize: procedures.settings.initialize.handler(({ input }) =>
         deps.settings.initialize(input)
