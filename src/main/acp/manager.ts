@@ -34,6 +34,7 @@ import { AsyncEventQueue } from './async-event-queue'
 import {
   configOptionRequest,
   normalizeConfigOptions,
+  refreshSessionOptions,
   sessionOptions,
   LEGACY_MODE_ID,
   replaceLegacyMode
@@ -760,13 +761,10 @@ export class AcpManager {
           resolveAgent?.(conn.agent)
         })
         .onNotification('session/update', (ctx) => {
-          if (
-            configRef &&
-            ctx.params.sessionId === configRef.acpSessionId &&
-            ctx.params.update.sessionUpdate === 'config_option_update'
-          ) {
-            configRef.configOptions = ctx.params.update.configOptions
+          if (!configRef || ctx.params.sessionId !== configRef.acpSessionId) {
+            return
           }
+          this.updateSessionOptions(configRef, ctx.params.update)
         })
 
       const connection = app.connect(stream)
@@ -872,10 +870,7 @@ export class AcpManager {
       cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS),
       stopWaitingOnCancel: true
     })
-    const legacy = options.find((item) => item.id === LEGACY_MODE_ID)
-    return legacy && !updated.configOptions.some((option) => option.category === 'mode')
-      ? [...updated.configOptions, legacy]
-      : updated.configOptions
+    return refreshSessionOptions(options, updated.configOptions)
   }
 
   private async applySavedConfigOptions(
@@ -1049,7 +1044,7 @@ export class AcpManager {
       pending?.set(id, { kind, currentValue })
       // Mode and provider-defined switches may grant permissions. Scope these
       // to the panel that selected them, including during session restoration.
-      if (kind !== 'mode' && kind !== 'other') {
+      if (id !== LEGACY_MODE_ID && kind !== 'mode' && kind !== 'other') {
         defaults.set(id, { kind, currentValue })
       }
     }
@@ -1062,6 +1057,20 @@ export class AcpManager {
       this.invalidateProviderConfig(input.id)
     }
     return this.withPendingConfig(options, pending)
+  }
+
+  private updateSessionOptions(
+    session: ConfigSession | LiveAcpSession,
+    update: SessionNotification['update']
+  ) {
+    if (update.sessionUpdate === 'current_mode_update') {
+      session.configOptions = replaceLegacyMode(session.configOptions, update.currentModeId)
+    } else if (update.sessionUpdate === 'config_option_update') {
+      session.configOptions = refreshSessionOptions(session.configOptions, update.configOptions)
+    } else {
+      return false
+    }
+    return true
   }
 
   private handleSessionNotification(
@@ -1079,12 +1088,7 @@ export class AcpManager {
       }
       return
     }
-    if (update.sessionUpdate === 'current_mode_update') {
-      session.configOptions = replaceLegacyMode(session.configOptions, update.currentModeId)
-      return
-    }
-    if (update.sessionUpdate === 'config_option_update') {
-      session.configOptions = update.configOptions
+    if (this.updateSessionOptions(session, update)) {
       return
     }
     const queue = session.activeQueue

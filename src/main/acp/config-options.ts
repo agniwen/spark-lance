@@ -15,34 +15,66 @@ import type {
 
 // Older agents send modes separately and expect session/set_mode.
 export const LEGACY_MODE_ID = 'spark-lance:legacy-mode'
+
 export function sessionOptions(session: {
   configOptions?: Array<SessionConfigOption> | null
   modes?: SessionModeState | null
 }): Array<SessionConfigOption> {
   const options = session.configOptions ?? []
   const modes = session.modes
-  if (
-    !modes?.availableModes.length ||
-    options.some((item) => item.id === LEGACY_MODE_ID || classifyConfigOptionKind(item) === 'mode')
-  ) {
+  if (!modes?.availableModes.length) {
     return options
   }
-  return [
-    ...options,
-    {
-      id: LEGACY_MODE_ID,
-      type: 'select',
-      name: 'Mode',
-      category: 'mode',
-      currentValue: modes.currentModeId,
-      options: modes.availableModes.map(({ id, name, description }) => ({
-        value: id,
-        name,
-        description
-      }))
-    }
-  ]
+  return withLegacyMode(options, {
+    id: LEGACY_MODE_ID,
+    type: 'select',
+    name: 'Mode',
+    category: 'mode',
+    currentValue: modes.currentModeId,
+    options: modes.availableModes.map(({ id, name, description }) => ({
+      value: id,
+      name,
+      description
+    }))
+  })
 }
+
+// Some agents mirror a config option in modes (Pi mirrors thought_level).
+// Compare choices, not current values, since the two updates can arrive separately.
+function withLegacyMode(options: Array<SessionConfigOption>, legacy?: SessionConfigOption) {
+  if (legacy?.type !== 'select') {
+    return options
+  }
+  const legacyKind = classifyConfigOptionKind(legacy)
+  const ids = new Set(flattenSelectOptions(legacy.options).map(({ value }) => value))
+  for (const option of options) {
+    if (option.type === 'select' && !option.options.length) {
+      continue
+    }
+    const kind = classifyConfigOptionKind(option)
+    if (option.id === LEGACY_MODE_ID || kind === legacyKind) {
+      return options
+    }
+    if (ids.size > 1 && option.type === 'select' && kind !== 'other' && kind !== 'mode') {
+      const choices = flattenSelectOptions(option.options)
+      if (choices.length === ids.size && choices.every((choice) => ids.has(choice.value))) {
+        return options
+      }
+    }
+  }
+  return [...options, legacy]
+}
+
+export function refreshSessionOptions(
+  previous: Array<SessionConfigOption>,
+  options: Array<SessionConfigOption>
+) {
+  return withLegacyMode(
+    options,
+    previous.find((option) => option.id === LEGACY_MODE_ID)
+  )
+}
+
 export function replaceLegacyMode(options: Array<SessionConfigOption>, value: string) {
   return options.map((item) =>
     item.type === 'select' && item.id === LEGACY_MODE_ID ? { ...item, currentValue: value } : item
@@ -92,20 +124,28 @@ function codexSpeedToggles(options: ReadonlyArray<SessionConfigOption>) {
 
 function classifyConfigOptionKind(option: SessionConfigOption): AcpConfigOptionKind {
   if (
-    option.category === 'mode' ||
     option.category === 'model' ||
     option.category === 'thought_level' ||
     option.category === 'speed'
   ) {
     return option.category
   }
-  if (option.id.toLowerCase() === 'mode') {
+  const idLower = option.id.toLowerCase()
+  if (option.category === 'mode' || idLower === 'mode') {
+    if (option.type === 'select') {
+      const choices = flattenSelectOptions(option.options)
+      if (
+        choices.length > 0 &&
+        choices.every(({ name }) => /^(?:thinking|reasoning(?: effort)?)\s*:/i.test(name))
+      ) {
+        return 'thought_level'
+      }
+    }
     return 'mode'
   }
-  if (option.id.toLowerCase() === 'model') {
+  if (idLower === 'model') {
     return 'model'
   }
-  const idLower = option.id.toLowerCase()
   const nameLower = option.name.toLowerCase()
   if (
     idLower.includes('reasoning') ||
@@ -167,12 +207,24 @@ export function normalizeConfigOptions(
   rawOptions: ReadonlyArray<SessionConfigOption>
 ): Array<AcpConfigOptionDto> {
   const speedToggles = providerId === 'codex' ? codexSpeedToggles(rawOptions) : []
+  const nativeEffort = rawOptions.find(
+    (item) => item.category === 'thought_level' && item.type === 'select' && item.options.length
+  )
   const normalized: Array<AcpConfigOptionDto> = []
   for (const option of rawOptions) {
     if (speedToggles.some((toggle) => toggle.option === option)) {
       continue
     }
     const kind = classifyConfigOptionKind(option)
+    // An agent can also advertise its mode alias inside configOptions itself.
+    if (
+      nativeEffort &&
+      option !== nativeEffort &&
+      kind === 'thought_level' &&
+      (option.category === 'mode' || option.id === 'mode')
+    ) {
+      continue
+    }
     if (option.type === 'select') {
       normalized.push({
         id: option.id,
