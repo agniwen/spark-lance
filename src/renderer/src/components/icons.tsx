@@ -30,6 +30,7 @@ import {
   Search,
   Settings,
   SquareDiff,
+  SquarePen,
   SquareTerminal,
   Star,
   TriangleAlert,
@@ -72,6 +73,7 @@ export const MentionIcon = withIconDefaults(At)
 export const MinusIcon = withIconDefaults(Minus)
 export const ModelIcon = withIconDefaults(Box)
 export const MoreIcon = withIconDefaults(MoreHorizontal)
+export const NewChatIcon = withIconDefaults(SquarePen)
 export const PlusIcon = withIconDefaults(Plus)
 export const PlusMinusSquareIcon = withIconDefaults(SquareDiff)
 export const RefreshIcon = withIconDefaults(RefreshCw)

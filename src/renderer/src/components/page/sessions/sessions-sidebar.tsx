@@ -4,6 +4,7 @@ import {
   FolderIcon,
   FolderPlusIcon,
   MoreIcon,
+  NewChatIcon,
   PlusIcon,
   SettingsIcon,
   TrashIcon
@@ -253,6 +254,17 @@ export function SessionsSidebar({
 
   return (
     <nav ref={sidebarRef} className="workspace-navigation" aria-label="Workspace">
+      <Button
+        className="workspace-sidebar-link"
+        onClick={() => onCreateDraftSession(null)}
+        size="sm"
+        variant="ghost"
+      >
+        <span className="workspace-icon" aria-hidden="true" data-icon="inline-start">
+          <NewChatIcon />
+        </span>
+        <span className="truncate">New chat</span>
+      </Button>
       <ScrollArea className="min-h-0 flex-1" scrollFade>
         <div className="grid gap-3">
           <SidebarSection
