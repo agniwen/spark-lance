@@ -82,12 +82,17 @@ export function PermissionRow({ request, tool }: { request: Request; tool?: Tool
     return <div className="chat-activity-label">Permission request expired</div>
   }
   return (
-    <div className="session-turn-permission" role="region" aria-label="Permission request">
+    <div
+      className="session-turn-permission"
+      role="region"
+      aria-label="Permission request"
+      data-chat-request
+    >
       <p className="font-medium">{request.title}</p>
       {command && command !== request.title ? <pre>{command}</pre> : null}
       {locations?.length ? <pre>{locations.join('\n')}</pre> : null}
       {cwd ? <div className="text-xs text-muted-foreground">{cwd}</div> : null}
-      <div className="flex flex-wrap gap-1.5" data-approval-actions>
+      <div className="flex flex-wrap gap-1.5" data-request-actions>
         {request.options.map((option) => (
           <Button
             size="xs"

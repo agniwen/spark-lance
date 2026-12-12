@@ -101,6 +101,8 @@
 }
 
 .session-thread {
+  /* Keep absolutely positioned form inputs inside the message viewport. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 24px;

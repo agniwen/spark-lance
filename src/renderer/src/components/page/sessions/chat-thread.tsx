@@ -67,12 +67,12 @@ export function ChatThread({
   )
   const [showJump, setShowJump] = useState(false)
   const [requestOffscreen, setRequestOffscreen] = useState(false)
-  // Keep the reader's position when an approval arrives out of view.
+  // Keep the reader's position when a request arrives out of view.
   useLayoutEffect(() => {
     if (!pendingRequest) {
       return
     }
-    const actions = thread.current?.querySelector('[data-approval-actions]')
+    const actions = thread.current?.querySelector('[data-request-actions]')
     if (!actions) {
       return
     }
@@ -179,9 +179,16 @@ export function ChatThread({
               className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-sm"
               size="sm"
               onClick={() => {
-                thread.current
-                  ?.querySelector('[data-approval-actions]')
-                  ?.scrollIntoView({ block: 'center' })
+                const view = viewport.current
+                const request = thread.current?.querySelector('[data-chat-request]')
+                if (!view || !request) {
+                  return
+                }
+                // Only scroll this panel's messages. Keep the actions visible on tall requests.
+                const rect = request.getBoundingClientRect()
+                const space = view.clientHeight - rect.height
+                const offset = space >= 0 ? space / 2 : space - 24
+                view.scrollTop += rect.top - view.getBoundingClientRect().top - offset
               }}
             >
               Review request
