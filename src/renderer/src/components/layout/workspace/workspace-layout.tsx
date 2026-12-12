@@ -1,6 +1,5 @@
 import { PaneDivider } from '@renderer/components/layout/panes/pane-divider'
 import { useWorkspaceHotkey } from '@renderer/hooks/use-workspace-hotkey'
-import { shortcuts } from '@renderer/lib/shortcuts'
 import { sidebarOpenAtom, toggleSidebarAtom } from '@renderer/state/workspace/sidebar-atoms'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useRef, useSyncExternalStore } from 'react'
@@ -33,7 +32,7 @@ function WorkspaceShell({ children }: { readonly children: ReactNode }): React.J
     areMacWindowControlsVisible
   )
 
-  useWorkspaceHotkey(shortcuts.toggleSidebar.hotkey, toggleSidebar)
+  const sidebarKeys = useWorkspaceHotkey('toggleSidebar', toggleSidebar)
 
   return (
     <div
@@ -49,7 +48,7 @@ function WorkspaceShell({ children }: { readonly children: ReactNode }): React.J
           <WorkspaceTitlebarButton
             controls="workspace-sidebar"
             expanded={sidebarOpen}
-            hotkey={shortcuts.toggleSidebar.hotkey}
+            hotkeys={sidebarKeys}
             icon={<SidebarIcon />}
             label="Hide sidebar"
             onClick={toggleSidebar}
@@ -67,7 +66,7 @@ function WorkspaceShell({ children }: { readonly children: ReactNode }): React.J
           <WorkspaceTitlebarButton
             controls="workspace-sidebar"
             expanded={sidebarOpen}
-            hotkey={shortcuts.toggleSidebar.hotkey}
+            hotkeys={sidebarKeys}
             icon={<SidebarIcon />}
             label="Show sidebar"
             onClick={toggleSidebar}

@@ -1,7 +1,15 @@
-import { AgentIcon, ArchiveIcon, ArrowLeftIcon, SettingsIcon } from '@renderer/components/icons'
+import {
+  AgentIcon,
+  ArchiveIcon,
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  KeyboardIcon,
+  SettingsIcon
+} from '@renderer/components/icons'
 import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/workspace-sidebar-link'
 import { WorkspaceSidebarContent } from '@renderer/components/layout/workspace/workspace-sidebar-portal'
 import { ArchivedSettings } from '@renderer/components/page/settings/archived-settings'
+import { ShortcutsSettings } from '@renderer/components/page/settings/shortcuts-settings'
 import { ProvidersSettings } from '@renderer/components/page/settings/providers-settings'
 import { SettingsGroup, SettingsItem } from '@renderer/components/page/settings/settings-card'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
@@ -13,12 +21,13 @@ import {
   SelectValue
 } from '@renderer/components/ui/select'
 import { Switch } from '@renderer/components/ui/switch'
-import { shortcuts } from '@renderer/lib/shortcuts'
+import { sameKeys } from '@renderer/lib/shortcuts'
+import { shortcutsAtom, shortcutDefaultsAtom } from '@renderer/state/workspace/shortcut-atoms'
 import { lastSessionIdAtom } from '@renderer/state/workspace/session-ui-store'
 import { submitWithModEnterAtom, themeAtom } from '@renderer/state/workspace/settings-atoms'
 import type { ThemePreference } from '@renderer/state/workspace/settings-atoms'
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
-import { useSearch } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { useAtom, useAtomValue } from 'jotai'
 
 const themeItems: Array<{ value: ThemePreference; label: string }> = [
@@ -34,10 +43,15 @@ export function SettingsPage(): React.JSX.Element {
   const [submitWithModEnter, setSubmitWithModEnter] = useAtom(submitWithModEnterAtom)
   const lastSessionId = useAtomValue(lastSessionIdAtom)
   const formatForDisplay = useFormatForDisplay()
-  const submitShortcutLabel = formatForDisplay(shortcuts.submitMessage.hotkey, {
+  const bindings = useAtomValue(shortcutsAtom)
+  const defaults = useAtomValue(shortcutDefaultsAtom)
+  const customSubmit =
+    !sameKeys(bindings.submitMessage, defaults.submitMessage) ||
+    !sameKeys(bindings.insertLineBreak, defaults.insertLineBreak)
+  const submitShortcutLabel = formatForDisplay('Mod+Enter', {
     parts: true
   }).join(' + ')
-  const submitShortcutInline = formatForDisplay(shortcuts.submitMessage.hotkey)
+  const submitShortcutInline = formatForDisplay('Mod+Enter')
 
   return (
     <>
@@ -73,6 +87,14 @@ export function SettingsPage(): React.JSX.Element {
                 General
               </WorkspaceSidebarLink>
               <WorkspaceSidebarLink
+                active={activeTab === 'shortcuts'}
+                icon={KeyboardIcon}
+                search={{ tab: 'shortcuts' }}
+                to="/settings"
+              >
+                Keyboard shortcuts
+              </WorkspaceSidebarLink>
+              <WorkspaceSidebarLink
                 active={activeTab === 'providers'}
                 icon={AgentIcon}
                 search={{ tab: 'providers' }}
@@ -101,7 +123,9 @@ export function SettingsPage(): React.JSX.Element {
               aria-labelledby="settings-title"
               className="mx-auto grid w-full max-w-2xl content-start gap-6 px-6 pt-2 pb-10"
             >
-              {activeTab === 'providers' ? (
+              {activeTab === 'shortcuts' ? (
+                <ShortcutsSettings />
+              ) : activeTab === 'providers' ? (
                 <ProvidersSettings />
               ) : activeTab === 'archived' ? (
                 <ArchivedSettings />
@@ -138,16 +162,34 @@ export function SettingsPage(): React.JSX.Element {
                   </SettingsGroup>
 
                   <SettingsGroup title="Chat">
-                    <SettingsItem
-                      clickable
-                      label={`Submit with ${submitShortcutLabel}`}
-                      description={`When on, ${submitShortcutInline} sends and Enter inserts a new line. When off, Enter sends and ${submitShortcutInline} inserts a new line.`}
-                    >
-                      <Switch
-                        checked={submitWithModEnter}
-                        onCheckedChange={setSubmitWithModEnter}
-                      />
-                    </SettingsItem>
+                    {customSubmit ? (
+                      <Link
+                        to="/settings"
+                        search={{ tab: 'shortcuts' }}
+                        className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm hover:bg-accent/50"
+                      >
+                        <span className="shrink-0 font-medium">Send message</span>
+                        <span className="ms-auto truncate text-muted-foreground">
+                          {bindings.submitMessage.map((key) => formatForDisplay(key)).join(', ') ||
+                            'Unassigned'}
+                        </span>
+                        <ChevronRightIcon
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                        />
+                      </Link>
+                    ) : (
+                      <SettingsItem
+                        clickable
+                        label={`Submit with ${submitShortcutLabel}`}
+                        description={`When on, ${submitShortcutInline} sends and Enter inserts a new line. When off, Enter sends and ${submitShortcutInline} inserts a new line.`}
+                      >
+                        <Switch
+                          checked={submitWithModEnter}
+                          onCheckedChange={setSubmitWithModEnter}
+                        />
+                      </SettingsItem>
+                    )}
                   </SettingsGroup>
                   <p className="text-muted-foreground text-xs">Interface font: MiSans by Xiaomi.</p>
                 </>

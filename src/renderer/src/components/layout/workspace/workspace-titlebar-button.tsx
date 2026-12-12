@@ -2,13 +2,13 @@ import { Button } from '@renderer/components/ui/button'
 import { Kbd, KbdGroup } from '@renderer/components/ui/kbd'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
-import type { RegisterableHotkey } from '@tanstack/react-hotkeys'
+import type { HotkeyChord } from '@tanstack/react-hotkeys'
 import { memo } from 'react'
 import type { ReactNode } from 'react'
 
 export interface WorkspaceTitlebarButtonProps {
   readonly label: string
-  readonly hotkey: RegisterableHotkey
+  readonly hotkeys: ReadonlyArray<HotkeyChord>
   readonly icon: ReactNode
   readonly active?: boolean
   readonly controls?: string
@@ -19,7 +19,7 @@ export interface WorkspaceTitlebarButtonProps {
 
 export const WorkspaceTitlebarButton = memo(function WorkspaceTitlebarButton({
   label,
-  hotkey,
+  hotkeys,
   icon,
   active = false,
   controls,
@@ -28,8 +28,6 @@ export const WorkspaceTitlebarButton = memo(function WorkspaceTitlebarButton({
   onClick
 }: WorkspaceTitlebarButtonProps): React.JSX.Element {
   const formatForDisplay = useFormatForDisplay()
-  const formatted = formatForDisplay(hotkey, { parts: true })
-  const parts = Array.isArray(formatted) ? formatted.flat() : [formatted]
 
   return (
     <Tooltip>
@@ -53,13 +51,15 @@ export const WorkspaceTitlebarButton = memo(function WorkspaceTitlebarButton({
         }
       />
       <TooltipPopup side="bottom" sideOffset={6}>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex flex-wrap items-center gap-1.5">
           <span>{label}</span>
-          <KbdGroup>
-            {parts.map((part) => (
-              <Kbd key={part}>{part}</Kbd>
-            ))}
-          </KbdGroup>
+          {hotkeys.map((hotkey) => (
+            <KbdGroup key={hotkey}>
+              {formatForDisplay(hotkey, { parts: true }).map((part) => (
+                <Kbd key={part}>{part}</Kbd>
+              ))}
+            </KbdGroup>
+          ))}
         </span>
       </TooltipPopup>
     </Tooltip>

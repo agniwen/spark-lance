@@ -12,7 +12,10 @@ import {
   terminalPaneStatesAtom
 } from '@renderer/state/workspace/session-ui-store'
 import type { TerminalPaneState, TerminalTab } from '@renderer/state/workspace/session-ui-store'
-import { useAtom } from 'jotai'
+import { matchesShortcut } from '@renderer/lib/shortcuts'
+import { shortcutsAtom } from '@renderer/state/workspace/shortcut-atoms'
+import { useFormatForDisplay } from '@tanstack/react-hotkeys'
+import { useAtom, useAtomValue } from 'jotai'
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { client } from '../../../lib/orpc'
 import { useSessionContext } from './session-context'
@@ -124,6 +127,10 @@ function TerminalSearchBar({
     input.select()
   }, [focusNonce])
 
+  const keys = useAtomValue(shortcutsAtom)
+  const format = useFormatForDisplay()
+  const titleFor = (label: string, hotkeys: typeof keys.nextMatch) =>
+    hotkeys.length ? label + ' (' + hotkeys.map((key) => format(key)).join(', ') + ')' : label
   const matchLabel =
     query.length === 0
       ? null
@@ -136,7 +143,7 @@ function TerminalSearchBar({
       aria-label="Search terminal"
       className="session-terminal-search"
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (matchesShortcut(event.nativeEvent, keys.closeSearch)) {
           event.preventDefault()
           event.stopPropagation()
           onClose()
@@ -150,16 +157,12 @@ function TerminalSearchBar({
         className="session-terminal-search-input"
         onChange={(event) => onQueryChange(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) {
-            return
-          }
-          if (event.key === 'Enter') {
+          if (matchesShortcut(event.nativeEvent, keys.previousMatch)) {
             event.preventDefault()
-            if (event.shiftKey) {
-              onFindPrevious()
-            } else {
-              onFindNext()
-            }
+            onFindPrevious()
+          } else if (matchesShortcut(event.nativeEvent, keys.nextMatch)) {
+            event.preventDefault()
+            onFindNext()
           }
         }}
         placeholder="Find…"
@@ -183,7 +186,7 @@ function TerminalSearchBar({
         disabled={searchState.count === 0}
         onClick={onFindPrevious}
         size="icon-xs"
-        title="Previous match (Shift+Enter)"
+        title={titleFor('Previous match', keys.previousMatch)}
         variant="ghost"
       >
         <ArrowUpIcon />
@@ -193,7 +196,7 @@ function TerminalSearchBar({
         disabled={searchState.count === 0}
         onClick={onFindNext}
         size="icon-xs"
-        title="Next match (Enter)"
+        title={titleFor('Next match', keys.nextMatch)}
         variant="ghost"
       >
         <ArrowDownIcon />
@@ -202,7 +205,7 @@ function TerminalSearchBar({
         aria-label="Close search"
         onClick={onClose}
         size="icon-xs"
-        title="Close search (Esc)"
+        title={titleFor('Close search', keys.closeSearch)}
         variant="ghost"
       >
         <CloseIcon />
@@ -237,6 +240,7 @@ const TerminalTabViewport = memo(function TerminalTabViewport({
     cwd,
     active
   })
+  const keys = useAtomValue(shortcutsAtom)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [caseSensitive, setCaseSensitive] = useState(false)
@@ -253,7 +257,7 @@ const TerminalTabViewport = memo(function TerminalTabViewport({
       className="session-terminal-viewport"
       data-active={active}
       onKeyDownCapture={(event) => {
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+        if (matchesShortcut(event.nativeEvent, keys.findTerminal)) {
           event.preventDefault()
           event.stopPropagation()
           setSearchOpen(true)
@@ -307,6 +311,7 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
   const { sessionId, cwd, roots, worktreePath, isMultiRoot } = useSessionContext()
   const availableRoots = worktreePath ? [worktreePath] : [...roots]
   const listRef = useRef<HTMLDivElement>(null)
+  const keys = useAtomValue(shortcutsAtom)
   const [paneStates, setPaneStates] = useAtom(terminalPaneStatesAtom)
   const paneState = paneStates[sessionId] ?? createDefaultTerminalPaneState(cwd)
   const { tabs, activeId } = paneState
@@ -429,7 +434,7 @@ export const SessionTerminalPane = memo(function SessionTerminalPane(): React.JS
                     onClick={() => updatePaneState((current) => ({ ...current, activeId: tab.id }))}
                     onDoubleClick={() => setEditingId(tab.id)}
                     onKeyDown={(event) => {
-                      if (event.key === 'F2') {
+                      if (matchesShortcut(event.nativeEvent, keys.renameTerminal)) {
                         event.preventDefault()
                         setEditingId(tab.id)
                       }

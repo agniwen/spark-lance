@@ -14,6 +14,8 @@ import { WorkspaceSidebarLink } from '@renderer/components/layout/workspace/work
 import { Button } from '@renderer/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@renderer/components/ui/menu'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
+import { matchesShortcut } from '@renderer/lib/shortcuts'
+import { shortcutsAtom } from '@renderer/state/workspace/shortcut-atoms'
 import { sidebarCollapsedProjectsAtom } from '@renderer/state/workspace/session-ui-store'
 import {
   sidebarProjectsOpenAtom,
@@ -22,7 +24,7 @@ import {
 import type { ProjectDto, SessionDto } from '../../../../../shared/contract'
 import { Link } from '@tanstack/react-router'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
-import { useAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import type { WritableAtom } from 'jotai'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
@@ -142,6 +144,7 @@ function SessionRow({
 }): React.JSX.Element {
   const { session, attentionStatus } = item
   const isEditing = editingId === session.id
+  const keys = useAtomValue(shortcutsAtom)
 
   return (
     <div className="workspace-tab-row">
@@ -150,13 +153,14 @@ function SessionRow({
         className="workspace-sidebar-link"
         onDoubleClick={() => onStartEdit(session.id)}
         onKeyDown={(event) => {
-          if (event.repeat || (event.key !== 'Delete' && event.key !== 'F2')) {
+          if (event.repeat || event.defaultPrevented) {
             return
           }
-          event.preventDefault()
-          if (event.key === 'Delete') {
+          if (matchesShortcut(event.nativeEvent, keys.archiveSession)) {
+            event.preventDefault()
             onArchiveSession(session, event.currentTarget)
-          } else {
+          } else if (matchesShortcut(event.nativeEvent, keys.renameSession)) {
+            event.preventDefault()
             onStartEdit(session.id)
           }
         }}

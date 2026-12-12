@@ -24,6 +24,23 @@ import {
   writeValue
 } from '@renderer/lib/composer-document'
 import { continuesPastQuery } from '@renderer/lib/composer-query'
+import { defaultBindings, matchesShortcut } from '@renderer/lib/shortcuts'
+import type { Bindings } from '@renderer/lib/shortcuts'
+
+const defaultKeys = defaultBindings(false)
+
+function insertLineBreak(input: HTMLDivElement): void {
+  insertPlainText(input, '\n')
+  if (
+    input.textContent?.endsWith('\n') &&
+    !input.querySelector(':scope > br[data-composer-placeholder]:last-child')
+  ) {
+    const placeholder = document.createElement('br')
+    placeholder.dataset.composerPlaceholder = ''
+    input.append(placeholder)
+  }
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertLineBreak' }))
+}
 
 type ComposerChangeDetails = {
   reason: 'input' | 'selection' | 'history' | 'reset'
@@ -41,6 +58,7 @@ type UseComposerEditorOptions = {
   submitDisabled?: boolean
   allowEmpty?: boolean
   submitOnEnter?: 'desktop' | 'always' | 'never'
+  shortcuts?: Pick<Bindings, 'undo' | 'redo' | 'submitMessage' | 'insertLineBreak'>
 }
 
 type ComposerEditorController = {
@@ -81,8 +99,10 @@ export function useComposerEditor({
   readOnly = false,
   submitDisabled = false,
   allowEmpty = false,
+  shortcuts,
   submitOnEnter = 'always'
 }: UseComposerEditorOptions): ComposerEditorController {
+  const keys = shortcuts ?? defaultKeys
   const inputRef = useRef<HTMLDivElement>(null)
   const [inputElement, setInputElement] = useState<HTMLDivElement | null>(null)
   const setInputRef = useCallback((element: HTMLDivElement | null): void => {
@@ -428,14 +448,32 @@ export function useComposerEditor({
       event.nativeEvent.keyCode === 229
     )
       return
-    if (
-      !(event.currentTarget instanceof HTMLTextAreaElement) &&
-      (event.metaKey || event.ctrlKey) &&
-      !event.altKey &&
-      (event.key.toLowerCase() === 'z' || (event.ctrlKey && event.key.toLowerCase() === 'y'))
-    ) {
-      event.preventDefault()
-      historyAction.current(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo')
+    if (!(event.currentTarget instanceof HTMLTextAreaElement)) {
+      const undo = matchesShortcut(event.nativeEvent, keys.undo)
+      const redo = matchesShortcut(event.nativeEvent, keys.redo)
+      if (undo || redo) {
+        event.preventDefault()
+        historyAction.current(undo ? 'undo' : 'redo')
+        return
+      }
+      // Prevent native history from reactivating shortcuts removed in Settings.
+      if (
+        matchesShortcut(event.nativeEvent, defaultKeys.undo) ||
+        matchesShortcut(event.nativeEvent, defaultKeys.redo)
+      ) {
+        event.preventDefault()
+      }
+    }
+    if (shortcuts) {
+      if (matchesShortcut(event.nativeEvent, shortcuts.submitMessage)) {
+        event.preventDefault()
+        if (!event.repeat) submit()
+      } else if (matchesShortcut(event.nativeEvent, shortcuts.insertLineBreak)) {
+        event.preventDefault()
+        if (!readOnly && !disabled) insertLineBreak(event.currentTarget)
+      } else if (event.key === 'Enter') {
+        event.preventDefault()
+      }
       return
     }
     if (

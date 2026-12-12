@@ -19,7 +19,6 @@ import {
 } from '@renderer/components/ui/select'
 import { useWorkspaceHotkey } from '@renderer/hooks/use-workspace-hotkey'
 import { disposeAgentStream } from '@renderer/lib/agent-stream'
-import { shortcuts } from '@renderer/lib/shortcuts'
 import {
   measureTilingLayout,
   moveTilingPanel,
@@ -307,7 +306,7 @@ export function SessionGrid({
     [bounds, commitTiling, layout]
   )
 
-  useWorkspaceHotkey(shortcuts.toggleSidePanel.hotkey, () => addPanel('side-chat'), hotkeysEnabled)
+  useWorkspaceHotkey('toggleSidePanel', () => addPanel('side-chat'), hotkeysEnabled)
 
   const registerComposerInsert = useCallback(
     (panelId: string, insert: (text: string) => void): (() => void) => {

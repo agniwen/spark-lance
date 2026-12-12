@@ -99,6 +99,7 @@ export function Composer({
   submitDisabled,
   allowEmpty,
   submitOnEnter,
+  shortcuts,
   name,
   getSuggestionsAnnouncement,
   ...frameProps
@@ -118,6 +119,7 @@ export function Composer({
       submitDisabled={submitDisabled}
       allowEmpty={allowEmpty}
       submitOnEnter={submitOnEnter}
+      shortcuts={shortcuts}
       getSuggestionsAnnouncement={getSuggestionsAnnouncement}
     >
       <ComposerFrame {...frameProps} layout={layout} name={name} />

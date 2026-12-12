@@ -1,24 +1,21 @@
-import { useHotkey } from '@tanstack/react-hotkeys'
-import type { RegisterableHotkey } from '@tanstack/react-hotkeys'
+import type { ShortcutId } from '@renderer/lib/shortcuts'
+import { shortcutsAtom } from '@renderer/state/workspace/shortcut-atoms'
+import { useHotkeys } from '@tanstack/react-hotkeys'
+import { useAtomValue } from 'jotai'
 
-export function useWorkspaceHotkey(
-  hotkey: RegisterableHotkey,
-  onTrigger: () => void,
-  enabled = true
-): void {
-  useHotkey(
-    hotkey,
-    (event) => {
-      if (event.repeat || event.isComposing) {
-        return
-      }
-      onTrigger()
-    },
-    {
-      enabled,
-      ignoreInputs: false,
-      preventDefault: true,
-      requireReset: true
-    }
+export function useWorkspaceHotkey(id: ShortcutId, onTrigger: () => void, enabled = true) {
+  const keys = useAtomValue(shortcutsAtom)[id]
+  useHotkeys(
+    keys.map((hotkey) => ({
+      hotkey,
+      callback: (event: KeyboardEvent) => {
+        if (!event.repeat && !event.isComposing && event.keyCode !== 229) {
+          onTrigger()
+        }
+      },
+      options: { requireReset: true }
+    })),
+    { enabled, ignoreInputs: false, preventDefault: true }
   )
+  return keys
 }

@@ -8,15 +8,12 @@ import {
   getComposerText
 } from '@renderer/components/ui/composer'
 import type { ComposerValue } from '@renderer/components/ui/composer'
-import { insertPlainText } from '@renderer/lib/composer-document'
-import { shortcuts } from '@renderer/lib/shortcuts'
 import { composerDraftsAtom } from '@renderer/state/workspace/session-ui-store'
-import { submitWithModEnterAtom } from '@renderer/state/workspace/settings-atoms'
-import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
+import { shortcutsAtom } from '@renderer/state/workspace/shortcut-atoms'
 import { ArrowUpIcon, StopCircleFilledIcon } from '@renderer/components/icons'
 import { useAtom, useAtomValue } from 'jotai'
 import { memo, useCallback, useEffect, useRef } from 'react'
-import type { KeyboardEvent, ReactNode, RefObject } from 'react'
+import type { ReactNode } from 'react'
 
 const EMPTY_DRAFT: ComposerValue = []
 
@@ -51,43 +48,6 @@ function useRegisterInsert(
   }, [onRegisterInsert])
 }
 
-function handleComposerSubmitKeyDown(
-  event: KeyboardEvent<HTMLDivElement>,
-  formRef: RefObject<HTMLFormElement | null>,
-  submitWithModEnter: boolean
-): void {
-  if (
-    event.defaultPrevented ||
-    event.repeat ||
-    event.nativeEvent.isComposing ||
-    event.nativeEvent.keyCode === 229
-  ) {
-    return
-  }
-
-  if (!matchesKeyboardEvent(event.nativeEvent, shortcuts.submitMessage.hotkey)) {
-    return
-  }
-
-  event.preventDefault()
-  if (submitWithModEnter) {
-    formRef.current?.requestSubmit()
-    return
-  }
-
-  const input = event.currentTarget
-  insertPlainText(input, '\n')
-  if (
-    Boolean(input.textContent?.endsWith('\n')) &&
-    !input.querySelector(':scope > br[data-composer-placeholder]:last-child')
-  ) {
-    const placeholder = document.createElement('br')
-    placeholder.dataset.composerPlaceholder = ''
-    input.append(placeholder)
-  }
-  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertLineBreak' }))
-}
-
 export const ChatComposer = memo(function ChatComposer({
   streamId,
   placeholder,
@@ -102,8 +62,7 @@ export const ChatComposer = memo(function ChatComposer({
 }: ChatComposerProps): React.JSX.Element {
   const [drafts, setDrafts] = useAtom(composerDraftsAtom)
   const draft = drafts[streamId] ?? EMPTY_DRAFT
-  const composerRef = useRef<HTMLFormElement>(null)
-  const submitWithModEnter = useAtomValue(submitWithModEnterAtom)
+  const keys = useAtomValue(shortcutsAtom)
 
   const updateDraft = useCallback(
     (updater: ComposerValue | ((current: ComposerValue) => ComposerValue)): void => {
@@ -133,11 +92,10 @@ export const ChatComposer = memo(function ChatComposer({
   return (
     <div className="session-composer grid gap-1.5">
       <Composer
-        ref={composerRef}
         className="w-full [--composer-min-rows:1] [--composer-padding:--spacing(2)] [--composer-radius:22px]"
         layout="adaptive"
         submitDisabled={submitDisabled}
-        submitOnEnter={submitWithModEnter ? 'never' : 'always'}
+        shortcuts={keys}
         value={draft}
         onSubmit={(next) => {
           const text = getComposerText(next).trim()
@@ -153,7 +111,6 @@ export const ChatComposer = memo(function ChatComposer({
           aria-describedby={describedBy}
           aria-label={inputLabel}
           className="px-[calc(--spacing(4)-1px)] in-[[data-layout=adaptive]:not([data-multiline])]:px-0 in-[[data-layout=adaptive]:not([data-multiline])]:ps-2 in-[[data-layout=adaptive]:not([data-multiline])]:pe-0"
-          onKeyDown={(event) => handleComposerSubmitKeyDown(event, composerRef, submitWithModEnter)}
           placeholder={placeholder}
         />
         <ComposerActions>

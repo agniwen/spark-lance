@@ -19,6 +19,7 @@ import {
   GitBranch,
   GitFork,
   Info,
+  Keyboard,
   List,
   LoaderCircle,
   MessageMore,
@@ -68,6 +69,7 @@ export const FolderIcon = withIconDefaults(Folder)
 export const FolderPlusIcon = withIconDefaults(FolderPlus)
 export const GitBranchIcon = withIconDefaults(GitBranch)
 export const InfoCircleIcon = withIconDefaults(Info)
+export const KeyboardIcon = withIconDefaults(Keyboard)
 export const LightningBoltIcon = withIconDefaults(Zap)
 export const ListIcon = withIconDefaults(List)
 export const ListTreeIcon = withIconDefaults(FolderTree)
