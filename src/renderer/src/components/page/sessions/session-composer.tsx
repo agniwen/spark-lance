@@ -1,5 +1,15 @@
-import { LightningBoltIcon, ModelIcon } from '@renderer/components/icons'
+import { LightningBoltIcon, ModelIcon, MoreIcon } from '@renderer/components/icons'
 import { ProviderAccentDot, ProviderLogo } from '@renderer/components/provider-logo'
+import {
+  Menu,
+  MenuPopup,
+  MenuTrigger,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger
+} from '@renderer/components/ui/menu'
 import { Button } from '@renderer/components/ui/button'
 import {
   Select,
@@ -23,7 +33,16 @@ import { selectedProviderAtom } from '@renderer/state/workspace/settings-atoms'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useAtom, useSetAtom } from 'jotai'
-import { memo, useCallback, useId, useMemo, useSyncExternalStore, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useSyncExternalStore,
+  useRef,
+  useState
+} from 'react'
 import type { ReactNode } from 'react'
 import type {
   AcpConfigOptionDto,
@@ -95,6 +114,25 @@ function ConfigOptionSelect({
       </SelectPopup>
     </Select>
   )
+}
+
+function useRefreshSessionConfig(
+  isStreaming: boolean,
+  providerId: AcpProviderId | undefined,
+  streamId: string
+) {
+  const queryClient = useQueryClient()
+  const wasStreaming = useRef(isStreaming)
+  useEffect(() => {
+    if (wasStreaming.current && !isStreaming && providerId) {
+      void queryClient.invalidateQueries({
+        queryKey: orpc.provider.getConfig.queryOptions({
+          input: { id: providerId, streamId }
+        }).queryKey
+      })
+    }
+    wasStreaming.current = isStreaming
+  }, [isStreaming, queryClient, providerId, streamId])
 }
 
 export const SessionComposer = memo(function SessionComposer({
@@ -170,6 +208,7 @@ export const SessionComposer = memo(function SessionComposer({
     staleTime: 60_000
   })
 
+  useRefreshSessionConfig(isStreaming, activeProvider?.id, streamId)
   const setConfigMutation = useMutation({
     mutationFn: (input: { id: AcpProviderId; configId: string; value: string; streamId: string }) =>
       orpc.provider.setConfigOption.call(input),
@@ -220,6 +259,15 @@ export const SessionComposer = memo(function SessionComposer({
     [configOptions]
   )
 
+  const modeOption = configOptions.find((option) => option.kind === 'mode')
+  const moreOptions = configOptions.filter(
+    (option) =>
+      option.options.length > 0 &&
+      option !== modelOption &&
+      option !== thoughtOption &&
+      option !== speedOption &&
+      option !== modeOption
+  )
   const providerItems = useMemo(
     () => availableProviders.map((provider) => ({ value: provider.id, label: provider.name })),
     [availableProviders]
@@ -393,6 +441,64 @@ export const SessionComposer = memo(function SessionComposer({
         />
       ) : null}
 
+      {modeOption ? (
+        <ConfigOptionSelect
+          option={modeOption}
+          disabled={configDisabled}
+          maxWidthClass="max-w-32"
+          onSelect={handleSelectConfigOption}
+        />
+      ) : null}
+      {moreOptions.length ? (
+        <Menu>
+          <MenuTrigger
+            disabled={configDisabled}
+            render={
+              <Button
+                aria-label="More agent settings"
+                variant="ghost"
+                size="xs"
+                className="size-6 p-0"
+              >
+                <MoreIcon className="size-3.5" />
+              </Button>
+            }
+          />
+          <MenuPopup side="top" align="start">
+            {moreOptions.map((option) => (
+              <MenuSub key={option.id}>
+                <MenuSubTrigger>
+                  <span className="max-w-48 truncate">{option.name}</span>
+                  <span className="ml-auto max-w-32 truncate text-xs text-muted-foreground">
+                    {option.options.find((choice) => choice.value === option.currentValue)?.name}
+                  </span>
+                </MenuSubTrigger>
+                <MenuSubPopup>
+                  <MenuRadioGroup
+                    aria-label={option.name}
+                    value={option.currentValue}
+                    onValueChange={(value) => {
+                      if (value !== option.currentValue && !configDisabled) {
+                        handleSelectConfigOption(option.id, value)
+                      }
+                    }}
+                  >
+                    {option.options.map((choice) => (
+                      <MenuRadioItem
+                        key={choice.value}
+                        value={choice.value}
+                        title={choice.description ?? undefined}
+                      >
+                        {choice.name}
+                      </MenuRadioItem>
+                    ))}
+                  </MenuRadioGroup>
+                </MenuSubPopup>
+              </MenuSub>
+            ))}
+          </MenuPopup>
+        </Menu>
+      ) : null}
       {footerSlot}
     </div>
   )

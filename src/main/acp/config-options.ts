@@ -3,6 +3,7 @@ import type {
   SessionConfigSelectGroup,
   SessionConfigSelectOption,
   SessionId,
+  SessionModeState,
   SetSessionConfigOptionRequest
 } from '@agentclientprotocol/sdk'
 import type {
@@ -11,6 +12,42 @@ import type {
   AcpConfigSelectValueDto,
   AcpProviderId
 } from '../../shared/contract'
+
+// Older agents send modes separately and expect session/set_mode.
+export const LEGACY_MODE_ID = 'spark-lance:legacy-mode'
+export function sessionOptions(session: {
+  configOptions?: Array<SessionConfigOption> | null
+  modes?: SessionModeState | null
+}): Array<SessionConfigOption> {
+  const options = session.configOptions ?? []
+  const modes = session.modes
+  if (
+    !modes?.availableModes.length ||
+    options.some((item) => item.id === LEGACY_MODE_ID || classifyConfigOptionKind(item) === 'mode')
+  ) {
+    return options
+  }
+  return [
+    ...options,
+    {
+      id: LEGACY_MODE_ID,
+      type: 'select',
+      name: 'Mode',
+      category: 'mode',
+      currentValue: modes.currentModeId,
+      options: modes.availableModes.map(({ id, name, description }) => ({
+        value: id,
+        name,
+        description
+      }))
+    }
+  ]
+}
+export function replaceLegacyMode(options: Array<SessionConfigOption>, value: string) {
+  return options.map((item) =>
+    item.type === 'select' && item.id === LEGACY_MODE_ID ? { ...item, currentValue: value } : item
+  )
+}
 
 const CODEX_SPEED_CONFIG_ID = 'codex-speed'
 const CODEX_SPEED_MODES = [
@@ -55,11 +92,15 @@ function codexSpeedToggles(options: ReadonlyArray<SessionConfigOption>) {
 
 function classifyConfigOptionKind(option: SessionConfigOption): AcpConfigOptionKind {
   if (
+    option.category === 'mode' ||
     option.category === 'model' ||
     option.category === 'thought_level' ||
     option.category === 'speed'
   ) {
     return option.category
+  }
+  if (option.id.toLowerCase() === 'mode') {
+    return 'mode'
   }
   if (option.id.toLowerCase() === 'model') {
     return 'model'

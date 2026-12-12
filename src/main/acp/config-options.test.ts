@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
-import { configOptionRequest, normalizeConfigOptions } from './config-options'
+import {
+  configOptionRequest,
+  normalizeConfigOptions,
+  sessionOptions,
+  replaceLegacyMode
+} from './config-options'
 
 const fast = {
   id: 'fast-mode',
@@ -72,4 +77,33 @@ test('preserves native speed selects and supports Codex bridges that use string 
   const [option] = normalizeConfigOptions('pi', [tier])
   expect(option?.kind).toEqual('speed')
   expect(option?.options.map(({ value }) => value)).toEqual(['default', 'ultrafast'])
+})
+
+test('legacy modes fill the picker only when the provider omits a native mode option', () => {
+  const modes = {
+    availableModes: [
+      { id: 'ask', name: 'Ask' },
+      { id: 'plan', name: 'Plan' }
+    ],
+    currentModeId: 'ask'
+  }
+  const options = sessionOptions({ modes })
+  expect(normalizeConfigOptions('grok', options)[0].kind).toEqual('mode')
+  expect(replaceLegacyMode(options, 'plan')[0].currentValue).toEqual('plan')
+  const configOptions = [
+    {
+      id: 'access',
+      category: 'mode',
+      name: 'Mode',
+      type: 'select',
+      currentValue: 'ask',
+      options: [{ value: 'ask', name: 'Ask' }]
+    }
+  ] satisfies Array<SessionConfigOption>
+  expect(sessionOptions({ modes, configOptions })).toEqual(configOptions)
+  expect(
+    normalizeConfigOptions('pi', [
+      { ...fast, id: 'verbose', category: 'other', name: 'Verbose' }
+    ])[0].kind
+  ).toEqual('other')
 })

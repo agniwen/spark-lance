@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentEventDto } from '../../shared/contract'
 import { createWorkspaceDb } from '../db'
+import { LEGACY_MODE_ID } from './config-options'
 import { AcpManager } from './manager'
 import { AcpProviderStore } from './providers'
 
@@ -56,6 +57,7 @@ let restored = 'new'
 let currentModel = 'alpha'
 let currentEffort = 'medium'
 let currentSpeed = 'false'
+let currentMode = 'default'
 
 function buildConfigOptions() {
   const options = [
@@ -121,8 +123,16 @@ const app = agent({ name: 'mock-acp-agent' })
   })
   .onRequest('session/new', () => ({
     sessionId: 'mock-session-1',
+    ...(recovery === 'load' ? {modes:{
+      currentModeId:currentMode,
+      availableModes:[{id:'default',name:'Default'},{id:'plan',name:'Plan'}]
+    }} : {}),
     configOptions: buildConfigOptions()
   }))
+  .onRequest('session/set_mode', (ctx) => {
+    currentMode = ctx.params.modeId
+    return {}
+  })
   .onRequest('session/list', (ctx) => ctx.params.cursor
     ? {sessions:[{sessionId:'mock-session-1',cwd:ctx.params.cwd,title:'Saved by the harness'}]}
     : {sessions:[{sessionId:'other',cwd:ctx.params.cwd,title:'Not ours'}],nextCursor:'next'})
@@ -141,7 +151,7 @@ const app = agent({ name: 'mock-acp-agent' })
       sessionId: ctx.params.sessionId,
       update: {sessionUpdate: 'agent_message_chunk',content:{ type: 'text',text: 'replayed' }}
     })
-    return {}
+    return {configOptions: buildConfigOptions()}
   })
   .onRequest('session/set_config_option', (ctx) => {
     if (ctx.params.configId === 'model' && typeof ctx.params.value === 'string') {
@@ -593,3 +603,49 @@ function openSettings(root: string) {
   settings.initialize()
   return settings
 }
+
+test('draft mode stays in its panel across model changes and defaults do not overwrite a loaded session', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spark-config-'))
+  const db = setupTitleDb(dir)
+  const store = new AcpProviderStore(openSettings(dir), {
+    resolveBinary: (cmd) => (cmd === process.execPath ? cmd : null),
+    readVersion: async () => 'fixture'
+  })
+  const manager = new AcpManager(store, db)
+  try {
+    const id = 'codex'
+    const streamId = 'session-s1:primary'
+    await store.addProvider(id)
+    await store.updateProviderConfig({
+      id,
+      enabled: true,
+      customCommand: process.execPath,
+      customArgs: [createMockAgentScript(dir, 'load')]
+    })
+    await manager.setProviderConfigOption({ id, streamId, configId: LEGACY_MODE_ID, value: 'plan' })
+    const draft = await manager.setProviderConfigOption({
+      id,
+      streamId,
+      configId: 'model',
+      value: 'beta'
+    })
+    expect(draft.find((o) => o.kind === 'mode')?.currentValue).toEqual('plan')
+    const other = await manager.getProviderConfig(id, 'session-s1:side')
+    expect(other.find((o) => o.kind === 'mode')?.currentValue).toEqual('default')
+
+    const send = async () => {
+      await Array.fromAsync(manager.stream({ streamId, prompt: 'test', cwd: dir, providerId: id }))
+      return manager.getProviderConfig(id, streamId)
+    }
+    const first = await send()
+    expect(first.find((o) => o.kind === 'mode')?.currentValue).toEqual('plan')
+    expect(first.find((o) => o.kind === 'model')?.currentValue).toEqual('beta')
+    manager.dispose(streamId)
+    const restored = await send()
+    expect(restored.find((o) => o.kind === 'model')?.currentValue).toEqual('alpha')
+  } finally {
+    manager.disposeAll()
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -70,7 +70,9 @@ export const acpConfigSelectValueSchema = type({
   'description?': 'string | null'
 })
 
-export const acpConfigOptionKindSchema = type("'model' | 'thought_level' | 'speed' | 'other'")
+export const acpConfigOptionKindSchema = type(
+  "'model' | 'thought_level' | 'speed' | 'mode' | 'other'"
+)
 
 export const acpConfigOptionSchema = type({
   id: 'string',

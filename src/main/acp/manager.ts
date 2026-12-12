@@ -25,11 +25,18 @@ import type {
   AgentAnswerDto,
   AgentEventDto
 } from '../../shared/contract'
+import { PROVIDER_ORDER } from './providers'
 import type { AcpLaunchSpec, AcpProviderStore } from './providers'
 import { permissionDetails, toolDetails } from './chat-content'
 import { TurnQuestions } from './questions'
 import { AsyncEventQueue } from './async-event-queue'
-import { configOptionRequest, normalizeConfigOptions } from './config-options'
+import {
+  configOptionRequest,
+  normalizeConfigOptions,
+  sessionOptions,
+  LEGACY_MODE_ID,
+  replaceLegacyMode
+} from './config-options'
 import { panelStreamId, parsePanelStreamId, PRIMARY_PANEL_ID } from '../../shared/agent-turn'
 import type { AgentSessionRepo } from '../db/messages'
 import type { SessionRepo } from '../db/sessions'
@@ -312,6 +319,7 @@ export class AcpManager {
   private readonly configSessions = new Map<AcpProviderId, ConfigSession>()
   private readonly configInflight = new Map<AcpProviderId, Promise<ConfigSession | null>>()
   private readonly configGenerations = new Map<AcpProviderId, number>()
+  private readonly pendingConfig = new Map<string, Map<string, SavedConfigValue>>()
   private readonly selectedConfigValues = new Map<AcpProviderId, Map<string, SavedConfigValue>>()
   private readonly pendingPermissions = new Map<string, PendingPermission>()
 
@@ -633,6 +641,9 @@ export class AcpManager {
   }
 
   dispose(streamId: string): boolean {
+    for (const id of PROVIDER_ORDER) {
+      this.pendingConfig.delete(id + ':' + streamId)
+    }
     const session = this.sessions.get(streamId)
     if (!session) {
       return false
@@ -649,6 +660,11 @@ export class AcpManager {
 
   disposeSession(sessionId: string): void {
     const prefix = panelStreamId(sessionId, '')
+    for (const key of this.pendingConfig.keys()) {
+      if (key.slice(key.indexOf(':') + 1).startsWith(prefix)) {
+        this.pendingConfig.delete(key)
+      }
+    }
     for (const streamId of this.sessions.keys()) {
       if (streamId.startsWith(prefix)) {
         this.dispose(streamId)
@@ -657,6 +673,7 @@ export class AcpManager {
   }
 
   disposeAll(): void {
+    this.pendingConfig.clear()
     for (const streamId of this.sessions.keys()) {
       this.dispose(streamId)
     }
@@ -775,7 +792,7 @@ export class AcpManager {
           agent,
           newSession.sessionId,
           providerId,
-          newSession.configOptions ?? []
+          sessionOptions(newSession)
         )
         if (generation !== this.configGenerations.get(providerId)) {
           connection.close()
@@ -831,6 +848,17 @@ export class AcpManager {
     if (option.currentValue === value) {
       return options
     }
+    if (configId === LEGACY_MODE_ID) {
+      await agent.request(
+        'session/set_mode',
+        { sessionId: acpSessionId, modeId: value },
+        {
+          cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS),
+          stopWaitingOnCancel: true
+        }
+      )
+      return replaceLegacyMode(options, value)
+    }
     const request = configOptionRequest(providerId, acpSessionId, options, configId, value)
     if (!request) {
       return options
@@ -839,16 +867,19 @@ export class AcpManager {
       cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS),
       stopWaitingOnCancel: true
     })
-    return updated.configOptions
+    const legacy = options.find((item) => item.id === LEGACY_MODE_ID)
+    return legacy && !updated.configOptions.some((option) => option.category === 'mode')
+      ? [...updated.configOptions, legacy]
+      : updated.configOptions
   }
 
   private async applySavedConfigOptions(
     agent: ClientContext,
     acpSessionId: SessionId,
     providerId: AcpProviderId,
-    initialOptions: Array<SessionConfigOption>
+    initialOptions: Array<SessionConfigOption>,
+    saved = this.selectedConfigValues.get(providerId)
   ): Promise<Array<SessionConfigOption>> {
-    const saved = this.selectedConfigValues.get(providerId)
     if (!saved?.size) {
       return initialOptions
     }
@@ -885,12 +916,7 @@ export class AcpManager {
   ): Promise<Array<AcpConfigOptionDto>> {
     if (streamId) {
       const live = this.sessions.get(streamId)
-      if (
-        live &&
-        !live.disposed &&
-        live.providerId === providerId &&
-        live.configOptions.length > 0
-      ) {
+      if (live && !live.disposed && live.providerId === providerId) {
         return normalizeConfigOptions(providerId, live.configOptions)
       }
     }
@@ -905,7 +931,25 @@ export class AcpManager {
         // An unavailable metadata index must not block the composer.
       })
     }
-    return normalizeConfigOptions(providerId, configSession?.configOptions ?? [])
+    return this.withPendingConfig(
+      normalizeConfigOptions(providerId, configSession?.configOptions ?? []),
+      streamId ? this.pendingConfig.get(providerId + ':' + streamId) : undefined
+    )
+  }
+
+  private withPendingConfig(
+    options: Array<AcpConfigOptionDto>,
+    pending?: ReadonlyMap<string, SavedConfigValue>
+  ) {
+    if (!pending) {
+      return options
+    }
+    return options.map((option) => {
+      const saved = pending.get(option.id)
+      return saved && option.options.some((choice) => choice.value === saved.currentValue)
+        ? { ...option, currentValue: saved.currentValue }
+        : option
+    })
   }
 
   private async restoreSessionTitle(config: ConfigSession, streamId: string) {
@@ -972,25 +1016,47 @@ export class AcpManager {
       input.value
     )
     const options = normalizeConfigOptions(input.id, active.configOptions)
-    const saved = this.selectedConfigValues.get(input.id) ?? new Map<string, SavedConfigValue>()
+    const defaults = this.selectedConfigValues.get(input.id) ?? new Map<string, SavedConfigValue>()
+    const key = input.streamId ? input.id + ':' + input.streamId : undefined
+    const pending =
+      key && active !== live
+        ? (this.pendingConfig.get(key) ?? new Map<string, SavedConfigValue>())
+        : undefined
     if (modelChanged) {
-      for (const [id, option] of saved) {
-        if (option.kind === 'speed') {
-          saved.delete(id)
+      for (const [id, option] of defaults) {
+        if (option.kind === 'speed' || option.kind === 'thought_level') {
+          defaults.delete(id)
+        }
+      }
+      for (const [id, option] of pending ?? []) {
+        if (option.kind === 'speed' || option.kind === 'thought_level') {
+          pending?.delete(id)
         }
       }
     }
     for (const { id, kind, currentValue } of options) {
-      if (id === input.configId || (modelChanged && kind === 'speed')) {
-        saved.set(id, { kind, currentValue })
+      if (
+        id !== input.configId &&
+        !(modelChanged && (kind === 'speed' || kind === 'thought_level'))
+      ) {
+        continue
+      }
+      pending?.set(id, { kind, currentValue })
+      // Mode and provider-defined switches may grant permissions. Scope these
+      // to the panel that selected them, including during session restoration.
+      if (kind !== 'mode' && kind !== 'other') {
+        defaults.set(id, { kind, currentValue })
       }
     }
-    this.selectedConfigValues.set(input.id, saved)
-
-    if (active === live) {
+    this.selectedConfigValues.set(input.id, defaults)
+    if (key && pending) {
+      this.pendingConfig.set(key, pending)
+    }
+    const changed = options.find((option) => option.id === input.configId)
+    if (active === live || changed?.kind === 'mode' || changed?.kind === 'other') {
       this.invalidateProviderConfig(input.id)
     }
-    return options
+    return this.withPendingConfig(options, pending)
   }
 
   private handleSessionNotification(
@@ -1006,6 +1072,10 @@ export class AcpManager {
       if (id && update.title) {
         this.bindings?.suggestTitle(id, session.redact?.(update.title) ?? update.title, 'agent')
       }
+      return
+    }
+    if (update.sessionUpdate === 'current_mode_update') {
+      session.configOptions = replaceLegacyMode(session.configOptions, update.currentModeId)
       return
     }
     if (update.sessionUpdate === 'config_option_update') {
@@ -1095,7 +1165,7 @@ export class AcpManager {
               { sessionId, cwd, mcpServers: [] },
               options
             )
-            return { sessionId, configOptions: resumed.configOptions }
+            return { sessionId, restored: true, configOptions: sessionOptions(resumed) }
           } catch (error) {
             if (!capabilities.loadSession || options.cancellationSignal.aborted) {
               throw error
@@ -1111,14 +1181,15 @@ export class AcpManager {
           { sessionId, cwd, mcpServers: [] },
           options
         )
-        return { sessionId, configOptions: loaded.configOptions }
+        return { sessionId, restored: true, configOptions: sessionOptions(loaded) }
       } catch (error) {
         throw new Error(`Could not restore the agent session. ${readErrorMessage(error)}`, {
           cause: error
         })
       }
     }
-    return agent.request('session/new', { cwd, mcpServers: [] }, options)
+    const created = await agent.request('session/new', { cwd, mcpServers: [] }, options)
+    return { sessionId: created.sessionId, configOptions: sessionOptions(created), restored: false }
   }
 
   private async createLiveSession(
@@ -1277,12 +1348,21 @@ export class AcpManager {
         cwd
       )
 
+      const configKey = spec.providerId + ':' + streamId
+      const overrides = new Map(
+        opened.restored ? [] : this.selectedConfigValues.get(spec.providerId)
+      )
+      for (const [id, value] of this.pendingConfig.get(configKey) ?? []) {
+        overrides.set(id, value)
+      }
       const configOptions = await this.applySavedConfigOptions(
         agent,
         opened.sessionId,
         spec.providerId,
-        opened.configOptions ?? []
+        opened.configOptions,
+        overrides
       )
+      this.pendingConfig.delete(configKey)
 
       const capabilities = initialized.agentCapabilities
       if (capabilities?.loadSession || capabilities?.sessionCapabilities?.resume) {
