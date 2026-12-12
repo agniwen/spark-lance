@@ -184,6 +184,9 @@
 }
 
 .workspace-navigation {
+  --sidebar-icon-inset: 4px;
+  --sidebar-icon-slot: 20px;
+  --sidebar-icon-gap: 8px;
   display: flex;
   min-block-size: 0;
   flex: 1;
@@ -202,17 +205,31 @@
   margin-block-start: auto;
 }
 
+.workspace-sidebar-link,
+.workspace-project-toggle {
+  gap: var(--sidebar-icon-gap);
+  padding-inline: var(--sidebar-icon-inset) 8px;
+  border-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
 .workspace-sidebar-link {
   inline-size: 100%;
   justify-content: flex-start;
-  padding-inline: 8px;
-  font-size: 13px;
   font-weight: var(--font-weight-normal);
 }
 
-.workspace-sidebar-link .workspace-icon {
-  inline-size: 20px;
-  block-size: 20px;
+.workspace-navigation .workspace-icon {
+  inline-size: var(--sidebar-icon-slot);
+  block-size: var(--sidebar-icon-slot);
+}
+
+/* Geist at 13px sits slightly below the visual center of the sidebar icons. */
+.workspace-project-toggle > .truncate,
+.workspace-sidebar-link > .truncate,
+.workspace-tab-name-input {
+  translate: 0 -1px;
 }
 
 .workspace-sidebar :focus-visible,
@@ -239,15 +256,14 @@
 
 .workspace-tab-row {
   --tab-label-start: 8px;
-  --tab-label-end: 31px;
+  --tab-label-end: 32px;
   --tab-label-line-height: 20px;
   position: relative;
   min-inline-size: 0;
 }
 
 .workspace-tab-row .workspace-sidebar-link {
-  padding-inline: calc(var(--tab-label-start) - 1px) calc(var(--tab-label-end) - 1px);
-  line-height: var(--tab-label-line-height);
+  padding-inline: var(--tab-label-start) var(--tab-label-end);
 }
 
 .workspace-tab-name-input {
@@ -270,10 +286,10 @@
 .workspace-tab-close {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: 4px;
+  inset-inline-end: var(--sidebar-icon-inset);
   display: grid;
-  inline-size: 20px;
-  block-size: 20px;
+  inline-size: var(--sidebar-icon-slot);
+  block-size: var(--sidebar-icon-slot);
   margin-block: auto;
   place-items: center;
   border-radius: 4px;
@@ -317,7 +333,7 @@
 .workspace-section-header {
   display: flex;
   align-items: center;
-  padding-inline-end: 4px;
+  padding-inline-end: var(--sidebar-icon-inset);
   margin-block-end: 4px;
 }
 
@@ -363,8 +379,8 @@
 
 .workspace-section-action {
   display: inline-grid;
-  inline-size: 20px;
-  block-size: 20px;
+  inline-size: var(--sidebar-icon-slot);
+  block-size: var(--sidebar-icon-slot);
   place-items: center;
   border-radius: 4px;
   color: var(--workspace-muted);
@@ -391,8 +407,8 @@
   align-items: center;
   gap: 2px;
   min-inline-size: 0;
-  padding-inline: 0 4px;
-  border-radius: 6px;
+  padding-inline-end: var(--sidebar-icon-inset);
+  border-radius: var(--radius-lg);
 }
 
 .workspace-project-header:hover {
@@ -405,18 +421,14 @@
   min-inline-size: 0;
   block-size: 28px;
   align-items: center;
-  gap: 6px;
-  padding-inline: 8px;
   color: var(--foreground);
-  font-size: 13px;
-  font-weight: var(--font-weight-medium);
   text-align: left;
   cursor: default;
 }
 
-.workspace-project-toggle .workspace-icon {
-  inline-size: 20px;
-  block-size: 20px;
+.workspace-project-toggle,
+.workspace-project-header .workspace-tab-name-input {
+  font-weight: var(--font-weight-medium);
 }
 
 .workspace-project-roots-count {
@@ -450,7 +462,9 @@
 .workspace-project-sessions .workspace-tab-row {
   /* Align project and session titles after the padding, folder and gap. */
   /* 项目名与会话名对齐，留出内边距、文件夹和间距。 */
-  --tab-label-start: calc(8px + 20px + 6px);
+  --tab-label-start: calc(
+    var(--sidebar-icon-inset) + var(--sidebar-icon-slot) + var(--sidebar-icon-gap)
+  );
 }
 
 .workspace-session-dot {
