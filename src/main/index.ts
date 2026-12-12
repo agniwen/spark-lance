@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { traceRpc } from '../shared/rpc-log'
 import icon from '../../resources/icon.png?asset'
+import { AgentConversations } from './acp/conversations'
 import { AcpManager } from './acp/manager'
 import { AcpProviderStore } from './acp/providers'
 import { createWorkspaceDb } from './db'
@@ -173,8 +174,10 @@ async function start(): Promise<void> {
       decrypt: (value) => safeStorage.decryptString(Buffer.from(value, 'base64'))
     }
   })
-  const acp = new AcpManager(acpProviders)
+  const acp = new AcpManager(acpProviders, db)
+  const conversations = new AgentConversations(db, acp)
   app.on('before-quit', () => {
+    conversations.disposeAll()
     acp.disposeAll()
     terminals.disposeAll()
     db.close()
@@ -185,6 +188,7 @@ async function start(): Promise<void> {
     terminals,
     acpProviders,
     acp,
+    conversations,
     pickDirectories: async () => {
       const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
       const options: Electron.OpenDialogOptions = {

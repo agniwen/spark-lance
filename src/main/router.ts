@@ -1,5 +1,6 @@
 import { implement, ORPCError } from '@orpc/server'
 import { contract } from '../shared/contract'
+import type { AgentConversations } from './acp/conversations'
 import type { AcpManager } from './acp/manager'
 import type { AcpProviderStore } from './acp/providers'
 import type { WorkspaceDb } from './db'
@@ -19,6 +20,7 @@ export interface RouterDeps {
   readonly terminals: TerminalManager
   readonly acpProviders: AcpProviderStore
   readonly acp: AcpManager
+  readonly conversations: AgentConversations
   readonly pickDirectories: () => Promise<Array<string>>
 }
 
@@ -51,13 +53,19 @@ export function createRouter(deps: RouterDeps) {
         deps.db.listSessions(input.includeArchived ?? false)
       ),
       save: procedures.session.save.handler(({ input }) => deps.db.saveSession(input)),
-      archive: procedures.session.archive.handler(({ input }) => deps.db.archiveSession(input.id)),
+      archive: procedures.session.archive.handler(({ input }) => {
+        deps.conversations.disposeAll(input.id)
+        deps.acp.disposeSession(input.id)
+        return deps.db.archiveSession(input.id)
+      }),
       unarchive: procedures.session.unarchive.handler(({ input }) =>
         deps.db.unarchiveSession(input.id)
       ),
-      delete: procedures.session.delete.handler(({ input }) => ({
-        deleted: deps.db.deleteSession(input.id)
-      }))
+      delete: procedures.session.delete.handler(({ input }) => {
+        deps.conversations.disposeAll(input.id)
+        deps.acp.disposeSession(input.id)
+        return { deleted: deps.db.deleteSession(input.id) }
+      })
     },
     git: {
       repoInfo: procedures.git.repoInfo.handler(({ input }) =>
@@ -170,25 +178,26 @@ export function createRouter(deps: RouterDeps) {
       })
     },
     agent: {
-      stream: procedures.agent.stream.handler(async function* ({ input, signal, errors }) {
-        try {
-          yield* deps.acp.stream(input, signal)
-        } catch (error) {
-          if (error instanceof Error && error.message === 'NO_ACP_PROVIDER') {
-            throw errors.AGENT_NOT_CONNECTED()
-          }
-          throw error
-        }
-      }),
+      history: procedures.agent.history.handler(({ input, signal }) =>
+        deps.conversations.history(input.streamId, signal)
+      ),
+      stream: procedures.agent.stream.handler(({ input, signal }) =>
+        deps.conversations.send(input, signal)
+      ),
       cancel: procedures.agent.cancel.handler(async ({ input }) => ({
         cancelled: await deps.acp.cancel(input.streamId)
       })),
-      respondPermission: procedures.agent.respondPermission.handler(({ input }) => ({
-        resolved: deps.acp.respondPermission(input.requestId, input.optionId)
-      })),
-      dispose: procedures.agent.dispose.handler(({ input }) => ({
-        disposed: deps.acp.dispose(input.streamId)
-      }))
+      respondPermission: procedures.agent.respondPermission.handler(({ input }) => {
+        const resolved = deps.acp.respondPermission(input.requestId, input.optionId)
+        if (resolved) {
+          deps.conversations.clearPermission(input.requestId)
+        }
+        return { resolved }
+      }),
+      dispose: procedures.agent.dispose.handler(({ input }) => {
+        deps.conversations.dispose(input.streamId)
+        return { disposed: deps.acp.dispose(input.streamId) }
+      })
     }
   })
 }

@@ -24,56 +24,15 @@ import type {
   AgentEventDto
 } from '../../shared/contract'
 import type { AcpLaunchSpec, AcpProviderStore } from './providers'
+import { AsyncEventQueue } from './async-event-queue'
 import { configOptionRequest, normalizeConfigOptions } from './config-options'
+import { panelStreamId } from '../../shared/agent-turn'
+import type { AgentSessionRepo } from '../db/messages'
 import type { TerminalManager } from '../pty'
 
 const PROBE_TIMEOUT_MS = 45_000
 const INIT_TIMEOUT_MS = 60_000
 const MAX_STDERR_CHARS = 8192
-
-class AsyncEventQueue<T> {
-  private readonly items: Array<T> = []
-  private readonly waiters: Array<(result: IteratorResult<T>) => void> = []
-  private closed = false
-
-  push(item: T): void {
-    if (this.closed) {
-      return
-    }
-    const waiter = this.waiters.shift()
-    if (waiter) {
-      waiter({ done: false, value: item })
-      return
-    }
-    this.items.push(item)
-  }
-
-  close(): void {
-    if (this.closed) {
-      return
-    }
-    this.closed = true
-    while (this.waiters.length > 0) {
-      const waiter = this.waiters.shift()
-      waiter?.({ done: true, value: undefined })
-    }
-  }
-
-  async next(): Promise<IteratorResult<T>> {
-    if (this.items.length > 0) {
-      const value = this.items.shift()
-      if (value !== undefined) {
-        return { done: false, value }
-      }
-    }
-    if (this.closed) {
-      return { done: true, value: undefined }
-    }
-    return new Promise<IteratorResult<T>>((resolve) => {
-      this.waiters.push(resolve)
-    })
-  }
-}
 
 interface PendingPermission {
   readonly streamId: string
@@ -274,7 +233,10 @@ export class AcpManager {
   private readonly selectedConfigValues = new Map<AcpProviderId, Map<string, SavedConfigValue>>()
   private readonly pendingPermissions = new Map<string, PendingPermission>()
 
-  constructor(store: AcpProviderStore) {
+  constructor(
+    store: AcpProviderStore,
+    private readonly bindings?: AgentSessionRepo
+  ) {
     this.store = store
   }
 
@@ -510,6 +472,15 @@ export class AcpManager {
     session.connection.close()
     terminateChild(session.child)
     return true
+  }
+
+  disposeSession(sessionId: string): void {
+    const prefix = panelStreamId(sessionId, '')
+    for (const streamId of this.sessions.keys()) {
+      if (streamId.startsWith(prefix)) {
+        this.dispose(streamId)
+      }
+    }
   }
 
   disposeAll(): void {
@@ -879,6 +850,58 @@ export class AcpManager {
     }
   }
 
+  private async openAgentSession(
+    agent: ClientContext,
+    capabilities: InitializeResponse['agentCapabilities'],
+    streamId: string,
+    providerId: AcpProviderId,
+    cwd: string
+  ) {
+    const key = { streamId, providerId, cwd }
+    const sessionId = this.bindings?.getAgentSessionId(key)
+    const options = {
+      cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS),
+      stopWaitingOnCancel: true
+    }
+    if (sessionId) {
+      try {
+        if (capabilities?.sessionCapabilities?.resume) {
+          try {
+            const resumed = await agent.request(
+              'session/resume',
+              { sessionId, cwd, mcpServers: [] },
+              options
+            )
+            return { sessionId, configOptions: resumed.configOptions }
+          } catch (error) {
+            if (!capabilities.loadSession || options.cancellationSignal.aborted) {
+              throw error
+            }
+          }
+        }
+        if (!capabilities?.loadSession) {
+          throw new Error('This agent no longer supports restoring sessions.')
+        }
+        // The live handler attaches after load, so replay cannot duplicate the local transcript.
+        const loaded = await agent.request(
+          'session/load',
+          { sessionId, cwd, mcpServers: [] },
+          options
+        )
+        return { sessionId, configOptions: loaded.configOptions }
+      } catch (error) {
+        throw new Error(`Could not restore the agent session. ${readErrorMessage(error)}`, {
+          cause: error
+        })
+      }
+    }
+    const created = await agent.request('session/new', { cwd, mcpServers: [] }, options)
+    if (capabilities?.loadSession || capabilities?.sessionCapabilities?.resume) {
+      this.bindings?.saveAgentSessionId(key, created.sessionId)
+    }
+    return created
+  }
+
   private async createLiveSession(
     streamId: string,
     spec: AcpLaunchSpec,
@@ -958,7 +981,7 @@ export class AcpManager {
     const agent = await agentPromise
 
     try {
-      await agent.request(
+      const initialized = await agent.request(
         'initialize',
         {
           protocolVersion: PROTOCOL_VERSION,
@@ -972,17 +995,19 @@ export class AcpManager {
         { cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS), stopWaitingOnCancel: true }
       )
 
-      const newSession = await agent.request(
-        'session/new',
-        { cwd, mcpServers: [] },
-        { cancellationSignal: AbortSignal.timeout(INIT_TIMEOUT_MS), stopWaitingOnCancel: true }
+      const opened = await this.openAgentSession(
+        agent,
+        initialized.agentCapabilities,
+        streamId,
+        spec.providerId,
+        cwd
       )
 
       const configOptions = await this.applySavedConfigOptions(
         agent,
-        newSession.sessionId,
+        opened.sessionId,
         spec.providerId,
-        newSession.configOptions ?? []
+        opened.configOptions ?? []
       )
 
       const session: LiveAcpSession = {
@@ -992,7 +1017,7 @@ export class AcpManager {
         child,
         connection,
         agent,
-        acpSessionId: newSession.sessionId,
+        acpSessionId: opened.sessionId,
         stderrLines,
         redact: spec.redact,
         toolCalls: new Map(),
@@ -1048,6 +1073,10 @@ export class AcpManager {
       session = await this.createLiveSession(input.streamId, spec, resolvedCwd)
     }
 
+    if (signal?.aborted) {
+      this.dispose(input.streamId)
+      return
+    }
     yield { type: 'status', phase: 'ready', stopReason: null }
 
     const queue = new AsyncEventQueue<AgentEventDto>()

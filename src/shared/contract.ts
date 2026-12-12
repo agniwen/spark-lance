@@ -117,6 +117,35 @@ export const agentEventSchema = type({
     message: 'string'
   })
 
+export const agentTurnSchema = type({
+  id: 'string',
+  prompt: 'string',
+  providerId: acpProviderIdSchema.or('null'),
+  phase: "'streaming' | 'done' | 'error'",
+  statusPhase: "'connecting' | 'ready' | 'completed'",
+  text: 'string',
+  thought: 'string',
+  toolCalls: type({
+    toolCallId: 'string',
+    title: 'string',
+    kind: 'string',
+    status: 'string'
+  }).array(),
+  pendingPermission: type({
+    requestId: 'string',
+    title: 'string',
+    kind: 'string',
+    options: acpPermissionOptionSchema.array()
+  }).or('null'),
+  stopReason: 'string | null',
+  errorMessage: 'string | null'
+})
+
+const agentHistoryEventSchema = agentEventSchema.or({
+  type: "'history'",
+  turns: agentTurnSchema.array()
+})
+
 const prompt = type('string.trim').to('string >= 1')
 const nonEmpty = type('string.trim').to('string >= 1')
 
@@ -220,6 +249,8 @@ export type AcpConfigSelectValueDto = typeof acpConfigSelectValueSchema.infer
 export type AcpConfigOptionDto = typeof acpConfigOptionSchema.infer
 export type AcpPermissionOptionDto = typeof acpPermissionOptionSchema.infer
 export type AgentEventDto = typeof agentEventSchema.infer
+export type AgentTurnDto = typeof agentTurnSchema.infer
+export type AgentHistoryEventDto = typeof agentHistoryEventSchema.infer
 export type EnvMode = typeof envModeSchema.infer
 export type ProjectDto = typeof projectSchema.infer
 export type SessionDto = typeof sessionSchema.infer
@@ -378,6 +409,9 @@ export const contract = {
       .output(type({ options: acpConfigOptionSchema.array() }))
   },
   agent: {
+    history: oc
+      .input(type({ streamId: nonEmpty }))
+      .output(asyncIteratorObject(agentHistoryEventSchema)),
     stream: oc
       .input(
         type({

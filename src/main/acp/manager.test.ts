@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { throws } from 'node:assert/strict'
+import { rejects, throws } from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,7 +7,10 @@ import type { AgentEventDto } from '../../shared/contract'
 import { AcpManager } from './manager'
 import { AcpProviderStore } from './providers'
 
-function createMockAgentScript(dir: string): string {
+function createMockAgentScript(
+  dir: string,
+  recovery: 'resume' | 'load' | 'fallback' | 'missing' | 'none' = 'none'
+): string {
   const sdkPath = join(
     process.cwd(),
     'node_modules',
@@ -28,6 +31,8 @@ const stream = ndJsonStream(
   Readable.toWeb(process.stdin)
 )
 
+const recovery = ${JSON.stringify(recovery)}
+let restored = 'new'
 let currentModel = 'alpha'
 let currentEffort = 'medium'
 let currentSpeed = 'false'
@@ -85,12 +90,29 @@ const app = agent({ name: 'mock-acp-agent' })
   .onRequest('initialize', (ctx) => ({
     protocolVersion: Math.min(ctx.params.protocolVersion, PROTOCOL_VERSION),
     agentInfo: { name: 'MockAgent', version: '0.9.0' },
-    agentCapabilities: {}
+    agentCapabilities: {
+      loadSession: recovery !== 'none',
+      sessionCapabilities: recovery === 'resume' || recovery === 'fallback' ? {resume: {}} : {}
+    }
   }))
   .onRequest('session/new', () => ({
     sessionId: 'mock-session-1',
     configOptions: buildConfigOptions()
   }))
+  .onRequest('session/resume', (ctx) => {
+    if (recovery === 'fallback') throw new Error('Resume unavailable')
+    restored = 'resume-' + ctx.params.sessionId
+    return {}
+  })
+  .onRequest('session/load', async (ctx) => {
+    if (recovery === 'missing') throw new Error('Session not found')
+    restored = 'load-' + ctx.params.sessionId
+    await ctx.client.notify('session/update', {
+      sessionId: ctx.params.sessionId,
+      update: {sessionUpdate: 'agent_message_chunk',content:{ type: 'text',text: 'replayed' }}
+    })
+    return {}
+  })
   .onRequest('session/set_config_option', (ctx) => {
     if (ctx.params.configId === 'model' && typeof ctx.params.value === 'string') {
       currentModel = ctx.params.value
@@ -102,6 +124,13 @@ const app = agent({ name: 'mock-acp-agent' })
     return { configOptions: buildConfigOptions() }
   })
   .onRequest('session/prompt', async (ctx) => {
+    if (recovery !== 'none') {
+      await ctx.client.notify('session/update', {
+        sessionId: ctx.params.sessionId,
+        update: {sessionUpdate: 'agent_message_chunk',content:{ type: 'text',text: restored }}
+      })
+      return {stopReason:'end_turn'}
+    }
     const promptText = ctx.params.prompt[0]?.type === 'text' ? ctx.params.prompt[0].text : ''
     await ctx.client.notify('session/update', {
       sessionId: ctx.params.sessionId,
@@ -273,5 +302,61 @@ test('AcpManager probes, syncs configOptions, streams thought/tool/permission/te
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('reconnects the saved ACP session by capability without duplicating replayed messages', async () => {
+  for (const mode of ['resume', 'load', 'fallback', 'missing'] as const) {
+    const dir = mkdtempSync(join(tmpdir(), 'spark-lance-reconnect-'))
+    try {
+      const store = new AcpProviderStore(join(dir, 'settings.json'), {
+        resolveBinary: (cmd) => (cmd === process.execPath ? cmd : null),
+        readVersion: () => Promise.resolve('mock 0.9.0')
+      })
+      await store.addProvider('codex')
+      await store.updateProviderConfig({
+        id: 'codex',
+        enabled: true,
+        customCommand: process.execPath,
+        customArgs: [createMockAgentScript(dir, mode)]
+      })
+      let savedId: string | undefined
+      const send = async (): Promise<string> => {
+        const manager = new AcpManager(store, {
+          getAgentSessionId: () => savedId,
+          saveAgentSessionId: (_, id) => {
+            savedId = id
+          }
+        })
+        try {
+          let text = ''
+          for await (const event of manager.stream({
+            streamId: 'session-s1:primary',
+            prompt: 'hello',
+            cwd: dir,
+            providerId: 'codex'
+          })) {
+            if (event.type === 'text') {
+              text += event.text
+            }
+          }
+          return text
+        } finally {
+          manager.disposeAll()
+        }
+      }
+      expect(await send()).toEqual('new')
+      expect(savedId).toEqual('mock-session-1')
+      if (mode === 'missing') {
+        await rejects(send(), /Could not restore the agent session/)
+        expect(savedId).toEqual('mock-session-1')
+        continue
+      }
+      expect(await send()).toEqual(
+        mode === 'resume' ? 'resume-mock-session-1' : 'load-mock-session-1'
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   }
 })

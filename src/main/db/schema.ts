@@ -1,6 +1,6 @@
 import { desc } from 'drizzle-orm'
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import type { EnvMode } from '../../shared/contract'
+import type { AcpProviderId, EnvMode } from '../../shared/contract'
 
 export const projects = sqliteTable(
   'projects',
@@ -50,13 +50,35 @@ export const sessions = sqliteTable(
   ]
 )
 
-export const sessionMessages = sqliteTable('session_messages', {
-  id: text('id').primaryKey(),
-  sessionId: text('session_id')
-    .notNull()
-    .references(() => sessions.id, { onDelete: 'cascade' }),
-  panelId: text('panel_id').notNull(),
-  role: text('role').notNull(),
-  content: text('content').notNull(),
-  createdAtMs: integer('created_at_ms').notNull()
-})
+export const sessionMessages = sqliteTable(
+  'session_messages',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    panelId: text('panel_id').notNull(),
+    role: text('role').notNull(),
+    content: text('content').notNull(),
+    createdAtMs: integer('created_at_ms').notNull()
+  },
+  (table) => [
+    index('idx_session_messages_panel').on(table.sessionId, table.panelId, table.createdAtMs)
+  ]
+)
+
+export const agentSessions = sqliteTable(
+  'agent_sessions',
+  {
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    panelId: text('panel_id').notNull(),
+    providerId: text('provider_id').$type<AcpProviderId>().notNull(),
+    cwd: text('cwd').notNull(),
+    acpSessionId: text('acp_session_id').notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.sessionId, table.panelId, table.providerId, table.cwd] })
+  ]
+)
