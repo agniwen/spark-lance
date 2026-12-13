@@ -7,7 +7,6 @@ export type SessionAttentionStatus =
   | 'awaiting_approval'
   | 'awaiting_input'
   | 'error'
-  | 'unread'
 
 export interface SessionContextValue {
   readonly sessionId: string

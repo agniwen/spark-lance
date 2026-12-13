@@ -33,6 +33,7 @@ import {
   useRef,
   useSyncExternalStore
 } from 'react'
+import { useUnreadChanges } from './chat-unread'
 import { useDisposeSession } from './use-dispose-session'
 import {
   createDefaultSessionTiling,
@@ -168,6 +169,7 @@ export function SessionsWorkspaceLayout(): React.JSX.Element {
   )
 
   useSessionTitleChanges()
+  useUnreadChanges()
 
   const [draftSession, setDraftSession] = useAtom(draftSessionAtom)
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])

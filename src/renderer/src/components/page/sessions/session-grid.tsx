@@ -33,6 +33,7 @@ import type { TilingSash, TilingSide } from '@renderer/lib/tiling/layout'
 import { TilingSurface, useTilingViewport } from '@renderer/lib/tiling/surface'
 import type { EnvMode, GitRepoInfoDto, SessionDto } from '../../../../../shared/contract'
 import { memo, useCallback, useId, useMemo, useRef, useState } from 'react'
+import { PanelUnreadDot } from './chat-unread'
 import { InlineNameInput } from './inline-name-input'
 import { SessionChatPane } from './session-chat-pane'
 import { SessionProvider } from './session-context'
@@ -51,6 +52,7 @@ const gridGap = 4
 
 const GridPanelView = memo(function GridPanelView({
   id,
+  active,
   streamId,
   params,
   sessionTitle,
@@ -68,6 +70,7 @@ const GridPanelView = memo(function GridPanelView({
   closePanel
 }: {
   readonly id: string
+  readonly active: boolean
   readonly streamId: string
   readonly params: GridPanelParams
   readonly sessionTitle?: string
@@ -127,6 +130,9 @@ const GridPanelView = memo(function GridPanelView({
           >
             {Icon ? <Icon className="shrink-0" /> : null}
             <span className="truncate">{title}</span>
+            {isPrimary || params.kind === 'side-chat' ? (
+              <PanelUnreadDot streamId={streamId} closable={meta.closable} />
+            ) : null}
           </div>
           {editing && onRename ? (
             <InlineNameInput
@@ -194,6 +200,7 @@ const GridPanelView = memo(function GridPanelView({
           <SessionTerminalPane />
         ) : (
           <SessionChatPane
+            active={active}
             composerFooter={isPrimary ? composerFooter : undefined}
             headingId={isPrimary ? headingId : undefined}
             headingLevel={isPrimary ? 'h1' : 'h2'}
@@ -613,6 +620,7 @@ export function SessionGrid({
             return params ? (
               <GridPanelView
                 id={id}
+                active={tiling.activeId === id}
                 streamId={panelStreamId(session.id, id)}
                 params={params}
                 sessionTitle={params.kind === 'primary-chat' ? sessionTitle : undefined}

@@ -15,10 +15,12 @@ import { Spinner } from '@renderer/components/ui/spinner'
 import { getAgentStreamSnapshot, subscribeAgentStream } from '@renderer/lib/agent-stream'
 import type { AgentTurn } from '@renderer/lib/agent-stream'
 import { memo, useCallback, useSyncExternalStore } from 'react'
+import { ReadReceipt, useUnreadTurn } from './chat-unread'
 import { useSessionContext } from './session-context'
 import { useSessionsWorkspace } from './sessions-workspace'
 
 export interface SessionMessagesProps {
+  readonly active: boolean
   readonly streamId?: string
   readonly headingLevel?: 'h1' | 'h2'
   readonly headingId?: string
@@ -90,14 +92,14 @@ function SessionProject(): React.JSX.Element | null {
   )
 }
 
-const TurnView = memo(function TurnView({ turn }: { turn: AgentTurn }) {
+const TurnContent = memo(function TurnContent({ turn }: { turn: AgentTurn }) {
   const live = turn.phase === 'streaming'
   const rows = timeline(turn.parts)
   const pending = turn.parts.filter((part) => part.type === 'permission_request')
   const hasText = turn.parts.some((part) => part.type === 'text')
   const interrupted = turn.stopReason === 'interrupted' || turn.stopReason === 'cancelled'
   return (
-    <article className="session-turn" data-selectable>
+    <>
       <div className="session-turn-prompt" data-chat-row={turn.id}>
         <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{turn.prompt}</p>
       </div>
@@ -198,11 +200,31 @@ const TurnView = memo(function TurnView({ turn }: { turn: AgentTurn }) {
           </div>
         ) : null}
       </div>
+    </>
+  )
+})
+
+const TurnView = memo(function TurnView({
+  turn,
+  readStream,
+  active
+}: {
+  turn: AgentTurn
+  readStream?: string
+  active: boolean
+}) {
+  return (
+    <article className="session-turn relative" data-selectable>
+      <TurnContent turn={turn} />
+      {readStream && turn.phase === 'done' ? (
+        <ReadReceipt streamId={readStream} turnId={turn.id} active={active} />
+      ) : null}
     </article>
   )
 })
 
 export const SessionMessages = memo(function SessionMessages({
+  active,
   streamId = 'main',
   headingLevel = 'h1',
   headingId
@@ -213,6 +235,7 @@ export const SessionMessages = memo(function SessionMessages({
   )
   const getSnapshot = useCallback(() => getAgentStreamSnapshot(streamId), [streamId])
   const stream = useSyncExternalStore(subscribe, getSnapshot)
+  const unreadTurn = useUnreadTurn(streamId)
   const Heading = headingLevel
 
   if (stream.turns.length === 0) {
@@ -243,7 +266,12 @@ export const SessionMessages = memo(function SessionMessages({
         Spark Lance
       </Heading>
       {stream.turns.map((turn) => (
-        <TurnView key={turn.id} turn={turn} />
+        <TurnView
+          key={turn.id}
+          turn={turn}
+          readStream={unreadTurn === turn.id ? streamId : undefined}
+          active={active && unreadTurn === turn.id}
+        />
       ))}
     </ChatThread>
   )

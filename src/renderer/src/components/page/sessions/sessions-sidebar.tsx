@@ -32,6 +32,7 @@ import type { WritableAtom } from 'jotai'
 import { useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { InlineNameInput } from './inline-name-input'
+import { useSessionUnread } from './chat-unread'
 import type { SessionAttentionStatus } from './session-context'
 
 export interface SidebarSessionItem {
@@ -94,13 +95,14 @@ function SessionRow({
   readonly onArchiveSession: (session: SessionDto, origin: HTMLElement) => void
 }): React.JSX.Element {
   const { session, attentionStatus } = item
+  const unread = useSessionUnread(session.id)
   const isEditing = editingId === session.id
   const keys = useAtomValue(shortcutsAtom)
 
   return (
     <div className="workspace-tab-row">
       <Button
-        aria-label={session.title}
+        aria-label={unread ? `${session.title}, unread reply` : session.title}
         title={session.title}
         className="workspace-sidebar-link"
         onDoubleClick={() => onStartEdit(session.id)}
@@ -136,6 +138,11 @@ function SessionRow({
           onFinish={(nextTitle) => onFinishEdit(session.id, nextTitle)}
           title={session.title}
         />
+      ) : null}
+      {!isEditing && unread ? (
+        <span className="workspace-tab-unread" aria-hidden="true">
+          <span className="workspace-unread-dot" />
+        </span>
       ) : null}
       <button
         aria-label={`Archive ${session.title}`}

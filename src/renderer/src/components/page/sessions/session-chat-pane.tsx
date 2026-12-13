@@ -4,6 +4,7 @@ import { SessionComposer } from './session-composer'
 import { SessionMessages } from './session-messages'
 
 export interface SessionChatPaneProps {
+  readonly active: boolean
   readonly panelId?: string
   readonly title?: string
   readonly streamId?: string
@@ -14,6 +15,7 @@ export interface SessionChatPaneProps {
 }
 
 export const SessionChatPane = memo(function SessionChatPane({
+  active,
   panelId = 'primary',
   title = 'New session',
   streamId = 'main',
@@ -28,7 +30,12 @@ export const SessionChatPane = memo(function SessionChatPane({
       aria-labelledby={headingId}
       className="session-workspace"
     >
-      <SessionMessages headingId={headingId} headingLevel={headingLevel} streamId={streamId} />
+      <SessionMessages
+        active={active}
+        headingId={headingId}
+        headingLevel={headingLevel}
+        streamId={streamId}
+      />
       <SessionComposer
         footerSlot={composerFooter}
         inputLabel={inputLabel ?? `${title} prompt`}
