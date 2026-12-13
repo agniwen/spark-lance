@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createAgentTurn, finishAgentTurn } from '../../shared/agent-turn'
 import type { AgentEventDto } from '../../shared/contract'
 import { createWorkspaceDb } from '../db'
 import { openDatabase } from '../db/client'
@@ -27,6 +28,102 @@ function setup(path = ':memory:'): WorkspaceDb {
 }
 
 const streamId = 'session-s1:primary'
+
+test('only completed replies publish unread changes, independently of the harness or reader', async () => {
+  const db = setup()
+  const changes = db.unreadChanges()
+  const chats = new AgentConversations(db, {
+    async *stream() {
+      yield { type: 'text', text: 'one' }
+      yield { type: 'text', text: ' two' }
+      yield { type: 'status', phase: 'completed', stopReason: 'end_turn' }
+    }
+  })
+  try {
+    expect((await changes.next()).value).toEqual({ type: 'snapshot', replies: [] })
+    for (const providerId of [
+      'codex',
+      'antigravity',
+      'claude',
+      'grok',
+      'pi',
+      'opencode'
+    ] as const) {
+      const turnId = 'turn-' + providerId
+      await Array.fromAsync(chats.send({ streamId, providerId, turnId, prompt: 'hello' }))
+      expect((await changes.next()).value).toEqual({
+        type: 'change',
+        sessionId: 's1',
+        panelId: 'primary',
+        turnId
+      })
+    }
+    expect(db.clearUnread('s1', 'primary', 'turn-codex')).toEqual(false)
+    expect(db.clearUnread('s1', 'primary', 'turn-opencode')).toEqual(true)
+    expect((await changes.next()).value).toEqual({
+      type: 'change',
+      sessionId: 's1',
+      panelId: 'primary',
+      turnId: null
+    })
+  } finally {
+    await changes.return(undefined)
+    db.close()
+  }
+})
+
+test('unread replies survive restart, while checkpoints, errors and cancellations never replace them', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spark-unread-'))
+  const path = join(dir, 'workspace.sqlite')
+  let db = setup(path)
+  try {
+    for (const panelId of ['primary', 'side']) {
+      const turn = createAgentTurn(panelId, 'question', 'pi')
+      turn.parts.push({ type: 'text', text: 'reply' })
+      db.startTurn('s1', panelId, turn)
+      db.saveReply(finishAgentTurn(turn))
+    }
+    for (const id of ['streaming', 'cancelled', 'interrupted', 'error', 'empty']) {
+      const turn = createAgentTurn(id, 'question', 'codex')
+      db.startTurn('s1', 'primary', turn)
+      if (id !== 'empty') {
+        turn.parts.push({ type: 'text', text: 'partial' })
+      }
+      db.saveReply(
+        id === 'streaming'
+          ? turn
+          : {
+              ...finishAgentTurn(turn),
+              phase: id === 'error' ? 'error' : 'done',
+              stopReason: id
+            }
+      )
+    }
+    db.close()
+    db = createWorkspaceDb(path)
+    const changes = db.unreadChanges()
+    const snapshot = (await changes.next()).value
+    if (snapshot?.type !== 'snapshot') {
+      throw new Error('Missing unread snapshot')
+    }
+    expect(snapshot.replies.toSorted((a, b) => a.panelId.localeCompare(b.panelId))).toEqual([
+      { sessionId: 's1', panelId: 'primary', turnId: 'primary' },
+      { sessionId: 's1', panelId: 'side', turnId: 'side' }
+    ])
+    expect(db.clearUnread('s1', 'primary', 'primary')).toEqual(true)
+    expect(db.clearUnread('s1', 'primary', 'primary')).toEqual(false)
+    expect(db.clearUnread('s1', 'side')).toEqual(true)
+    await changes.return(undefined)
+    db.close()
+    db = createWorkspaceDb(path)
+    const reopened = db.unreadChanges()
+    expect((await reopened.next()).value).toEqual({ type: 'snapshot', replies: [] })
+    await reopened.return(undefined)
+  } finally {
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 test('a fresh renderer can read the saved conversation without repeating the prompt', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'spark-chat-'))

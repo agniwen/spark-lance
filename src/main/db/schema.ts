@@ -72,6 +72,19 @@ export const sessionMessages = sqliteTable(
   ]
 )
 
+// Only panels with an unseen reply have a row. Old history starts out read.
+export const unreadReplies = sqliteTable(
+  'unread_replies',
+  {
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    panelId: text('panel_id').notNull(),
+    turnId: text('turn_id').notNull()
+  },
+  (table) => [primaryKey({ columns: [table.sessionId, table.panelId] })]
+)
+
 export const agentSessions = sqliteTable(
   'agent_sessions',
   {

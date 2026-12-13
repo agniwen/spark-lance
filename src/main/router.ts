@@ -1,4 +1,5 @@
 import { implement, ORPCError } from '@orpc/server'
+import { parsePanelStreamId } from '../shared/agent-turn'
 import { contract } from '../shared/contract'
 import type { AgentConversations } from './acp/conversations'
 import type { AcpManager } from './acp/manager'
@@ -94,6 +95,12 @@ export function createRouter(deps: RouterDeps) {
       titleChanges: procedures.session.titleChanges.handler(({ signal }) =>
         deps.db.titleChanges(signal)
       ),
+      unreadChanges: procedures.session.unreadChanges.handler(({ signal }) =>
+        deps.db.unreadChanges(signal)
+      ),
+      markRead: procedures.session.markRead.handler(({ input }) =>
+        deps.db.clearUnread(input.sessionId, input.panelId, input.turnId)
+      ),
       rename: procedures.session.rename.handler(({ input }) => {
         const title = input.title.replaceAll(/\s+/g, ' ').trim()
         deps.db.renameSession(input.id, title)
@@ -102,6 +109,7 @@ export function createRouter(deps: RouterDeps) {
       archive: procedures.session.archive.handler(({ input }) => {
         deps.conversations.disposeAll(input.id)
         deps.acp.disposeSession(input.id)
+        deps.db.clearUnread(input.id)
         return deps.db.archiveSession(input.id)
       }),
       unarchive: procedures.session.unarchive.handler(({ input }) =>
@@ -110,6 +118,7 @@ export function createRouter(deps: RouterDeps) {
       delete: procedures.session.delete.handler(({ input }) => {
         deps.conversations.disposeAll(input.id)
         deps.acp.disposeSession(input.id)
+        deps.db.clearUnread(input.id)
         return { deleted: deps.db.deleteSession(input.id) }
       })
     },
@@ -238,6 +247,10 @@ export function createRouter(deps: RouterDeps) {
       }),
       dispose: procedures.agent.dispose.handler(({ input }) => {
         deps.conversations.dispose(input.streamId)
+        if (input.streamId.startsWith('session-')) {
+          const { sessionId, panelId } = parsePanelStreamId(input.streamId)
+          deps.db.clearUnread(sessionId, panelId)
+        }
         return { disposed: deps.acp.dispose(input.streamId) }
       })
     }

@@ -1,9 +1,10 @@
+import { EventEmitter, on } from 'node:events'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { finishAgentTurn, parsePanelStreamId, PRIMARY_PANEL_ID } from '../../shared/agent-turn'
-import { agentTurnSchema, legacyReplySchema } from '../../shared/contract'
-import type { AcpProviderId, AgentTurnDto } from '../../shared/contract'
+import { agentTurnSchema, legacyReplySchema, unreadEventSchema } from '../../shared/contract'
+import type { AcpProviderId, AgentTurnDto, UnreadEventDto } from '../../shared/contract'
 import type { DrizzleDb } from './client'
-import { agentSessions, sessionMessages } from './schema'
+import { agentSessions, sessionMessages, unreadReplies } from './schema'
 
 interface AgentSessionKey {
   streamId: string
@@ -20,6 +21,8 @@ export interface AgentSessionRepo {
 }
 
 export interface MessageRepo {
+  readonly unreadChanges: (signal?: AbortSignal) => AsyncGenerator<UnreadEventDto, void>
+  readonly clearUnread: (sessionId: string, panelId?: string, turnId?: string) => boolean
   readonly startTurn: (sessionId: string, panelId: string, turn: AgentTurnDto) => void
   readonly saveReply: (turn: AgentTurnDto) => void
   readonly listTurns: (sessionId: string, panelId: string) => Array<AgentTurnDto>
@@ -36,7 +39,48 @@ function replyContent(turn: AgentTurnDto): string {
 }
 
 export function createMessageRepo(db: DrizzleDb): MessageRepo & AgentSessionRepo {
+  const changes = new EventEmitter<{ unread: [UnreadEventDto] }>()
   return {
+    async *unreadChanges(signal) {
+      // Subscribe before the snapshot so a reply during renderer startup cannot be missed.
+      const events = on(changes, 'unread', { signal })
+      try {
+        yield { type: 'snapshot', replies: db.select().from(unreadReplies).all() }
+        for await (const [event] of events) {
+          const change = unreadEventSchema(event)
+          if (!('type' in change)) {
+            throw new Error('Invalid unread event')
+          }
+          yield change
+        }
+      } catch (error) {
+        if (!signal?.aborted) {
+          throw error
+        }
+      } finally {
+        await events.return?.()
+      }
+    },
+
+    clearUnread(sessionId, panelId, turnId) {
+      // A late acknowledgement must never clear a newer reply in the same panel.
+      const removed = db
+        .delete(unreadReplies)
+        .where(
+          and(
+            eq(unreadReplies.sessionId, sessionId),
+            panelId === undefined ? undefined : eq(unreadReplies.panelId, panelId),
+            turnId === undefined ? undefined : eq(unreadReplies.turnId, turnId)
+          )
+        )
+        .returning()
+        .all()
+      for (const row of removed) {
+        changes.emit('unread', { type: 'change', ...row, turnId: null })
+      }
+      return removed.length > 0
+    },
+
     getPrimaryAgentSession(sessionId) {
       const [latest, previous] = db
         .select()
@@ -94,10 +138,46 @@ export function createMessageRepo(db: DrizzleDb): MessageRepo & AgentSessionRepo
     },
 
     saveReply(turn) {
-      db.update(sessionMessages)
-        .set({ content: replyContent(turn) })
-        .where(eq(sessionMessages.id, `${turn.id}:assistant`))
-        .run()
+      const content = replyContent(turn)
+      const target = eq(sessionMessages.id, `${turn.id}:assistant`)
+      if (
+        turn.phase !== 'done' ||
+        turn.stopReason === 'cancelled' ||
+        turn.stopReason === 'interrupted' ||
+        !turn.parts.some(
+          (part) =>
+            (part.type === 'text' && part.text.trim()) ||
+            part.type === 'tool_call' ||
+            part.type === 'resource' ||
+            part.type === 'plan'
+        )
+      ) {
+        db.update(sessionMessages).set({ content }).where(target).run()
+        return
+      }
+      const reply = db.transaction((tx) => {
+        const panel = tx
+          .update(sessionMessages)
+          .set({ content })
+          .where(target)
+          .returning({ sessionId: sessionMessages.sessionId, panelId: sessionMessages.panelId })
+          .get()
+        if (!panel) {
+          return
+        }
+        const row = { ...panel, turnId: turn.id }
+        tx.insert(unreadReplies)
+          .values(row)
+          .onConflictDoUpdate({
+            target: [unreadReplies.sessionId, unreadReplies.panelId],
+            set: { turnId: turn.id }
+          })
+          .run()
+        return row
+      })
+      if (reply) {
+        changes.emit('unread', { type: 'change', ...reply })
+      }
     },
 
     listTurns(sessionId, panelId) {

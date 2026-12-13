@@ -191,6 +191,14 @@ const agentHistoryEventSchema = agentEventSchema.or({
 const prompt = type('string.trim').to('string >= 1')
 const nonEmpty = type('string.trim').to('string >= 1')
 
+const unreadReply = type({ sessionId: nonEmpty, panelId: nonEmpty, turnId: nonEmpty })
+export const unreadEventSchema = type({ type: "'snapshot'", replies: unreadReply.array() }).or({
+  type: "'change'",
+  sessionId: 'string',
+  panelId: 'string',
+  turnId: 'string | null'
+})
+
 // Statically analyzable ArkType schemas so @ark/aot can precompile main-process validators.
 // 保持 ArkType schema 可被静态分析，以便 @ark/aot 在主进程预编译校验器。
 export const envModeSchema = type("'local' | 'worktree'")
@@ -298,6 +306,7 @@ export type AgentEventDto = typeof agentEventSchema.infer
 export type AgentPartDto = typeof agentPartSchema.infer
 export type AgentTurnDto = typeof agentTurnSchema.infer
 export type AgentHistoryEventDto = typeof agentHistoryEventSchema.infer
+export type UnreadEventDto = typeof unreadEventSchema.infer
 export type EnvMode = typeof envModeSchema.infer
 export type ProjectDto = typeof projectSchema.infer
 export type SessionDto = typeof sessionSchema.infer
@@ -379,6 +388,8 @@ export const contract = {
       )
       .output(sessionSchema),
     titleChanges: oc.output(asyncIteratorObject(type('string'))),
+    unreadChanges: oc.output(asyncIteratorObject(unreadEventSchema)),
+    markRead: oc.input(unreadReply).output(type('boolean')),
     rename: oc
       .input(type({ id: nonEmpty, title: nonEmpty }))
       .output(type("'synced' | 'deferred' | 'unsupported' | 'failed'")),
