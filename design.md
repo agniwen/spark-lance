@@ -21,7 +21,7 @@
 - 文字颜色：主文字用 #181818，次要文字用 #6A6A6A。
 - 间距栅格：所有间距取 4px 的整数倍，不留例外。
 - 圆角：按组件尺寸与层级，在 8px 到 40px 之间取值（小按钮用小圆角，大弹窗用大圆角）。
-- 图标：使用 [Keyline Icons](https://keylineicons.com/icons)（`@keyline-icons/react`），从 `@renderer/components/icons` 引入。默认使用圆角线性图标，描边粗细为 1.75。常规图标为 16px，紧凑按钮和辅助图标为 14px。图标尺寸与点击区域分开设置。
+- 图标：使用 [Dokedu Icons](https://github.com/dokedu/icons)（`@dokedu/icons`），从 `@renderer/components/icons` 引入。基于 16px 栅格绘制的圆角线性图标，默认描边粗细为 1.25。常规图标为 16px，紧凑按钮和辅助图标为 14px。图标尺寸与点击区域分开设置。
 
 ## 4. 交互与桌面端菜单
 

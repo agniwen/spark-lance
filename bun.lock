@@ -15,8 +15,8 @@
         "@agentclientprotocol/sdk": "^2.13.2",
         "@ark/aot": "^3.0.4",
         "@cloudflare/oxlint-config": "0.2.0",
+        "@dokedu/icons": "^0.3.3",
         "@electron-toolkit/tsconfig": "^2.0.0",
-        "@keyline-icons/react": "^3.5.0",
         "@laststance/react-next-eslint-plugin": "2.4.0",
         "@orpc/client": "2.0.0-beta.55",
         "@orpc/contract": "^2.0.0-beta.55",
@@ -114,6 +114,8 @@
     "@cacheable/utils": ["@cacheable/utils@2.5.0", "", { "dependencies": { "hashery": "^1.5.1", "keyv": "^5.6.0" } }, "sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA=="],
 
     "@cloudflare/oxlint-config": ["@cloudflare/oxlint-config@0.2.0", "", { "dependencies": { "@nkzw/oxlint-config": "4.1.0" }, "peerDependencies": { "oxlint": "^1.94.0", "tsrs": ">=7.1.0-beta.tsrs2", "vite-plus": ">=1.7.0" }, "optionalPeers": ["oxlint", "tsrs", "vite-plus"] }, "sha512-HENc8yIzCuIPvUyQbX47UKv2kgA26iZt1XRsrlQXayJG6cWmBNlnHXfPy7oNCghqWpTBcbFRdGwsHd1Ahe3zhw=="],
+
+    "@dokedu/icons": ["@dokedu/icons@0.3.3", "", { "peerDependencies": { "nuxt": ">=4.6.0", "react": ">=18", "vue": ">=3.5.0" }, "optionalPeers": ["nuxt", "react", "vue"] }, "sha512-z8u0WZA6LjyhTTekZNQYpBIl5PkwNaDCfbF51pfIuLSIbCa0PZh3XZInx8IFiy3PR4fa8D0W0kMDvPK2VszuMw=="],
 
     "@drizzle-team/brocli": ["@drizzle-team/brocli@0.12.1", "", {}, "sha512-yHwomvolVafvUXhy5TdiJVkuNCxXn+bKOs2aWiWEQh/5YaV97Oa/abJz3dmx7lxgIUsUlS1Jl4mEfvJPo3YsVw=="],
 
@@ -238,8 +240,6 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@js-temporal/polyfill": ["@js-temporal/polyfill@0.5.1", "", { "dependencies": { "jsbi": "^4.3.0" } }, "sha512-hloP58zRVCRSpgDxmqCWJNlizAlUgJFqG2ypq79DCvyv9tHjRYMDOcPFjzfl/A1/YxDvRCZz8wvZvmapQnKwFQ=="],
-
-    "@keyline-icons/react": ["@keyline-icons/react@3.5.0", "", { "peerDependencies": { "react": ">=18" } }, "sha512-0DruIsVKVpWpbnwEUFfTFvBqK5HbcXaxsX4/vaeXD1LM7dCapFKIL2MYDBaG30vKPlxZCN8b9EIB6I4Jovx5vQ=="],
 
     "@keyv/bigmap": ["@keyv/bigmap@1.3.1", "", { "dependencies": { "hashery": "^1.4.0", "hookified": "^1.15.0" }, "peerDependencies": { "keyv": "^5.6.0" } }, "sha512-WbzE9sdmQtKy8vrNPa9BRnwZh5UF4s1KTmSK0KUVLo3eff5BlQNNWDnFOouNpKfPKDnms9xynJjsMYjMaT/aFQ=="],
 

@@ -1,106 +1,119 @@
 import {
-  Archive,
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  At,
-  Bin,
-  Bot,
-  Box,
-  Braces,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  ChevronsUpDown,
-  CircleX,
-  Copy,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  FolderTree,
-  GitBranch,
-  GitFork,
-  GripVertical,
-  Info,
-  Keyboard,
-  List,
-  LoaderCircle,
-  MessageMore,
-  Minus,
-  MoreHorizontal,
-  PanelLeft,
-  PenLine,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  SendClock,
-  Settings,
-  SquareDashed,
-  SquareDiff,
-  SquarePen,
-  SquareTerminal,
-  Star,
-  TriangleAlert,
-  Undo,
-  X,
-  Zap
-} from '@keyline-icons/react'
-import type { IconProps } from '@keyline-icons/react'
-import { CircleCheck } from '@keyline-icons/react/fill'
+  DIconArchive,
+  DIconArrowDown,
+  DIconArrowLeft,
+  DIconArrowUp,
+  DIconAtSign,
+  DIconBolt,
+  DIconBot,
+  DIconBox,
+  DIconBraces,
+  DIconCheck,
+  DIconChevronDown,
+  DIconChevronRight,
+  DIconChevronUpDown,
+  DIconClose,
+  DIconCopy,
+  DIconError,
+  DIconFileDiff,
+  DIconFolder,
+  DIconFolderOpen,
+  DIconFolderPlus,
+  DIconFolderTree,
+  DIconGitBranch,
+  DIconGitFork,
+  DIconGripVertical,
+  DIconInfo,
+  DIconKeyboard,
+  DIconList,
+  DIconLoader,
+  DIconMessageCircleMore,
+  DIconMinus,
+  DIconMoreHorizontal,
+  DIconPenLine,
+  DIconPlus,
+  DIconRefreshCw,
+  DIconRotateCcw,
+  DIconSearch,
+  DIconSendClock,
+  DIconSettings,
+  DIconSidebar,
+  DIconSquareDashed,
+  DIconSquarePen,
+  DIconSquareTerminal,
+  DIconStar,
+  DIconSuccess,
+  DIconTrash,
+  DIconUndo,
+  DIconWarning
+} from '@dokedu/icons/react'
+import type { Icon as DokeduIcon } from '@dokedu/icons/react'
+import type { ComponentProps } from 'react'
+
+export interface IconProps extends ComponentProps<'svg'> {
+  size?: number | string
+}
 
 export type IconComponent = (props: IconProps) => React.JSX.Element
 
-function withIconDefaults(Icon: IconComponent): IconComponent {
-  return function AppIcon(props) {
-    return <Icon size={16} strokeWidth={1.75} {...props} />
+function withIconDefaults(Icon: DokeduIcon): IconComponent {
+  return function AppIcon({ size, width, height, ...props }) {
+    const resolvedSize = size ?? 16
+    return (
+      <Icon
+        height={height ?? resolvedSize}
+        strokeWidth={1.25}
+        width={width ?? resolvedSize}
+        {...props}
+      />
+    )
   }
 }
 
-export const AgentIcon = withIconDefaults(Bot)
-export const ArchiveIcon = withIconDefaults(Archive)
-export const ArrowDownIcon = withIconDefaults(ArrowDown)
-export const ArrowLeftIcon = withIconDefaults(ArrowLeft)
-export const ArrowUpIcon = withIconDefaults(ArrowUp)
-export const BracesIcon = withIconDefaults(Braces)
-export const ChatIcon = withIconDefaults(MessageMore)
-export const CheckIcon = withIconDefaults(Check)
-export const ChevronDownIcon = withIconDefaults(ChevronDown)
-export const ChevronGrabberVerticalIcon = withIconDefaults(ChevronsUpDown)
-export const ChevronRightIcon = withIconDefaults(ChevronRight)
-export const CircleCheckFilledIcon = withIconDefaults(CircleCheck)
-export const CircleCrossIcon = withIconDefaults(CircleX)
-export const CloseIcon = withIconDefaults(X)
-export const CopyIcon = withIconDefaults(Copy)
-export const FolderIcon = withIconDefaults(Folder)
-export const FolderOpenIcon = withIconDefaults(FolderOpen)
-export const FolderPlusIcon = withIconDefaults(FolderPlus)
-export const GitBranchIcon = withIconDefaults(GitBranch)
-export const InfoCircleIcon = withIconDefaults(Info)
-export const KeyboardIcon = withIconDefaults(Keyboard)
-export const LightningBoltIcon = withIconDefaults(Zap)
-export const ListIcon = withIconDefaults(List)
-export const ListTreeIcon = withIconDefaults(FolderTree)
-export const LoaderIcon = withIconDefaults(LoaderCircle)
-export const MentionIcon = withIconDefaults(At)
-export const MinusIcon = withIconDefaults(Minus)
-export const ModelIcon = withIconDefaults(Box)
-export const MoreIcon = withIconDefaults(MoreHorizontal)
-export const NewChatIcon = withIconDefaults(SquarePen)
-export const NewPanelIcon = withIconDefaults(SquareDashed)
-export const PlusIcon = withIconDefaults(Plus)
-export const PlusMinusSquareIcon = withIconDefaults(SquareDiff)
-export const RefreshIcon = withIconDefaults(RefreshCw)
-export const ResetIcon = withIconDefaults(RotateCcw)
-export const SearchIcon = withIconDefaults(Search)
-export const SettingsIcon = withIconDefaults(Settings)
-export const SidebarIcon = withIconDefaults(PanelLeft)
-export const StarIcon = withIconDefaults(Star)
-export const EditIcon = withIconDefaults(PenLine)
-export const GripIcon = withIconDefaults(GripVertical)
-export const QueueIcon = withIconDefaults(SendClock)
-export const UndoIcon = withIconDefaults(Undo)
-export const TerminalSquareIcon = withIconDefaults(SquareTerminal)
-export const TrashIcon = withIconDefaults(Bin)
-export const WarningIcon = withIconDefaults(TriangleAlert)
-export const WorktreeIcon = withIconDefaults(GitFork)
+export const AgentIcon = withIconDefaults(DIconBot)
+export const ArchiveIcon = withIconDefaults(DIconArchive)
+export const ArrowDownIcon = withIconDefaults(DIconArrowDown)
+export const ArrowLeftIcon = withIconDefaults(DIconArrowLeft)
+export const ArrowUpIcon = withIconDefaults(DIconArrowUp)
+export const BracesIcon = withIconDefaults(DIconBraces)
+export const ChatIcon = withIconDefaults(DIconMessageCircleMore)
+export const CheckIcon = withIconDefaults(DIconCheck)
+export const ChevronDownIcon = withIconDefaults(DIconChevronDown)
+export const ChevronGrabberVerticalIcon = withIconDefaults(DIconChevronUpDown)
+export const ChevronRightIcon = withIconDefaults(DIconChevronRight)
+export const CircleCheckFilledIcon = withIconDefaults(DIconSuccess)
+export const CircleCrossIcon = withIconDefaults(DIconError)
+export const CloseIcon = withIconDefaults(DIconClose)
+export const CopyIcon = withIconDefaults(DIconCopy)
+export const FolderIcon = withIconDefaults(DIconFolder)
+export const FolderOpenIcon = withIconDefaults(DIconFolderOpen)
+export const FolderPlusIcon = withIconDefaults(DIconFolderPlus)
+export const GitBranchIcon = withIconDefaults(DIconGitBranch)
+export const InfoCircleIcon = withIconDefaults(DIconInfo)
+export const KeyboardIcon = withIconDefaults(DIconKeyboard)
+export const LightningBoltIcon = withIconDefaults(DIconBolt)
+export const ListIcon = withIconDefaults(DIconList)
+export const ListTreeIcon = withIconDefaults(DIconFolderTree)
+export const LoaderIcon = withIconDefaults(DIconLoader)
+export const MentionIcon = withIconDefaults(DIconAtSign)
+export const MinusIcon = withIconDefaults(DIconMinus)
+export const ModelIcon = withIconDefaults(DIconBox)
+export const MoreIcon = withIconDefaults(DIconMoreHorizontal)
+export const NewChatIcon = withIconDefaults(DIconSquarePen)
+export const NewPanelIcon = withIconDefaults(DIconSquareDashed)
+export const PlusIcon = withIconDefaults(DIconPlus)
+export const PlusMinusSquareIcon = withIconDefaults(DIconFileDiff)
+export const RefreshIcon = withIconDefaults(DIconRefreshCw)
+export const ResetIcon = withIconDefaults(DIconRotateCcw)
+export const SearchIcon = withIconDefaults(DIconSearch)
+export const SettingsIcon = withIconDefaults(DIconSettings)
+export const SidebarIcon = withIconDefaults(DIconSidebar)
+export const StarIcon = withIconDefaults(DIconStar)
+export const EditIcon = withIconDefaults(DIconPenLine)
+export const GripIcon = withIconDefaults(DIconGripVertical)
+export const QueueIcon = withIconDefaults(DIconSendClock)
+export const UndoIcon = withIconDefaults(DIconUndo)
+export const TerminalSquareIcon = withIconDefaults(DIconSquareTerminal)
+export const TrashIcon = withIconDefaults(DIconTrash)
+export const WarningIcon = withIconDefaults(DIconWarning)
+export const WorktreeIcon = withIconDefaults(DIconGitFork)
